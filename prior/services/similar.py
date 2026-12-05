@@ -35,13 +35,34 @@ def shares_fact(case: Case, other: Case) -> bool:
     return bool(numeric_facts(case.snapshot.facts) & numeric_facts(other.snapshot.facts))
 
 
+def _numbers(facts: dict[str, Any]) -> dict[str, float]:
+    return {key: float(facts[key]) for key in numeric_facts(facts)}
+
+
+def _closeness(left: float, right: float) -> float:
+    """1.0 for equal values, 0.0 when one side is zero or the signs differ."""
+    scale = abs(left) + abs(right)
+    if scale == 0.0:
+        return 1.0
+    return max(0.0, 1.0 - abs(left - right) / scale)
+
+
 def similarity(facts: dict[str, Any], other: dict[str, Any]) -> float:
-    """Jaccard over non-price numeric keys. Zero when either side has none."""
-    left = numeric_facts(facts)
-    right = numeric_facts(other)
+    """Shared non-price numeric facts, each weighted by how close its two values are.
+
+    A fact the two cases share scores `1 - |a - b| / (|a| + |b|)`: 1.0 when the values
+    agree, 0.0 when one is zero or the signs differ. Those per-fact scores are summed
+    and divided by the union of numeric keys, so a fact only one side carries still
+    dilutes the score, and two cases agreeing on every shared value score 1.0 as the
+    plain Jaccard overlap did. Zero when either side has no numeric fact.
+    """
+    left = _numbers(facts)
+    right = _numbers(other)
     if not left or not right:
         return 0.0
-    return len(left & right) / len(left | right)
+    shared = left.keys() & right.keys()
+    closeness = sum(_closeness(left[key], right[key]) for key in shared)
+    return closeness / len(left.keys() | right.keys())
 
 
 def nearest(
