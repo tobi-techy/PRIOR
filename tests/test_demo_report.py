@@ -4,17 +4,21 @@ from __future__ import annotations
 
 import tempfile
 import unittest
+from datetime import datetime, timezone
 from pathlib import Path
 
+from prior.core.models import ArmSummary, EvalSummary
 from scripts.demo.audit import audit, leak
 from scripts.demo.rebuild import fingerprint, rebuild
 from scripts.demo.recorded import ARMS, fixture_path, load
 from scripts.demo.report import (
     ATTRIBUTION,
+    CI_REASON,
     DELTA_METRIC,
     DELTA_NULL_REASON,
     ArmCounts,
     PoolCounts,
+    _delta,
     as_dict,
     collect,
     render,
@@ -149,3 +153,62 @@ class NumberTests(unittest.TestCase):
         self.assertEqual(payload["pools"][0]["skips"], {"no_memory": 0, "prior": 0})
         self.assertEqual(payload["absent"][0]["id"], "ag_prediction")
 
+
+
+class PairedDeltaTests(unittest.TestCase):
+    """The interval the eval already bootstraps belongs on the delta line, not a hardcoded null."""
+
+    def _summary(self, *, deltas, disagreements=()) -> EvalSummary:
+        return EvalSummary(
+            id="eval_test",
+            dataset="ag_memecoin",
+            mode="walk_forward",
+            arms=(
+                ArmSummary(name="no_memory", metrics={DELTA_METRIC: 4.0}),
+                ArmSummary(name="prior", metrics={DELTA_METRIC: 4.0}),
+            ),
+            deltas=deltas,
+            disagreements=disagreements,
+            known_at=datetime(2026, 12, 5, tzinfo=timezone.utc),
+            synthetic=False,
+        )
+
+    def test_a_paired_interval_is_carried_onto_the_delta_line(self):
+        summary = self._summary(
+            deltas={
+                "prior - no_memory": {
+                    "mean_excess_pct": 0.0,
+                    "ci_low": -0.5,
+                    "ci_high": 0.5,
+                    "dropped_pair_count": 784.0,
+                }
+            }
+        )
+        delta = _delta("ag_memecoin", summary)
+        self.assertEqual(delta.ci, (-0.5, 0.5))
+        self.assertEqual(delta.delta, 0.0)
+        self.assertIn("0 decision(s) differ", delta.reason)
+
+    def test_the_reason_counts_the_decisions_the_arms_disagree_on(self):
+        summary = self._summary(
+            deltas={
+                "prior - no_memory": {
+                    "mean_excess_pct": 0.0,
+                    "ci_low": 0.0,
+                    "ci_high": 0.0,
+                    "dropped_pair_count": 784.0,
+                }
+            },
+            disagreements=("case_with_a", "case_without_b"),
+        )
+        self.assertIn("2 decision(s) differ", _delta("ag_memecoin", summary).reason)
+
+    def test_no_paired_read_leaves_the_ci_null_with_its_reason(self):
+        delta = _delta("ag_memecoin", self._summary(deltas={}))
+        self.assertIsNone(delta.ci)
+        self.assertEqual(delta.reason, CI_REASON)
+
+    def test_a_half_written_interval_is_not_quoted(self):
+        summary = self._summary(deltas={"prior - no_memory": {"mean_excess_pct": 0.0, "ci_low": 0.0}})
+        self.assertIsNone(_delta("ag_memecoin", summary).ci)
+        self.assertEqual(_delta("ag_memecoin", summary).reason, CI_REASON)

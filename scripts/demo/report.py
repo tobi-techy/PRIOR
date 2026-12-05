@@ -23,9 +23,8 @@ ATTRIBUTION = "Data by Coingecko API"
 DELTA_NULL_REASON = (
     "no case in this set has a settled outcome, so neither arm has an excess to average"
 )
-CI_REASON = (
-    "main's eval returns point estimates with no bootstrap, and this set has no settled pair to resample"
-)
+CI_REASON = "the eval priced no case on both arms, so it has no paired interval to bootstrap"
+PAIRED_KEY = f"{TREATMENT} - {BASELINE}"
 
 
 @dataclass(frozen=True, slots=True)
@@ -232,17 +231,35 @@ def _recalled_rules(case: Any) -> int:
 
 def _delta(agent_id: str, report: EvalSummary) -> AgentDelta:
     values = {arm.name: arm.metrics.get(DELTA_METRIC) for arm in report.arms}
-    prior = values.get("prior")
-    no_memory = values.get("no_memory")
+    prior = values.get(TREATMENT)
+    no_memory = values.get(BASELINE)
     delta = None if prior is None or no_memory is None else float(prior) - float(no_memory)
+    paired = report.deltas.get(PAIRED_KEY) or {}
+    low, high = paired.get("ci_low"), paired.get("ci_high")
+    ci = None if low is None or high is None else (float(low), float(high))
     return AgentDelta(
         agent_id=agent_id,
         metric=DELTA_METRIC,
         prior=None if prior is None else float(prior),
         no_memory=None if no_memory is None else float(no_memory),
         delta=delta,
-        ci=None,
-        reason=DELTA_NULL_REASON if delta is None else CI_REASON,
+        ci=ci,
+        reason=(
+            DELTA_NULL_REASON
+            if delta is None
+            else CI_REASON
+            if ci is None
+            else _paired_reason(paired, report)
+        ),
+    )
+
+
+def _paired_reason(paired: dict[str, Any], report: EvalSummary) -> str:
+    """Say what the interval was taken over, so a degenerate interval reads as a measurement."""
+    return (
+        f"the eval's paired read is {_number(paired.get('mean_excess_pct'))}"
+        f" with a bootstrapped interval over decision days;"
+        f" {len(report.disagreements)} decision(s) differ between the arms"
     )
 
 
