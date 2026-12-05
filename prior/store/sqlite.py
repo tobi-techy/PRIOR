@@ -295,8 +295,8 @@ class Store:
             Path(self.path).parent.mkdir(parents=True, exist_ok=True)
         self._content = 0
         self._decodes = 0
-        self._decoded: tuple[int, _Decoded] | None = None
-        self._view: tuple[tuple[datetime, int], VisibleAt] | None = None
+        self._decoded: tuple[tuple[int, int], _Decoded] | None = None
+        self._view: tuple[tuple[datetime, tuple[int, int]], VisibleAt] | None = None
         self._conn = sqlite3.connect(self.path, check_same_thread=False)
         self._conn.row_factory = sqlite3.Row
         self._conn.execute("PRAGMA recursive_triggers = ON")
@@ -387,6 +387,15 @@ class Store:
         self._decoded = None
         self._view = None
 
+    def _version(self) -> tuple[int, int]:
+        """What the cached rows were decoded from: this store's own writes and outside commits.
+
+        `PRAGMA data_version` moves when another connection commits and stays put for this
+        connection's own, so a logged API call keeps the caches while the worker's writes through
+        its own Store, over the same file, refresh them.
+        """
+        return (self._content, self._conn.execute("PRAGMA data_version").fetchone()[0])
+
     def _migrate(self) -> None:
         """Give a store written before `cases.agent_id` the column, backfilled from the payload.
 
@@ -408,10 +417,11 @@ class Store:
     def visible_at(self, t: datetime) -> VisibleAt:
         """The store at one cutoff. Rows decode once per store version; the partition is per cutoff."""
         cutoff = as_utc(t)
-        exact = (cutoff, self._content)
+        version = self._version()
+        exact = (cutoff, version)
         if self._view is not None and self._view[0] == exact:
             return self._view[1]
-        decoded = self._decode()
+        decoded = self._decode(version)
         view = visible_at(
             {
                 "cases": decoded.cases,
@@ -444,11 +454,13 @@ class Store:
         self._view = (exact, snapshot)
         return snapshot
 
-    def _decode(self) -> _Decoded:
-        if self._decoded is None or self._decoded[0] != self._content:
+    def _decode(self, version: tuple[int, int] | None = None) -> _Decoded:
+        if version is None:
+            version = self._version()
+        if self._decoded is None or self._decoded[0] != version:
             self._decodes += 1
             self._decoded = (
-                self._content,
+                version,
                 _Decoded(
                     cases=self._load_cases(),
                     outcomes=self._load_outcomes(),
