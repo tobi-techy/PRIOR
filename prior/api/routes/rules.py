@@ -387,7 +387,7 @@ def _missed(outcome: Outcome) -> float:
 ROUTES = [
     ("/rules", "GET", "read", list_rules),
     ("/rules/{rule_id}", "GET", "read", get_rule),
-    ("/rules/{rule_id}/approve", "POST", "admin", approve_rule),
-    ("/rules/{rule_id}/pause", "POST", "admin", pause_rule),
-    ("/rules/{rule_id}/reject", "POST", "admin", reject_rule),
+    ("/rules/{rule_id}/approve", "POST", "decide", approve_rule),
+    ("/rules/{rule_id}/pause", "POST", "decide", pause_rule),
+    ("/rules/{rule_id}/reject", "POST", "decide", reject_rule),
 ]

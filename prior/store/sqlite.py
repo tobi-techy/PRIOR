@@ -1261,8 +1261,10 @@ class Store:
     ) -> tuple[ApiKey, str]:
         if env not in {"test", "live"}:
             raise PriorError("invalid_request", "env must be test or live", field="env")
-        if kind is not None and kind not in {"user", "session", "service", "bootstrap"}:
-            raise PriorError("invalid_request", "kind must be user, session, service, or bootstrap", field="kind")
+        if kind is not None and kind not in {"user", "session", "service", "bootstrap", "guest"}:
+            raise PriorError(
+                "invalid_request", "kind must be user, session, service, bootstrap, or guest", field="kind"
+            )
         allowed = {"record", "recall", "read", "admin", "provision"}
         if not scopes or any(scope not in allowed for scope in scopes):
             raise PriorError(

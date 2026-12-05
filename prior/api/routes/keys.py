@@ -23,7 +23,7 @@ def _key_row(item: ApiKey) -> dict[str, Any]:
     return row
 
 
-HIDDEN_KINDS = frozenset({"session", "service"})
+HIDDEN_KINDS = frozenset({"session", "service", "guest"})
 KNOWN_SCOPES = frozenset({"record", "recall", "read", "admin"})
 DEFAULT_SCOPES = ("read", "recall", "record")
 KEY_LIMIT = 20

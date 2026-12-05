@@ -6,6 +6,7 @@ never read that agent's trading data.
 
 from __future__ import annotations
 
+import os
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
@@ -17,8 +18,14 @@ from prior.core.time import format_utc
 from prior.sdk.models import new_id
 
 from prior.api.routes.common import Context
+from prior.demo.pool import BUILDING, build_behind, pool_for
+from prior.demo.sandbox import SANDBOX_TTL_SECONDS, guest_agent_id, mint_guest_key
+from prior.demo.seed import DEMO_AGENT
 
 MAX_AGENTS_PER_ACCOUNT = 5
+GUEST_BASE_ENV = "PRIOR_DEMO_AGENT_ID"
+GUEST_BASE_AGENT = DEMO_AGENT
+GUEST_POLL_MS = 1500
 SESSION_SCOPES = ("read", "recall", "record", "admin")
 SESSION_NAME = "console session"
 MIN_SESSION_TTL = 1
@@ -149,7 +156,78 @@ def revoke_session_key(ctx: Context, key_id: str) -> JSONResponse:
     return JSONResponse({"id": revoked.id, "revoked_at": format_utc(revoked.revoked_at)})
 
 
+def _guest_base(ctx: Context) -> str:
+    named = _text(ctx.body, "agent_id", required=False)
+    base = named or os.environ.get(GUEST_BASE_ENV, "").strip() or GUEST_BASE_AGENT
+    if ctx.store.agent(base) is None:
+        raise PriorError("not_found", f"no agent {base}", field="agent_id")
+    return base
+
+
+def _sandbox_out(sandbox: Any) -> dict[str, Any]:
+    return {
+        "token": sandbox.token,
+        "key_id": sandbox.key_id,
+        "expires_at": format_utc(sandbox.expires_at),
+        "agent_id": sandbox.agent_id,
+    }
+
+
+def _claim(ctx: Context, agent_id: str, now: datetime) -> JSONResponse:
+    sandbox = mint_guest_key(
+        ctx.store,
+        agent_id=agent_id,
+        now=now,
+        ttl_seconds=SANDBOX_TTL_SECONDS,
+        created_by=KeyCreator(key_id=ctx.key.id, name=ctx.key.name),
+    )
+    pool_for(ctx.store).attach_key(agent_id=agent_id, key_id=sandbox.key_id)
+    return JSONResponse(_sandbox_out(sandbox), status_code=201)
+
+
+def create_guest_sandbox(ctx: Context) -> JSONResponse:
+    """Hand one guest a ready sandbox, or start building one and say so.
+
+    The clone is paid for by `prior demo warm`, so the usual answer is a claim and a 201. An
+    empty pool still answers at once: 202 with the sandbox id, which the console polls.
+    """
+    base_agent_id = _guest_base(ctx)
+    now = datetime.now(timezone.utc)
+    pool = pool_for(ctx.store)
+    claimed = pool.claim(base_agent_id=base_agent_id, now=now)
+    if claimed is not None:
+        return _claim(ctx, claimed, now)
+    pool.prune(now=now)
+    agent_id = guest_agent_id()
+    while not pool.reserve(agent_id=agent_id, base_agent_id=base_agent_id, now=now):
+        agent_id = guest_agent_id()
+    build_behind(ctx.store, base_agent_id=base_agent_id, agent_id=agent_id, now=now)
+    return JSONResponse(
+        {"agent_id": agent_id, "status": BUILDING, "poll_after_ms": GUEST_POLL_MS},
+        status_code=202,
+    )
+
+
+def guest_sandbox_status(ctx: Context, agent_id: str) -> JSONResponse:
+    """What a console polls after a 202: still building, or the key it was waiting for."""
+    now = datetime.now(timezone.utc)
+    pool = pool_for(ctx.store)
+    slot = pool.slot(agent_id)
+    if slot is None:
+        raise PriorError("not_found", f"no sandbox {agent_id}", field="agent_id")
+    if slot.state == BUILDING:
+        return JSONResponse(
+            {"agent_id": agent_id, "status": BUILDING, "poll_after_ms": GUEST_POLL_MS},
+            status_code=202,
+        )
+    if not pool.claim_one(agent_id=agent_id, now=now):
+        raise PriorError("conflict", f"sandbox {agent_id} is already claimed", field="agent_id")
+    return _claim(ctx, agent_id, now)
+
+
 ROUTES = [
+    ("/provision/guest-sandbox", "POST", "provision", create_guest_sandbox),
+    ("/provision/guest-sandbox/{agent_id}", "GET", "provision", guest_sandbox_status),
     ("/provision/accounts", "POST", "provision", create_account),
     ("/provision/accounts/{account_id}/agents", "GET", "provision", list_agents),
     ("/provision/accounts/{account_id}/agents", "POST", "provision", create_agent),
