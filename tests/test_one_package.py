@@ -34,11 +34,11 @@ class _HeldRecord:
         self._release = release
         self.entered = threading.Event()
 
-    def record_case(self, case: Case) -> Case:
+    def record_case(self, case: Case, **kwargs: object) -> Case:
         self.entered.set()
         if not self._release.wait(10):
             raise AssertionError("record_case was never released")
-        return self._store.record_case(case)
+        return self._store.record_case(case, **kwargs)
 
     def __getattr__(self, name: str):
         return getattr(self._store, name)

@@ -3,16 +3,18 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import secrets
 import sqlite3
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
 
 from prior.core.errors import PriorError
 from prior.core.models import (
+    Account,
     Agent,
     ApiKey,
     Case,
@@ -22,6 +24,7 @@ from prior.core.models import (
     EvalSummary,
     Execution,
     Heartbeat,
+    KeyCreator,
     Outcome,
     OutcomePending,
     RuleChange,
@@ -29,7 +32,7 @@ from prior.core.models import (
     Subject,
     warning_id,
 )
-from prior.core.time import VisibleAt, as_utc, visible_at
+from prior.core.time import VisibleAt, as_utc, format_utc, visible_at
 from prior.services.checkback import MAX_ATTEMPTS, schedule_checkbacks
 
 SETTLE_NO_ATTRIBUTION = "outcome settled without attribution"
@@ -56,6 +59,9 @@ def _closed_rules(
         status = "revoked" if "revoked" in kinds else "paused" if "paused" in kinds else "replaced"
         closed.append(rule.model_copy(update={"valid_to": earliest.at, "status": status}))
     return tuple(closed)
+
+_TOKEN_PREFIX = {"session": "pr_ses_", "service": "pr_svc_"}
+_ACCEPTED_PREFIXES = ("pr_live_", "pr_test_", "pr_ses_", "pr_svc_")
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS cases (
@@ -125,6 +131,15 @@ CREATE TABLE IF NOT EXISTS agents (
     owner_name TEXT,
     owner_email TEXT,
     created_at TEXT NOT NULL,
+    payload TEXT NOT NULL,
+    account_id TEXT
+);
+CREATE TABLE IF NOT EXISTS accounts (
+    id TEXT PRIMARY KEY,
+    external_id TEXT NOT NULL UNIQUE,
+    email TEXT,
+    name TEXT,
+    created_at TEXT NOT NULL,
     payload TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS api_key_revocations (
@@ -174,6 +189,12 @@ CREATE TABLE IF NOT EXISTS replay_audits (
     known_at TEXT NOT NULL,
     store_version INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS recall_traces (
+    trace_id TEXT PRIMARY KEY,
+    case_id TEXT NOT NULL,
+    known_at TEXT NOT NULL,
+    payload TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS cases_seen (id TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS outcomes_seen (
     case_id TEXT NOT NULL,
@@ -196,6 +217,8 @@ CREATE INDEX IF NOT EXISTS rules_known_at ON rule_versions(known_at);
 CREATE INDEX IF NOT EXISTS calls_agent ON api_calls(agent_id, known_at);
 CREATE INDEX IF NOT EXISTS calls_key ON api_calls(key_id, known_at);
 CREATE INDEX IF NOT EXISTS rule_changes_version ON rule_changes(rule_version_id);
+CREATE INDEX IF NOT EXISTS recall_traces_case ON recall_traces(case_id, known_at);
+CREATE INDEX IF NOT EXISTS agents_account ON agents(account_id);
 """
 
 _APPEND_ONLY = (
@@ -223,6 +246,8 @@ _APPEND_ONLY = (
     ("evals_no_delete", "eval_reports", "DELETE"),
     ("api_calls_no_update", "api_calls", "UPDATE"),
     ("api_calls_no_delete", "api_calls", "DELETE"),
+    ("traces_no_update", "recall_traces", "UPDATE"),
+    ("traces_no_delete", "recall_traces", "DELETE"),
 )
 
 
@@ -268,6 +293,8 @@ class Store:
         self._writes = 0
         if self.path != ":memory:":
             Path(self.path).parent.mkdir(parents=True, exist_ok=True)
+        self._content = 0
+        self._decodes = 0
         self._decoded: tuple[int, _Decoded] | None = None
         self._view: tuple[tuple[datetime, int], VisibleAt] | None = None
         self._conn = sqlite3.connect(self.path, check_same_thread=False)
@@ -346,9 +373,17 @@ class Store:
     def writes(self) -> int:
         return self._writes
 
-    def _commit(self) -> None:
+    @property
+    def decodes(self) -> int:
+        """How often the store has decoded its rows, for tests that pin the decode cache."""
+        return self._decodes
+
+    def _commit(self, *, logged: bool = False) -> None:
         self._conn.commit()
         self._writes += 1
+        if logged:
+            return
+        self._content += 1
         self._decoded = None
         self._view = None
 
@@ -356,20 +391,24 @@ class Store:
         """Give a store written before `cases.agent_id` the column, backfilled from the payload.
 
         The rows are append-only, so the update trigger is lifted for the backfill alone and
-        reinstated by the trigger loop that follows.
+        reinstated by the trigger loop that follows. `agents.account_id` is a plain column
+        add: agent rows are rewritten on upsert, so nothing is backfilled.
         """
         columns = {row["name"] for row in self._conn.execute("PRAGMA table_info(cases)")}
-        if "agent_id" in columns:
-            return
-        self._conn.execute("DROP TRIGGER IF EXISTS cases_no_update")
-        self._conn.execute("ALTER TABLE cases ADD COLUMN agent_id TEXT")
-        self._conn.execute("UPDATE cases SET agent_id = json_extract(payload, '$.agent_id')")
-        self._conn.commit()
+        if "agent_id" not in columns:
+            self._conn.execute("DROP TRIGGER IF EXISTS cases_no_update")
+            self._conn.execute("ALTER TABLE cases ADD COLUMN agent_id TEXT")
+            self._conn.execute("UPDATE cases SET agent_id = json_extract(payload, '$.agent_id')")
+            self._conn.commit()
+        agent_columns = {row["name"] for row in self._conn.execute("PRAGMA table_info(agents)")}
+        if "account_id" not in agent_columns:
+            self._conn.execute("ALTER TABLE agents ADD COLUMN account_id TEXT")
+            self._conn.commit()
 
     def visible_at(self, t: datetime) -> VisibleAt:
         """The store at one cutoff. Rows decode once per store version; the partition is per cutoff."""
         cutoff = as_utc(t)
-        exact = (cutoff, self._writes)
+        exact = (cutoff, self._content)
         if self._view is not None and self._view[0] == exact:
             return self._view[1]
         decoded = self._decode()
@@ -406,9 +445,10 @@ class Store:
         return snapshot
 
     def _decode(self) -> _Decoded:
-        if self._decoded is None or self._decoded[0] != self._writes:
+        if self._decoded is None or self._decoded[0] != self._content:
+            self._decodes += 1
             self._decoded = (
-                self._writes,
+                self._content,
                 _Decoded(
                     cases=self._load_cases(),
                     outcomes=self._load_outcomes(),
@@ -494,7 +534,13 @@ class Store:
             return as_utc(datetime.fromisoformat(row["known_at"]))
         return None
 
-    def record_case(self, case: Case, *, horizons: Sequence[str] | None = None) -> Case:
+    def record_case(
+        self,
+        case: Case,
+        *,
+        horizons: Sequence[str] | None = None,
+        trace: dict[str, Any] | None = None,
+    ) -> Case:
         if case.snapshot.seen_at > case.decided_at:
             raise PriorError(
                 "time_order_violation",
@@ -528,6 +574,8 @@ class Store:
                 "check-backs are scheduled by the store, not handed in",
                 field="check_backs",
             )
+        if trace is None:
+            trace = self._decision_trace(case)
         stored = case.model_copy(update={"outcome": None, "check_backs": (), "warnings": ()})
         execution = case.execution
         scheduled = tuple(schedule_checkbacks(stored, horizons))
@@ -548,7 +596,7 @@ class Store:
                 " VALUES (?, ?, ?, ?, ?, ?)",
                 (
                     stored.id,
-                    stored.model_dump_json(),
+                    stored.model_dump_json(exclude_none=True),
                     stored.decided_at.isoformat(),
                     stored.recorded_at.isoformat(),
                     stored.known_at.isoformat(),
@@ -565,6 +613,8 @@ class Store:
         except Exception:
             self._conn.rollback()
             raise
+        if trace is not None:
+            self.record_recall_trace(trace["trace_id"], stored.id, stored.known_at, trace)
         return self._decorate_case(
             stored,
             stored.recorded_at,
@@ -575,6 +625,28 @@ class Store:
             readings={},
             warnings={stored.id: list(warnings)},
         )
+
+    def _decision_trace(self, case: Case) -> dict[str, Any] | None:
+        """The timeline for a decision that arrived with a recall but no trace of its own.
+
+        Every path that decides records its case here, and more than one of them runs
+        outside the API route that used to be the only writer of a trace. A case that
+        names a recall is a decision that went through retrieval, so the trace is taken
+        here — at the cutoff the case names, over the store as it stands — rather than
+        left for a caller to remember. The trace id is the one the case already names, so
+        the case and its timeline agree; a caller that captured its own timeline passes
+        it in and nothing is measured twice.
+        """
+        recalled = case.recalled
+        trace_id = getattr(recalled, "trace_id", None) if recalled is not None else None
+        if not isinstance(trace_id, str) or not trace_id:
+            return None
+        if self._conn.execute("SELECT 1 FROM recall_traces WHERE trace_id = ?", (trace_id,)).fetchone():
+            return None
+        from prior.services.decisions import traced_recall
+
+        _, trace = traced_recall(self, case.model_copy(update={"recalled": None}))
+        return {**trace, "trace_id": trace_id}
 
     def record_outcome(self, outcome: Outcome) -> Outcome:
         case = self._require_case(outcome.case_id)
@@ -591,7 +663,7 @@ class Store:
                 (
                     outcome.case_id,
                     outcome.version,
-                    outcome.model_dump_json(),
+                    outcome.model_dump_json(exclude_none=True),
                     outcome.settled_at.isoformat(),
                     outcome.known_at.isoformat(),
                 ),
@@ -623,7 +695,7 @@ class Store:
                 "INSERT INTO rule_versions (id, payload, valid_from, valid_to, known_at) VALUES (?, ?, ?, ?, ?)",
                 (
                     version.id,
-                    version.model_dump_json(),
+                    version.model_dump_json(exclude_none=True),
                     version.valid_from.isoformat(),
                     None if version.valid_to is None else version.valid_to.isoformat(),
                     version.known_at.isoformat(),
@@ -639,7 +711,7 @@ class Store:
             raise PriorError("conflict", f"subject {subject.id} already exists", field="id")
         self._conn.execute(
             "INSERT INTO subjects (id, payload, known_at) VALUES (?, ?, ?)",
-            (subject.id, subject.model_dump_json(), subject.known_at.isoformat()),
+            (subject.id, subject.model_dump_json(exclude_none=True), subject.known_at.isoformat()),
         )
         self._commit()
         return subject
@@ -828,7 +900,7 @@ class Store:
             raise PriorError("time_order_violation", "known_at cannot be earlier than due_at", field="known_at")
         self._conn.execute(
             "INSERT INTO checkback_readings (id, checkback_id, known_at, payload) VALUES (?, ?, ?, ?)",
-            (reading.id, reading.checkback_id, reading.known_at.isoformat(), reading.model_dump_json()),
+            (reading.id, reading.checkback_id, reading.known_at.isoformat(), reading.model_dump_json(exclude_none=True)),
         )
         self._commit()
 
@@ -855,7 +927,7 @@ class Store:
     def _insert_execution(self, execution: Execution) -> None:
         self._conn.execute(
             "INSERT INTO executions (case_id, version, known_at, payload) VALUES (?, ?, ?, ?)",
-            (execution.case_id, execution.version, execution.known_at.isoformat(), execution.model_dump_json()),
+            (execution.case_id, execution.version, execution.known_at.isoformat(), execution.model_dump_json(exclude_none=True)),
         )
 
     def append_warning(self, warning: CaseWarning) -> CaseWarning:
@@ -872,7 +944,7 @@ class Store:
                 warning.case_id,
                 warning.stage,
                 warning.known_at.isoformat(),
-                warning.model_dump_json(),
+                warning.model_dump_json(exclude_none=True),
             ),
         )
 
@@ -965,6 +1037,33 @@ class Store:
         ).fetchall()
         return tuple(row["id"] for row in rows)
 
+    def record_recall_trace(
+        self,
+        trace_id: str,
+        case_id: str,
+        known_at: datetime,
+        payload: dict[str, Any],
+    ) -> None:
+        """One timeline per trace id, known when its case is known."""
+        self._conn.execute(
+            "INSERT OR IGNORE INTO recall_traces (trace_id, case_id, known_at, payload) VALUES (?, ?, ?, ?)",
+            (trace_id, case_id, format_utc(as_utc(known_at)), json.dumps(payload, default=str)),
+        )
+        self._commit()
+
+    def recall_trace(self, case_id: str, as_of: datetime) -> dict[str, Any] | None:
+        """The newest timeline for the case that was already known at the cutoff."""
+        row = self._conn.execute(
+            """
+            SELECT payload FROM recall_traces
+            WHERE case_id = ? AND julianday(known_at) <= julianday(?)
+            ORDER BY known_at DESC, trace_id DESC
+            LIMIT 1
+            """,
+            (case_id, format_utc(as_utc(as_of))),
+        ).fetchone()
+        return None if row is None else json.loads(row["payload"])
+
     def get_rule(self, rule_id: str) -> RuleVersion:
         matched = [rule for rule in self._load_rules() if rule.id == rule_id or rule.handle == rule_id]
         if not matched:
@@ -986,7 +1085,12 @@ class Store:
     def record_rule_change(self, change: RuleChange) -> RuleChange:
         self._conn.execute(
             "INSERT OR IGNORE INTO rule_changes (id, rule_version_id, known_at, payload) VALUES (?, ?, ?, ?)",
-            (change.id, change.rule_version_id, change.known_at.isoformat(), change.model_dump_json()),
+            (
+                change.id,
+                change.rule_version_id,
+                change.known_at.isoformat(),
+                change.model_dump_json(exclude_none=True),
+            ),
         )
         self._commit()
         return change
@@ -1003,12 +1107,13 @@ class Store:
                 "owner_name": agent.owner_name or held.owner_name,
                 "owner_email": agent.owner_email or held.owner_email,
                 "created_at": held.created_at,
+                "account_id": agent.account_id or held.account_id,
             }
         )
         self._conn.execute(
             """
-            INSERT OR REPLACE INTO agents (id, name, owner_name, owner_email, created_at, payload)
-            VALUES (?, ?, ?, ?, ?, ?)
+            INSERT OR REPLACE INTO agents (id, name, owner_name, owner_email, created_at, account_id, payload)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 stored.id,
@@ -1016,7 +1121,8 @@ class Store:
                 stored.owner_name,
                 stored.owner_email,
                 stored.created_at.isoformat(),
-                stored.model_dump_json(),
+                stored.account_id,
+                stored.model_dump_json(exclude_none=True),
             ),
         )
         self._commit()
@@ -1025,6 +1131,73 @@ class Store:
     def agent(self, agent_id: str) -> Agent | None:
         row = self._conn.execute("SELECT payload FROM agents WHERE id = ?", (agent_id,)).fetchone()
         return None if row is None else Agent.model_validate_json(row["payload"])
+
+    def upsert_account(
+        self,
+        *,
+        external_id: str,
+        email: str | None,
+        name: str | None,
+        now: datetime,
+    ) -> Account:
+        """One account per external id. Naming it again updates the profile it carries and keeps its id."""
+        held = self.account_by_external_id(external_id)
+        clock = as_utc(now)
+        if held is None:
+            account = Account(
+                id=f"acct_{uuid4().hex}",
+                external_id=external_id,
+                email=email,
+                name=name,
+                created_at=clock,
+            )
+            self._conn.execute(
+                """
+                INSERT INTO accounts (id, external_id, email, name, created_at, payload)
+                VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    account.id,
+                    account.external_id,
+                    account.email,
+                    account.name,
+                    account.created_at.isoformat(),
+                    account.model_dump_json(exclude_none=True),
+                ),
+            )
+        else:
+            account = held.model_copy(
+                update={
+                    "email": email or held.email,
+                    "name": name or held.name,
+                }
+            )
+            self._conn.execute(
+                "UPDATE accounts SET email = ?, name = ?, payload = ? WHERE id = ?",
+                (
+                    account.email,
+                    account.name,
+                    account.model_dump_json(exclude_none=True),
+                    account.id,
+                ),
+            )
+        self._commit()
+        return account
+
+    def account(self, account_id: str) -> Account | None:
+        row = self._conn.execute("SELECT payload FROM accounts WHERE id = ?", (account_id,)).fetchone()
+        return None if row is None else Account.model_validate_json(row["payload"])
+
+    def account_by_external_id(self, external_id: str) -> Account | None:
+        row = self._conn.execute("SELECT payload FROM accounts WHERE external_id = ?", (external_id,)).fetchone()
+        return None if row is None else Account.model_validate_json(row["payload"])
+
+    def agents_for_account(self, account_id: str) -> tuple[Agent, ...]:
+        rows = self._conn.execute(
+            "SELECT payload FROM agents WHERE account_id = ? ORDER BY created_at, id",
+            (account_id,),
+        ).fetchall()
+        return tuple(Agent.model_validate_json(row["payload"]) for row in rows)
 
     def agent_case_stats(self, agent_id: str) -> tuple[int, datetime | None, datetime | None]:
         """One aggregate: how many cases the agent has, and the span of their decisions."""
@@ -1039,24 +1212,53 @@ class Store:
             None if row["last"] is None else as_utc(datetime.fromisoformat(row["last"])),
         )
 
+    def usage_counts(
+        self,
+        agent_id: str,
+        *,
+        start: datetime,
+        end: datetime,
+        day_start: datetime,
+        day_end: datetime,
+    ) -> tuple[int, int, int]:
+        """Three aggregates, never a decode: cases recorded in the window, calls and errors inside the day."""
+        period = self._conn.execute(
+            "SELECT COUNT(*) AS n FROM cases WHERE agent_id = ? AND recorded_at >= ? AND recorded_at < ?",
+            (agent_id, as_utc(start).isoformat(), as_utc(end).isoformat()),
+        ).fetchone()
+        day = self._conn.execute(
+            "SELECT COUNT(*) AS n, COALESCE(SUM(CASE WHEN status >= 400 THEN 1 ELSE 0 END), 0) AS errors"
+            " FROM api_calls WHERE agent_id = ? AND known_at >= ? AND known_at < ?",
+            (agent_id, as_utc(day_start).isoformat(), as_utc(day_end).isoformat()),
+        ).fetchone()
+        return int(period["n"]), int(day["n"]), int(day["errors"])
+
     def issue_key(
         self,
         *,
         name: str,
         env: str,
         scopes: tuple[str, ...],
-        agent_id: str,
+        agent_id: str | None,
         synthetic: bool,
         now: datetime,
         secret: str | None = None,
+        created_by: KeyCreator | None = None,
+        kind: str | None = None,
+        expires_at: datetime | None = None,
     ) -> tuple[ApiKey, str]:
         if env not in {"test", "live"}:
             raise PriorError("invalid_request", "env must be test or live", field="env")
-        allowed = {"record", "recall", "read", "admin"}
+        if kind is not None and kind not in {"user", "session", "service", "bootstrap"}:
+            raise PriorError("invalid_request", "kind must be user, session, service, or bootstrap", field="kind")
+        allowed = {"record", "recall", "read", "admin", "provision"}
         if not scopes or any(scope not in allowed for scope in scopes):
-            raise PriorError("invalid_request", "scopes must be record, recall, read, or admin", field="scopes")
+            raise PriorError(
+                "invalid_request", "scopes must be record, recall, read, admin, or provision", field="scopes"
+            )
         clock = as_utc(now)
-        token = secret if secret is not None else f"pr_{env}_" + secrets.token_urlsafe(32)
+        prefix = _TOKEN_PREFIX.get(kind or "user", f"pr_{env}_")
+        token = secret if secret is not None else prefix + secrets.token_urlsafe(32)
         digest = hashlib.sha256(token.encode()).hexdigest()
         key = ApiKey(
             id=f"key_{uuid4().hex}",
@@ -1068,16 +1270,19 @@ class Store:
             created_at=clock,
             known_at=clock,
             synthetic=synthetic,
+            created_by=created_by,
+            kind=kind,  # type: ignore[arg-type]
+            expires_at=None if expires_at is None else as_utc(expires_at),
         )
         self._conn.execute(
             "INSERT INTO api_keys (id, token_hash, known_at, payload) VALUES (?, ?, ?, ?)",
-            (key.id, digest, clock.isoformat(), key.model_dump_json()),
+            (key.id, digest, clock.isoformat(), key.model_dump_json(exclude_none=True)),
         )
         self._commit()
         return key, token
 
-    def authenticate(self, token: str) -> ApiKey | None:
-        if not token.startswith(("pr_live_", "pr_test_")):
+    def authenticate(self, token: str, *, now: datetime | None = None) -> ApiKey | None:
+        if not token.startswith(_ACCEPTED_PREFIXES):
             return None
         digest = hashlib.sha256(token.encode()).hexdigest()
         row = self._conn.execute(
@@ -1087,6 +1292,9 @@ class Store:
         if row is None:
             return None
         key = ApiKey.model_validate_json(row["payload"])
+        clock = as_utc(now or datetime.now(timezone.utc))
+        if key.expires_at is not None and key.expires_at <= clock:
+            return None
         revoked = self._conn.execute(
             "SELECT known_at FROM api_key_revocations WHERE key_id = ?",
             (key.id,),
@@ -1094,6 +1302,10 @@ class Store:
         if revoked is None:
             return key
         return key.model_copy(update={"revoked_at": as_utc(datetime.fromisoformat(revoked["known_at"]))})
+
+    def key(self, key_id: str) -> ApiKey | None:
+        row = self._conn.execute("SELECT payload FROM api_keys WHERE id = ?", (key_id,)).fetchone()
+        return None if row is None else ApiKey.model_validate_json(row["payload"])
 
     def revoke_key(self, key_id: str, at: datetime) -> ApiKey:
         row = self._conn.execute("SELECT payload FROM api_keys WHERE id = ?", (key_id,)).fetchone()
@@ -1127,13 +1339,22 @@ class Store:
             found.append(key)
         return tuple(found)
 
+    def key_last_used(self, as_of: datetime) -> dict[str, datetime]:
+        """The last call each key made, up to the cutoff: one grouped query, no payload decode."""
+        cutoff = as_utc(as_of)
+        rows = self._conn.execute(
+            "SELECT key_id, MAX(known_at) AS last FROM api_calls WHERE known_at <= ? GROUP BY key_id",
+            (cutoff.isoformat(),),
+        ).fetchall()
+        return {row["key_id"]: as_utc(datetime.fromisoformat(row["last"])) for row in rows}
+
     def write_heartbeat(self, beat: Heartbeat, *, now: datetime) -> Heartbeat:
         self._conn.execute(
             """
             INSERT INTO worker_heartbeat (id, known_at, payload) VALUES ('worker', ?, ?)
             ON CONFLICT(id) DO UPDATE SET known_at = excluded.known_at, payload = excluded.payload
             """,
-            (as_utc(now).isoformat(), beat.model_dump_json()),
+            (as_utc(now).isoformat(), beat.model_dump_json(exclude_none=True)),
         )
         self._commit()
         return beat
@@ -1148,12 +1369,15 @@ class Store:
         self,
         *,
         key_id: str,
-        agent_id: str,
+        agent_id: str | None,
         method: str,
         path: str,
         status: int,
         now: datetime,
-    ) -> ApiCall:
+    ) -> ApiCall | None:
+        """Attribute one call to one agent. A service key has no agent, so its calls are not attributed."""
+        if agent_id is None:
+            return None
         clock = as_utc(now)
         call = ApiCall(
             id=f"call_{uuid4().hex}",
@@ -1168,7 +1392,7 @@ class Store:
             "INSERT INTO api_calls (id, key_id, agent_id, method, path, status, known_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
             (call.id, call.key_id, call.agent_id, call.method, call.path, call.status, call.known_at.isoformat()),
         )
-        self._commit()
+        self._commit(logged=True)
         return call
 
     def api_calls(self, as_of: datetime, *, agent_id: str | None = None) -> tuple[ApiCall, ...]:
@@ -1194,12 +1418,31 @@ class Store:
         return tuple(found)
 
     def save_eval(self, report: EvalSummary) -> EvalSummary:
+        empty = {name for name in ("series", "cases") if getattr(report, name) is None}
         self._conn.execute(
             "INSERT INTO eval_reports (id, known_at, payload) VALUES (?, ?, ?)",
-            (report.id, report.known_at.isoformat(), report.model_dump_json()),
+            (report.id, report.known_at.isoformat(), report.model_dump_json(exclude=empty or None)),
         )
         self._commit()
         return report
+
+    def evals(self, as_of: datetime, agent_id: str | None = None) -> tuple[EvalSummary, ...]:
+        cutoff = as_utc(as_of)
+        rows = self._conn.execute("SELECT payload, known_at FROM eval_reports").fetchall()
+        visible = [
+            EvalSummary.model_validate_json(row["payload"])
+            for row in rows
+            if as_utc(datetime.fromisoformat(row["known_at"])) <= cutoff
+        ]
+        if agent_id is not None:
+            visible = [item for item in visible if item.dataset in {None, agent_id}]
+        return tuple(sorted(visible, key=lambda item: (item.known_at, item.id), reverse=True))
+
+    def eval_report(self, eval_id: str) -> EvalSummary | None:
+        row = self._conn.execute("SELECT payload FROM eval_reports WHERE id = ?", (eval_id,)).fetchone()
+        if row is None:
+            return None
+        return EvalSummary.model_validate_json(row["payload"])
 
     def latest_eval(self, as_of: datetime, agent_id: str | None = None) -> EvalSummary | None:
         cutoff = as_utc(as_of)
@@ -1243,7 +1486,7 @@ class Store:
                 item.horizon,
                 item.due_at.isoformat(),
                 item.known_at.isoformat(),
-                item.model_dump_json(),
+                item.model_dump_json(exclude_none=True),
             ),
         )
 

@@ -1,6 +1,6 @@
 ---
 title: "CLI"
-description: "Read cases, run recall, replay a decision with its lookahead audit, and run the leak test from your shell. Every command can print JSON."
+description: "Read cases, run recall, replay a decision with its lookahead audit, run the leak test, manage API keys, and serve the API and worker from your shell. Every command can print JSON."
 icon: "terminal"
 ---
 
@@ -19,6 +19,11 @@ export PRIOR_AGENT_ID=ag_demo
 | `python -m prior.cli checkbacks run` | Read the check-backs due now and settle cases. Needs `COINGECKO_API_KEY`. `checkbacks watch --interval 60` repeats |
 | `python -m prior.cli eval run <dataset.json>` | Walk-forward eval over a case file. Needs `--db` and `--agent`. `--arms`, `--seed`, `--as-of`, `--gate` |
 | `python -m prior.cli eval show` | Print the latest stored eval report. `--as-of`, `--arms` |
+| `python -m prior.cli keys create --name <name>` | Issue an API key for `--agent`. The token prints once. `--scopes` (comma-separated `record`, `recall`, `read`, `admin`; default `read`), `--env` (`test` or `live`, default `test`), `--agent-name`, `--owner "Name <email>"` |
+| `python -m prior.cli keys list` | List keys, never their tokens. `--agent` filters, `--as-of` rewinds |
+| `python -m prior.cli keys revoke <key_id>` | Revoke one key |
+| `python -m prior.cli serve` | Serve the [REST API](/reference/api) over the `--db` store. `--host` (default `127.0.0.1`), `--port` (default `8000`) |
+| `python -m prior.cli worker` | Settle due check-backs every `--interval` seconds (default `60`) and distill rules every `--distill-interval` seconds (default `900`). `--once` runs one pass. `--live` records from the demo feed first. Needs `COINGECKO_API_KEY` and `COINGECKO_TIER` |
 
 ## Options on every command
 
@@ -26,8 +31,8 @@ export PRIOR_AGENT_ID=ag_demo
 |---|---|---|
 | `--db` | `PRIOR_DB` | SQLite path for local mode |
 | `--agent` | `PRIOR_AGENT_ID` | Agent ID for local mode |
-| `--api-key` | `PRIOR_API_KEY` | Hosted mode (coming) |
-| `--base-url` | `PRIOR_BASE_URL` | Hosted API URL |
+| `--api-key` | `PRIOR_API_KEY` | Call an API server instead of a local store |
+| `--base-url` | `PRIOR_BASE_URL` | API URL. Defaults to `https://api.prior.dev/v1`, which is not live yet, so pass your own server |
 | `--json` | | Print JSON for scripts |
 | `--strict` | | Raise on failed records |
 
@@ -38,6 +43,14 @@ python -m prior.cli cases list --since 7d
 python -m prior.cli cases list --outcome loss --as-of 2026-11-30
 python -m prior.cli recall --facts facts.json --as-of 2026-11-30T09:00:00Z
 python -m prior.cli replay case_8f2c --audit --json
+```
+
+`keys`, `serve` and `worker` need `--db`. When `PRIOR_BOOTSTRAP_ADMIN_KEY` is set and the store holds no keys, these commands store that token as the first `admin` key. The worker's distill stage and `--live` feed load code from the repository's `scripts/` directory, so run the worker from a source checkout.
+
+```bash
+python -m prior.cli keys create --db ./prior.db --agent ag_demo --name "Claude Desktop" --scopes record,recall,read
+python -m prior.cli serve --db ./prior.db --port 8000
+python -m prior.cli worker --db ./prior.db --once
 ```
 
 After an editable install, replay also works as `prior replay <case_id> --audit --db ./prior.db`.

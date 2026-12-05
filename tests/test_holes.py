@@ -107,13 +107,20 @@ class HoleTests(unittest.TestCase):
         loss = case("case_loss", WHEN, facts={"top10_holders_pct": 80, "price_usd": 1}).model_copy(
             update={"instrument": case("case_loss", WHEN).instrument.model_copy(update={"mint": "mint-loss"})}
         )
+        twin = case("case_loss_twin", WHEN, facts={"top10_holders_pct": 80, "price_usd": 1}).model_copy(
+            update={"instrument": case("case_loss_twin", WHEN).instrument.model_copy(update={"mint": "mint-twin"})}
+        )
         win = case("case_win", WHEN + timedelta(days=1), facts={"top10_holders_pct": 80, "price_usd": 1}).model_copy(
             update={"instrument": case("case_win", WHEN).instrument.model_copy(update={"mint": "mint-win"})}
         )
         decision = case("case_now", WHEN + timedelta(days=2), facts={"top10_holders_pct": 80, "price_usd": 1}).model_copy(
             update={"instrument": case("case_now", WHEN).instrument.model_copy(update={"mint": "mint-now"})}
         )
-        for item, outcome in ((loss, _loss(loss.id, WHEN + timedelta(hours=25))), (win, _win(win.id, WHEN + timedelta(days=1, hours=25)))):
+        for item, outcome in (
+            (loss, _loss(loss.id, WHEN + timedelta(hours=25))),
+            (twin, _loss(twin.id, WHEN + timedelta(hours=25))),
+            (win, _win(win.id, WHEN + timedelta(days=1, hours=25))),
+        ):
             store.record_case(item)
             store.record_outcome(outcome)
         store.record_case(decision)

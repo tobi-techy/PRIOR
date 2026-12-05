@@ -21,12 +21,24 @@ Prior is being built in the open for the Solana Perps and Prediction hackathon. 
 | Jupiter Predict adapter | Merged · #16 |
 | Learning gate and kill switch | Merged · #23 |
 | TypeScript client | Merged · #19 |
-| Packaging and publish-from-a-tag | Merged · #20. Not on PyPI or npm yet |
-| Console | API merged · #22, UI wiring next |
+| Packaging and publish-from-a-tag | Merged · #20, #80. `prior-sdk` 0.1.0 published to PyPI and npm from `v0.1.0` |
+| Console | API merged · #22, #77, #81, #82, #83, #84. UI wiring next |
 | MCP server | Merged · #18 (stdio) and #31 (HTTP) |
 | Replay benchmark, 542 cases | Merged · #45 |
+| Jupiter Predict prediction set, 2363 cases | Merged · #72 |
+| Runtime: `keys`, `serve` and `worker` commands | Merged · #49 |
+| Fly.io deploy config | Merged · #63. Hosted API next |
 
 ## Changelog
+
+<Update label="5 Dec 2026" description="Published to PyPI and npm, console API, Fly.io">
+- `prior-sdk` 0.1.0 published to PyPI and npm from the `v0.1.0` tag (#80). `pip install prior-sdk` and `npm install prior-sdk` now work.
+- Console API: `whoami` and named agents (#83), check-backs joined with their case, prices and judgement (#82), a cases list that sorts, searches and pages on the server (#81), overview replay counts from stored audits (#77), and an indexed store (#84).
+- A Fly.io config that runs the API and the worker on one volume (#63). `PRIOR_CONSOLE_ORIGIN` takes a comma-separated list (#73).
+- A 2363-case Jupiter Predict prediction set (#72).
+- An accepted playbook now reaches the live decision, and blanket conditions are refused (#74).
+- Demo scripts: find the moments where Prior skipped and the baseline lost, and show the store loosening its own over-caution (#70, #75, #76, #78, #79).
+</Update>
 
 <Update label="4 Dec 2026" description="One package, MCP, adapters and packaging">
 - One package and one store: shared models, check-backs and settlement, the check-back runner, the walk-forward eval, the console client and a self-hosted FastAPI server (#14).
@@ -34,10 +46,15 @@ Prior is being built in the open for the Solana Perps and Prediction hackathon. 
 - Consolidation proposes rule versions from settled cases (#12), and a discovery proposal is refused when its split leaves no holdout (#47).
 - Learning gate: five eval arms, a pair bootstrap and the automatic kill switch (#23, #29, #41, #42, #43).
 - `prior-mcp` with ten as-of tools over stdio (#18), and the same tools over streamable HTTP at `/mcp` (#31).
-- TypeScript client (#19), `prior-sdk` packaging and a publish-from-a-tag workflow (#20). Nothing is on PyPI or npm yet.
+- TypeScript client (#19), `prior-sdk` packaging and a publish-from-a-tag workflow (#20).
 - Console API routes (#22), an `Idempotency-Key` replay fix (#24) and a prediction `settled_at` fix (#27).
 - A check-back that cannot settle yet counts as `deferred`, apart from a failed read (#36).
 - The replay benchmark: a 542-case public history set, its report and its audit (#45).
+- The eval prices only the positions a decision took, and a pair only on positions both arms took (#46, #48).
+- Gate and benchmark fixes: an unsettled case carries no excess (#56), a skip candidate is screened on the skip it proposes (#57), the condition search is priced inside its own FDR family (#61), and a skip names the refuser it recorded (#65).
+- `outcome.attribution` documented for skips (#54, #55). One CoinGecko tier for both demo sources (#53, #62).
+- `prior keys`, `prior serve`, `prior worker`, a bootstrap admin key and the worker heartbeat on `/health` (#49).
+- Faster leak test: one snapshot per cutoff instead of a store read per cutoff (#60).
 </Update>
 
 <Update label="3 Dec 2026" description="Store, SDK and CLI">

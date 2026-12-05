@@ -6,7 +6,7 @@ import hashlib
 from datetime import datetime
 from typing import Annotated, Any, Generic, Literal, TypeVar
 
-from pydantic import BaseModel, ConfigDict, Field, PlainSerializer
+from pydantic import BaseModel, ConfigDict, Field, PlainSerializer, model_validator
 from pydantic.functional_validators import BeforeValidator
 
 from prior.core.time import as_utc, format_utc, parse_utc
@@ -135,6 +135,61 @@ class RuleEffect(PriorModel):
     value: float | None = None
 
 
+class ScreenInterval(PriorModel):
+    """The bootstrap interval the gate measured, in percent."""
+
+    low: float
+    high: float
+    level: float = 0.95
+
+
+class HoldoutScreen(PriorModel):
+    """The gate's held-out arm, when the holdout had enough cases to score."""
+
+    n: int
+    mean_edge_pct: float | None = None
+    ci_low: float | None = None
+    ci_high: float | None = None
+
+
+class RuleScreen(PriorModel):
+    """What the gate measured on the candidate that became this version.
+
+    Consolidation writes it once, so a rules read never reruns the bootstrap.
+    """
+
+    mean_edge_pct: float | None = None
+    ci: ScreenInterval | None = None
+    n_effective: float | None = None
+    p_value: float | None = None
+    q_value: float | None = None
+    holdout: HoldoutScreen | None = None
+
+    @classmethod
+    def of(cls, measured: Any) -> RuleScreen:
+        """The payload for one `gate_stats.Screen`, read by attribute, not by import."""
+        stats = measured.stats
+        holdout = measured.holdout
+        interval = None
+        if stats.ci_low is not None and stats.ci_high is not None:
+            interval = ScreenInterval(low=stats.ci_low, high=stats.ci_high)
+        return cls(
+            mean_edge_pct=stats.mean_edge,
+            ci=interval,
+            n_effective=stats.n_effective,
+            p_value=measured.p_value,
+            q_value=measured.q_value,
+            holdout=None
+            if holdout is None
+            else HoldoutScreen(
+                n=holdout.n,
+                mean_edge_pct=holdout.mean_edge,
+                ci_low=holdout.ci_low,
+                ci_high=holdout.ci_high,
+            ),
+        )
+
+
 class RuleVersion(PriorModel):
     id: str = Field(min_length=1)
     rule_id: str = Field(min_length=1)
@@ -153,6 +208,7 @@ class RuleVersion(PriorModel):
     inputs: tuple[str, ...] = ()
     status: Literal["proposed", "current", "replaced", "revoked", "paused"] = "current"
     synthetic: bool
+    screen: RuleScreen | None = None
 
 
 class Size(PriorModel):
@@ -229,10 +285,30 @@ class CheckBackReading(PriorModel):
 class RuleChange(PriorModel):
     id: str = Field(min_length=1)
     rule_version_id: str = Field(min_length=1)
-    change: Literal["replaced", "revoked", "paused"]
+    change: Literal["replaced", "revoked", "paused", "rejected"]
     at: UtcDateTime
     known_at: UtcDateTime
     synthetic: bool
+    reason: str | None = None
+
+
+class KeyCreator(PriorModel):
+    """Who issued a key: the key that asked for it, or the CLI."""
+
+    key_id: str | None = None
+    name: str | None = None
+    cli: bool | None = None
+
+    @model_validator(mode="after")
+    def _one_origin(self) -> KeyCreator:
+        if (self.key_id is None) == (self.cli is None):
+            raise ValueError("a key is created by a key or by the cli, never both or neither")
+        if self.cli is not None and self.cli is not True:
+            raise ValueError("cli is only ever true")
+        return self
+
+
+KeyKind = Literal["user", "session", "service", "bootstrap"]
 
 
 class ApiKey(PriorModel):
@@ -242,12 +318,21 @@ class ApiKey(PriorModel):
     name: str
     prefix: str = Field(min_length=1)
     env: Literal["test", "live"]
-    scopes: tuple[Literal["record", "recall", "read", "admin"], ...]
-    agent_id: str = Field(min_length=1)
+    scopes: tuple[Literal["record", "recall", "read", "admin", "provision"], ...]
+    agent_id: str | None = Field(default=None, min_length=1)
     created_at: UtcDateTime
     known_at: UtcDateTime
     revoked_at: UtcDateTime | None = None
     synthetic: bool
+    created_by: KeyCreator | None = None
+    last_used_at: UtcDateTime | None = None
+    kind: KeyKind | None = None
+    expires_at: UtcDateTime | None = None
+
+    @property
+    def key_kind(self) -> str:
+        """A key written before kinds existed is a user key."""
+        return self.kind or "user"
 
 
 class Agent(PriorModel):
@@ -257,6 +342,17 @@ class Agent(PriorModel):
     name: str = Field(min_length=1)
     owner_name: str | None = None
     owner_email: str | None = None
+    created_at: UtcDateTime
+    account_id: str | None = None
+
+
+class Account(PriorModel):
+    """A console user. `external_id` is the console's user id and the upsert key."""
+
+    id: str = Field(min_length=1)
+    external_id: str = Field(min_length=1)
+    email: str | None = None
+    name: str | None = None
     created_at: UtcDateTime
 
 
@@ -276,11 +372,21 @@ class ArmSummary(PriorModel):
     metrics: dict[str, float | int | None] = Field(default_factory=dict)
 
 
+class EvalDaySeries(PriorModel):
+    """One arm's running excess at the close of one decision day."""
+
+    day: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
+    arm: str = Field(min_length=1)
+    cumulative_excess_pct: float
+
+
 class EvalSummary(PriorModel):
     id: str = Field(min_length=1)
     dataset: str | None = None
     mode: str | None = None
     arms: tuple[ArmSummary, ...] = ()
+    cases: int | None = None
+    series: tuple[EvalDaySeries, ...] | None = None
     holdout: dict[str, dict[str, float | int | None]] = Field(default_factory=dict)
     deltas: dict[str, dict[str, float | None]] = Field(default_factory=dict)
     disagreements: tuple[str, ...] = ()
@@ -318,6 +424,7 @@ class MemoryItem(PriorModel):
 class Subject(PriorModel):
     id: str = Field(min_length=1)
     external_id: str = Field(min_length=1)
+    address: str | None = None
     agent_id: str = Field(min_length=1)
     known_at: UtcDateTime
     created_at: UtcDateTime

@@ -2,14 +2,14 @@
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, timedelta
 from typing import Any
 
 from fastapi.responses import JSONResponse
 
 from prior.core.time import as_utc, format_utc
 
-from prior.api.routes.common import Context, as_of, limit, page
+from prior.api.routes.common import Context, as_of, limit, page, plan_entry
 
 
 def get_usage(ctx: Context) -> JSONResponse:
@@ -38,6 +38,29 @@ def get_usage(ctx: Context) -> JSONResponse:
     return page(found, limit(ctx.query), ctx.query.get("cursor"))
 
 
+def get_usage_summary(ctx: Context) -> JSONResponse:
+    cutoff = as_of(ctx.query)
+    start = cutoff.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    end = (start + timedelta(days=32)).replace(day=1)
+    day = cutoff.replace(hour=0, minute=0, second=0, microsecond=0)
+    cases, calls, errors = ctx.store.usage_counts(
+        ctx.agent_id,
+        start=start,
+        end=min(end, cutoff),
+        day_start=day,
+        day_end=min(day + timedelta(days=1), cutoff),
+    )
+    return JSONResponse(
+        {
+            "period": {"start": format_utc(start), "end": format_utc(end)},
+            "plan": plan_entry(),
+            "used": {"cases": cases, "calls_today": calls, "errors_today": errors},
+            "resets_at": format_utc(end),
+        }
+    )
+
+
 ROUTES = [
     ("/usage", "GET", "read", get_usage),
+    ("/usage/summary", "GET", "read", get_usage_summary),
 ]

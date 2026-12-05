@@ -51,6 +51,7 @@ def _subject_out(ctx: Context, subject: Subject, cutoff) -> dict[str, Any]:
     return {
         "id": subject.id,
         "external_id": subject.external_id,
+        "address": subject.address,
         "agent_id": subject.agent_id,
         "known_at": format_utc(subject.known_at),
         "created_at": format_utc(subject.created_at),
@@ -64,6 +65,8 @@ def _stats(cases: list[Case], rules: list[RuleVersion]) -> dict[str, Any]:
     settled = [case for case in cases if case.outcome is not None and case.outcome.status != "pending"]
     pnl = sum(case.outcome.pnl_usd or 0.0 for case in settled if case.outcome is not None)
     wins = sum(1 for case in settled if case.outcome is not None and case.outcome.label in POSITIVE_LABELS)
+    excess = [value for case in settled if (value := _excess(case)) is not None]
+    last_trade = _last_trade(cases)
     return {
         "cases": len(cases),
         "settled": len(settled),
@@ -73,7 +76,33 @@ def _stats(cases: list[Case], rules: list[RuleVersion]) -> dict[str, Any]:
         "win_rate": round(100.0 * wins / len(settled), 1) if settled else 0.0,
         "rules": sum(1 for rule in rules if rule.status == "current"),
         "rules_proposed": sum(1 for rule in rules if rule.status == "proposed"),
+        "excess_vs_sol_pct": _mean_excess(excess),
+        "last_trade_at": None if last_trade is None else format_utc(last_trade.decided_at),
+        "last_trade": None
+        if last_trade is None
+        else {
+            "case_id": last_trade.id,
+            "symbol": last_trade.instrument.symbol,
+            "action": last_trade.action,
+        },
     }
+
+
+def _mean_excess(values: list[float]) -> float | None:
+    if not values:
+        return None
+    mean = round(sum(values) / len(values), 2)
+    return 0.0 if mean == 0 else mean
+
+
+def _excess(case: Case) -> float | None:
+    attribution = None if case.outcome is None else case.outcome.attribution
+    return None if attribution is None else attribution.excess_return_pct
+
+
+def _last_trade(cases: list[Case]) -> Case | None:
+    trades = [case for case in cases if case.action != "skip"]
+    return max(trades, key=lambda case: (case.decided_at, case.id), default=None)
 
 
 def _matches(subject: Subject, query: str | None) -> bool:

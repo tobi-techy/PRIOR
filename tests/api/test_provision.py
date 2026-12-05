@@ -1,0 +1,277 @@
+"""Provisioning: the service key, accounts, agents, and short-lived session keys.
+
+The service key may only provision. It can mint a session key for an agent, and that key
+is the only one that reaches the agent's data.
+"""
+
+from __future__ import annotations
+
+import json
+import socket
+import tempfile
+import threading
+import time
+import unittest
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import Any
+from urllib import error, request
+
+import uvicorn
+
+from prior.api.app import create_app
+from prior.services.bootstrap import SERVICE_ENV, bootstrap_service_key
+from prior.store.sqlite import Store
+from tests.prior_factory import AGENT, case, utc
+
+NOW = utc(2026, 12, 5, 12)
+SCOPES = ("record", "recall", "read", "admin")
+
+
+def _serve(store: Store) -> str:
+    probe = socket.socket()
+    probe.bind(("127.0.0.1", 0))
+    port = probe.getsockname()[1]
+    probe.close()
+    config = uvicorn.Config(create_app(store), host="127.0.0.1", port=port, log_level="error")
+    server = uvicorn.Server(config)
+    server.install_signal_handlers = lambda: None
+    threading.Thread(target=server.run, daemon=True).start()
+    deadline = time.time() + 10
+    while not server.started:
+        if time.time() > deadline:
+            raise RuntimeError("server did not start")
+        time.sleep(0.05)
+    return f"http://127.0.0.1:{port}"
+
+
+def _call(
+    base: str,
+    path: str,
+    *,
+    token: str,
+    method: str = "GET",
+    body: dict[str, Any] | None = None,
+) -> tuple[int, dict[str, Any]]:
+    data = json.dumps(body).encode() if body is not None else None
+    req = request.Request(base + path, data=data, method=method)
+    req.add_header("Authorization", f"Bearer {token}")
+    if data is not None:
+        req.add_header("Content-Type", "application/json")
+    try:
+        with request.urlopen(req, timeout=15) as response:
+            return response.status, json.loads(response.read() or b"null")
+    except error.HTTPError as exc:
+        return exc.code, json.loads(exc.read() or b"null")
+
+
+class ProvisionTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.dir.cleanup)
+        self.store = Store(Path(self.dir.name) / "prior.db")
+        self.addCleanup(self.store.close)
+        _key, self.service = self.store.issue_key(
+            name="service",
+            env="live",
+            scopes=("provision",),
+            agent_id=None,
+            synthetic=False,
+            now=NOW,
+            kind="service",
+        )
+        _admin, self.admin = self.store.issue_key(
+            name="admin",
+            env="test",
+            scopes=SCOPES,
+            agent_id=AGENT,
+            synthetic=True,
+            now=NOW,
+        )
+        self.base = _serve(self.store)
+
+    def _account(self, external_id: str = "usr_1", *, name: str = "Tobi") -> str:
+        status, body = _call(
+            self.base,
+            "/v1/provision/accounts",
+            token=self.service,
+            method="POST",
+            body={"external_id": external_id, "email": "a@b.com", "name": name},
+        )
+        self.assertEqual(status, 200, body)
+        return body["id"]
+
+    def _agent(self, account_id: str, name: str = "My agent") -> dict[str, Any]:
+        status, body = _call(
+            self.base,
+            f"/v1/provision/accounts/{account_id}/agents",
+            token=self.service,
+            method="POST",
+            body={"name": name},
+        )
+        self.assertEqual(status, 201, body)
+        return body
+
+    def _session(self, account_id: str, agent_id: str, ttl: int = 900) -> tuple[int, dict[str, Any]]:
+        return _call(
+            self.base,
+            "/v1/provision/session-keys",
+            token=self.service,
+            method="POST",
+            body={"account_id": account_id, "agent_id": agent_id, "ttl_seconds": ttl},
+        )
+
+    def test_provision_key_cannot_read_cases(self) -> None:
+        status, body = _call(self.base, "/v1/cases", token=self.service)
+        self.assertEqual(status, 403, body)
+        self.assertEqual(body["error"]["type"], "forbidden_scope")
+
+        status, body = _call(self.base, "/v1/whoami", token=self.service)
+        self.assertEqual(status, 403, body)
+
+    def test_admin_key_cannot_call_provision(self) -> None:
+        status, body = _call(
+            self.base,
+            "/v1/provision/accounts",
+            token=self.admin,
+            method="POST",
+            body={"external_id": "usr_1"},
+        )
+        self.assertEqual(status, 403, body)
+        self.assertEqual(body["error"]["type"], "forbidden_scope")
+
+    def test_account_upsert_is_idempotent_on_external_id(self) -> None:
+        first_status, first = _call(
+            self.base,
+            "/v1/provision/accounts",
+            token=self.service,
+            method="POST",
+            body={"external_id": "usr_1", "email": "a@b.com", "name": "Tobi"},
+        )
+        second_status, second = _call(
+            self.base,
+            "/v1/provision/accounts",
+            token=self.service,
+            method="POST",
+            body={"external_id": "usr_1", "email": "a@b.com", "name": "Tobi Omotade"},
+        )
+        self.assertEqual((first_status, second_status), (200, 200))
+        self.assertTrue(first["id"].startswith("acct_"))
+        self.assertEqual(second["id"], first["id"])
+        self.assertEqual(second["created_at"], first["created_at"])
+        self.assertEqual(second["name"], "Tobi Omotade")
+        accounts = self.store._conn.execute("SELECT COUNT(*) AS n FROM accounts").fetchone()["n"]
+        self.assertEqual(accounts, 1)
+
+    def test_agent_limit_is_409_after_five(self) -> None:
+        account_id = self._account()
+        for index in range(5):
+            self._agent(account_id, f"Agent {index}")
+        status, body = _call(
+            self.base,
+            f"/v1/provision/accounts/{account_id}/agents",
+            token=self.service,
+            method="POST",
+            body={"name": "Sixth"},
+        )
+        self.assertEqual(status, 409, body)
+        self.assertEqual(body["error"]["type"], "conflict")
+
+        _status, listed = _call(
+            self.base, f"/v1/provision/accounts/{account_id}/agents", token=self.service
+        )
+        self.assertEqual(len(listed["items"]), 5)
+
+    def test_listed_agents_carry_case_counts(self) -> None:
+        account_id = self._account()
+        agent = self._agent(account_id)
+        recorded = case("case_a", NOW)
+        self.store.record_case(recorded.model_copy(update={"agent_id": agent["id"]}))
+        self.store.record_case(recorded.model_copy(update={"id": "case_b", "agent_id": AGENT}))
+
+        status, body = _call(self.base, f"/v1/provision/accounts/{account_id}/agents", token=self.service)
+        self.assertEqual(status, 200, body)
+        self.assertEqual(
+            body["items"],
+            [{"id": agent["id"], "name": "My agent", "created_at": agent["created_at"], "cases": 1}],
+        )
+
+    def test_session_key_for_other_accounts_agent_is_404(self) -> None:
+        first = self._account("usr_1")
+        second = self._account("usr_2")
+        other_agent = self._agent(second)
+
+        status, body = self._session(first, other_agent["id"])
+        self.assertEqual(status, 404, body)
+        self.assertEqual(body["error"]["type"], "not_found")
+
+        status, body = self._session(first, "ag_missing")
+        self.assertEqual(status, 404, body)
+
+    def test_session_key_expires(self) -> None:
+        account_id = self._account()
+        agent = self._agent(account_id)
+        status, body = self._session(account_id, agent["id"], 900)
+        self.assertEqual(status, 201, body)
+        self.assertTrue(body["token"].startswith("pr_ses_"))
+        self.assertTrue(body["expires_at"].endswith("Z"))
+
+        key = self.store.key(body["key_id"])
+        self.assertIsNotNone(key)
+        self.assertEqual(key.key_kind, "session")
+        self.assertEqual(sorted(key.scopes), ["admin", "read", "recall", "record"])
+        self.assertIsNotNone(self.store.authenticate(body["token"]))
+        self.assertIsNone(self.store.authenticate(body["token"], now=key.expires_at + timedelta(seconds=1)))
+
+        stale, stale_token = self.store.issue_key(
+            name="console session",
+            env="live",
+            scopes=SCOPES,
+            agent_id=AGENT,
+            synthetic=False,
+            now=NOW,
+            kind="session",
+            expires_at=datetime.now(timezone.utc) - timedelta(seconds=1),
+        )
+        status, body = _call(self.base, "/v1/whoami", token=stale_token)
+        self.assertEqual(status, 401, body)
+        self.assertEqual(body["error"]["type"], "unauthorized")
+        self.assertIsNone(self.store.authenticate(stale_token))
+
+    def test_session_keys_hidden_from_key_list(self) -> None:
+        account_id = self._account()
+        agent = self._agent(account_id)
+        _user, user_token = self.store.issue_key(
+            name="user key",
+            env="test",
+            scopes=("read", "admin"),
+            agent_id=agent["id"],
+            synthetic=True,
+            now=NOW,
+        )
+        status, minted = self._session(account_id, agent["id"])
+        self.assertEqual(status, 201, minted)
+
+        status, body = _call(self.base, "/v1/keys", token=user_token)
+        self.assertEqual(status, 200, body)
+        ids = {row["id"] for row in body["items"]}
+        self.assertIn(_user.id, ids)
+        self.assertNotIn(minted["key_id"], ids)
+        self.assertNotIn("console session", {row["name"] for row in body["items"]})
+
+    def test_bootstrap_service_key_created_once(self) -> None:
+        token = "pr_svc_" + "a" * 48
+        first = bootstrap_service_key(self.store, environ={SERVICE_ENV: token}, now=NOW)
+        second = bootstrap_service_key(self.store, environ={SERVICE_ENV: token}, now=NOW)
+        self.assertIsNotNone(first)
+        self.assertIsNone(second)
+        self.assertEqual(first.kind, "service")
+        self.assertEqual(first.scopes, ("provision",))
+        self.assertIsNone(first.agent_id)
+        services = [
+            key
+            for key in self.store.list_keys(NOW + timedelta(days=1))
+            if key.prefix == token[:16]
+        ]
+        self.assertEqual(len(services), 1)
+        self.assertIsNotNone(self.store.authenticate(token))

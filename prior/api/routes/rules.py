@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any, Mapping
 
 from fastapi.responses import JSONResponse
 
 from prior.core.errors import PriorError
-from prior.core.models import Case, Outcome, RuleChange, RuleVersion
+from prior.core.models import Case, Outcome, RuleChange, RuleScreen, RuleVersion
+from prior.services.gate_stats import skipped_excess
 
 from prior.api.routes.common import (
     POSITIVE_LABELS,
@@ -31,7 +32,7 @@ def list_rules(ctx: Context) -> JSONResponse:
     outcomes = outcomes_by_case(ctx.store, cutoff)
     changes = _changes(ctx.store.rule_changes(cutoff))
     rows = [
-        _rule_out(versions, cases, outcomes, changes)
+        _rule_out(versions, cases, outcomes, changes, cutoff)
         for versions in lineages.values()
         if _rule_matches(versions, ctx.query)
     ]
@@ -46,7 +47,15 @@ def get_rule(ctx: Context, rule_id: str) -> JSONResponse:
     if versions is None:
         raise PriorError("not_found", f"no rule {rule_id}")
     changes = _changes(ctx.store.rule_changes(cutoff))
-    return JSONResponse(_rule_out(versions, ctx.store.cases(cutoff), outcomes_by_case(ctx.store, cutoff), changes))
+    return JSONResponse(
+        _rule_out(
+            versions,
+            ctx.store.cases(cutoff),
+            outcomes_by_case(ctx.store, cutoff),
+            changes,
+            cutoff,
+        )
+    )
 
 
 def approve_rule(ctx: Context, rule_id: str) -> JSONResponse:
@@ -118,6 +127,43 @@ def pause_rule(ctx: Context, rule_id: str) -> JSONResponse:
     return JSONResponse(memory_item(paused))
 
 
+def reject_rule(ctx: Context, rule_id: str) -> JSONResponse:
+    """Retire a proposed version. Only a proposal is rejected; a live one is not."""
+    reason = ctx.body.get("reason")
+    if reason is not None and not isinstance(reason, str):
+        raise PriorError("invalid_request", "reason is a string", "reason")
+    now = datetime.now(timezone.utc)
+    lineages = _lineages(ctx.store.memory_versions(now), ctx.agent_id)
+    versions = _find(lineages, rule_id)
+    if versions is None:
+        raise PriorError("not_found", f"no rule {rule_id}")
+    target = versions[-1]
+    if target.status != "proposed":
+        raise PriorError("conflict", "the newest version is not proposed", "status")
+    rejected = _next_version(
+        target,
+        now,
+        versions,
+        status="revoked",
+        suffix="rejected",
+        valid_to=None,
+        inputs=target.inputs or target.evidence,
+    )
+    ctx.store.record_rule(rejected)
+    ctx.store.record_rule_change(
+        RuleChange(
+            id=f"rch_{rejected.id}",
+            rule_version_id=target.id,
+            change="rejected",
+            at=now,
+            known_at=now,
+            synthetic=target.synthetic,
+            reason=reason,
+        )
+    )
+    return JSONResponse(memory_item(rejected))
+
+
 def _lineages(versions: tuple[RuleVersion, ...], agent_id: str) -> dict[str, list[RuleVersion]]:
     lineages: dict[str, list[RuleVersion]] = {}
     for version in versions:
@@ -172,6 +218,7 @@ def _next_version(
         inputs=inputs,
         status=status,
         synthetic=target.synthetic,
+        screen=target.screen,
     )
 
 
@@ -209,11 +256,12 @@ def _rule_out(
     cases: tuple[Case, ...],
     outcomes: Mapping[str, Outcome],
     changes: Mapping[str, RuleChange],
+    cutoff: datetime,
 ) -> dict[str, Any]:
     newest = versions[-1]
     version_ids = {version.id for version in versions}
     evidence = _evidence(versions)
-    stats = _stats(versions, version_ids, cases, outcomes)
+    stats = _stats(versions, version_ids, cases, outcomes, cutoff)
     return {
         "id": newest.rule_id,
         "rule_id": newest.rule_id,
@@ -252,17 +300,32 @@ def _evidence(versions: list[RuleVersion]) -> list[str]:
     return seen
 
 
+def _measured(versions: list[RuleVersion]) -> RuleScreen | None:
+    """The newest gate measurement in the lineage: written once, read, never rerun."""
+    for version in reversed(versions):
+        if version.screen is not None:
+            return version.screen
+    return None
+
+
 def _stats(
     versions: list[RuleVersion],
     version_ids: set[str],
     cases: tuple[Case, ...],
     outcomes: Mapping[str, Outcome],
+    cutoff: datetime,
 ) -> dict[str, Any]:
     fired = 0
     saved = 0.0
     missed = 0.0
     dumps = 0
     runners = 0
+    fires_7d = [0] * 7
+    excess = 0.0
+    scored = 0
+    skips = versions[-1].effect.type == "skip"
+    today = cutoff.date()
+    window_start = cutoff - timedelta(days=30)
     for case in cases:
         recalled = case.recalled
         if recalled is None:
@@ -275,15 +338,27 @@ def _stats(
         if not touched:
             continue
         fired += 1
+        days_back = (today - case.decided_at.date()).days
+        if 0 <= days_back < 7:
+            fires_7d[6 - days_back] += 1
         outcome = outcomes.get(case.id)
         if outcome is None or outcome.status == "pending":
             continue
+        settled_at = getattr(outcome, "settled_at", None)
+        if settled_at is not None and window_start < settled_at <= cutoff:
+            value = skipped_excess(case) if skips else getattr(outcome.attribution, "excess_return_pct", None)
+            if value is not None:
+                excess += float(value)
+                scored += 1
         if outcome.label == "dump_avoided":
             dumps += 1
             saved += saved_usd(outcome)
         elif outcome.label == "runner_missed":
             runners += 1
             missed += _missed(outcome)
+    measured = _measured(versions)
+    holdout = None if measured is None else measured.holdout
+    interval = None if measured is None else measured.ci
     return {
         "fired": fired,
         "saved_usd": round(saved, 6),
@@ -291,6 +366,14 @@ def _stats(
         "dumps_avoided": dumps,
         "runners_missed": runners,
         "hit_rate": round(saved / (saved + missed), 4) if saved + missed > 0 else 0.0,
+        "fires_7d": fires_7d,
+        "mean_edge_pct": None if measured is None else measured.mean_edge_pct,
+        "ci": None if interval is None else interval.model_dump(mode="json"),
+        "n_effective": None if measured is None else measured.n_effective,
+        "p_value": None if measured is None else measured.p_value,
+        "q_value": None if measured is None else measured.q_value,
+        "holdout": None if holdout is None else holdout.model_dump(mode="json"),
+        "excess_30d_pct": round(excess, 4) if scored else None,
     }
 
 
@@ -306,4 +389,5 @@ ROUTES = [
     ("/rules/{rule_id}", "GET", "read", get_rule),
     ("/rules/{rule_id}/approve", "POST", "admin", approve_rule),
     ("/rules/{rule_id}/pause", "POST", "admin", pause_rule),
+    ("/rules/{rule_id}/reject", "POST", "admin", reject_rule),
 ]

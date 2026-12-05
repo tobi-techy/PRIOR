@@ -324,23 +324,26 @@ class CheckTests(unittest.TestCase):
         self.assertEqual(out["similar_cases"], [])
 
     def test_check_cites_a_settled_loss_as_a_similar_case(self) -> None:
-        stored = prior_record_case(self.store, _case_body("case_loss"))
-        self.store.record_outcome(
-            Outcome(
-                case_id=stored.id,
-                version=1,
-                settled_at=T0 + timedelta(minutes=30),
-                label="loss",
-                known_at=T0 + timedelta(minutes=30),
-                attribution=Attribution(excess_return_pct=-3.0),
-                synthetic=True,
+        cited = []
+        for token in ("case_loss", "case_loss_twin"):
+            stored = prior_record_case(self.store, _case_body(token))
+            self.store.record_outcome(
+                Outcome(
+                    case_id=stored.id,
+                    version=1,
+                    settled_at=T0 + timedelta(minutes=30),
+                    label="loss",
+                    known_at=T0 + timedelta(minutes=30),
+                    attribution=Attribution(excess_return_pct=-3.0),
+                    synthetic=True,
+                )
             )
-        )
+            cited.append(stored.id)
         later = T0 + timedelta(hours=1)
         out = prior_check(self.store, agent_id=AGENT, trade=_trade(seen_at=later), as_of=later)
         self.assertEqual(out["decision"], "skip")
         self.assertEqual(out["fired"], [])
-        self.assertEqual([item["id"] for item in out["similar_cases"]], ["case_loss"])
+        self.assertEqual(sorted(item["id"] for item in out["similar_cases"]), sorted(cited))
         self.assertTrue(any("settled outcomes" in note for note in out["warnings"]))
 
     def test_check_refuses_a_snapshot_after_as_of_and_writes_nothing(self) -> None:

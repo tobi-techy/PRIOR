@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from random import Random
 
-from prior.core.models import ArmSummary, Case, EvalSummary, RuleVersion
+from prior.core.models import ArmSummary, Case, EvalDaySeries, EvalSummary, RuleVersion
 from prior.core.time import as_utc
 from prior.sdk.models import new_id
 from prior.services.consolidate import MIN_EVIDENCE, consolidate
@@ -48,7 +48,17 @@ class _Memory:
         return rule
 
 
-def walk_forward(store: CaseStore, *, now: datetime, agent_id: str, seed: int = 0) -> EvalSummary:
+def walk_forward(
+    store: CaseStore,
+    *,
+    now: datetime,
+    agent_id: str,
+    seed: int = 0,
+    report_id: str | None = None,
+    progress: Callable[[int, int], None] | None = None,
+) -> EvalSummary:
+    """Decide every case under every arm at its own cutoff. `progress` hears (done, total) as it goes."""
+
     clock = as_utc(now)
     cases = tuple(
         sorted(
@@ -61,12 +71,23 @@ def walk_forward(store: CaseStore, *, now: datetime, agent_id: str, seed: int = 
         )
     )
     pairing = _derangement([case.id for case in cases], seed)
-    decisions = {arm: _run_arm(arm, cases, agent_id=agent_id, pairing=pairing) for arm in ARMS}
+    counted = [0]
+    decisions: dict[str, Decisions] = {}
+    for arm in ARMS:
+        decisions[arm] = _run_arm(
+            arm,
+            cases,
+            agent_id=agent_id,
+            pairing=pairing,
+            progress=_ticker(progress, counted, len(cases) * len(ARMS)),
+        )
     report = EvalSummary(
-        id=new_id("eval"),
+        id=report_id or new_id("eval"),
         dataset=agent_id,
         mode="walk_forward",
         arms=tuple(ArmSummary(name=arm, metrics=_metrics(cases, decisions[arm])) for arm in ARMS),
+        cases=len(cases),
+        series=_series(cases, decisions) or None,
         holdout=_holdout(cases, decisions),
         deltas=_deltas(cases, decisions, seed=seed),
         disagreements=tuple(
@@ -79,12 +100,34 @@ def walk_forward(store: CaseStore, *, now: datetime, agent_id: str, seed: int = 
     return store.save_eval(report)
 
 
-def _run_arm(name: str, cases: tuple[Case, ...], *, agent_id: str, pairing: dict[str, str]) -> Decisions:
+def _ticker(
+    progress: Callable[[int, int], None] | None, counted: list[int], total: int
+) -> Callable[[], None] | None:
+    if progress is None:
+        return None
+
+    def tick() -> None:
+        counted[0] += 1
+        progress(counted[0], total)
+
+    return tick
+
+
+def _run_arm(
+    name: str,
+    cases: tuple[Case, ...],
+    *,
+    agent_id: str,
+    pairing: dict[str, str],
+    progress: Callable[[], None] | None = None,
+) -> Decisions:
     floor = MIN_EVIDENCE if name in TREATMENT_ARMS else 1
     decisions: Decisions = {}
     stated: list[Case] = []
     adopted: dict[str, RuleVersion] = {}
     for case in cases:
+        if progress is not None:
+            progress()
         cutoff = as_utc(case.decided_at)
         if name == BASELINE:
             decisions[case.id] = (_checklist(case), None)
@@ -177,6 +220,28 @@ def _holdout_count(total: int) -> int:
     if total < 2:
         return 0
     return min(max(1, round(HOLDOUT_FRACTION * total)), total - 1)
+
+
+def _series(cases: tuple[Case, ...], decisions: dict[str, Decisions]) -> tuple[EvalDaySeries, ...]:
+    """Each arm's running total excess at the close of every decision day, so a render can plot the curve."""
+
+    days = sorted({as_utc(case.decided_at).date() for case in cases})
+    if not days:
+        return ()
+    by_day: dict[str, dict[date, float]] = {arm: {} for arm in ARMS}
+    for case in cases:
+        day = as_utc(case.decided_at).date()
+        for arm in ARMS:
+            value = _taken(case, decisions[arm][case.id])
+            if value is not None:
+                by_day[arm][day] = by_day[arm].get(day, 0.0) + value
+    series: list[EvalDaySeries] = []
+    for arm in ARMS:
+        running = 0.0
+        for day in days:
+            running += by_day[arm].get(day, 0.0)
+            series.append(EvalDaySeries(day=day.isoformat(), arm=arm, cumulative_excess_pct=running))
+    return tuple(series)
 
 
 def _deltas(

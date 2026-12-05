@@ -1,7 +1,9 @@
-"""The first admin key, from PRIOR_BOOTSTRAP_ADMIN_KEY.
+"""The bootstrap keys, from the environment.
 
-The value is hashed by the store and never read back. A store that already holds
-a key is left alone, so a restart is a no-op.
+`PRIOR_BOOTSTRAP_ADMIN_KEY` seeds the first admin key of an empty store.
+`PRIOR_BOOTSTRAP_SERVICE_KEY` seeds the console's service key, which may only provision
+accounts, agents and session keys. Both values are hashed by the store and never read back;
+seeding is idempotent, so a restart is a no-op.
 """
 
 from __future__ import annotations
@@ -17,6 +19,9 @@ from prior.store.sqlite import Store
 BOOTSTRAP_ENV = "PRIOR_BOOTSTRAP_ADMIN_KEY"
 BOOTSTRAP_NAME = "bootstrap"
 BOOTSTRAP_AGENT = "ag_bootstrap"
+SERVICE_ENV = "PRIOR_BOOTSTRAP_SERVICE_KEY"
+SERVICE_NAME = "service"
+SERVICE_SCOPES = ("provision",)
 _ENV_FOR_TOKEN = (("pr_live_", "live"), ("pr_test_", "test"))
 
 
@@ -46,6 +51,39 @@ def bootstrap_admin_key(
         synthetic=False,
         now=now or datetime.now(timezone.utc),
         secret=token,
+        kind="bootstrap",
+    )
+    return key
+
+
+def bootstrap_service_key(
+    store: Store,
+    *,
+    environ: Mapping[str, str] | None = None,
+    now: datetime | None = None,
+) -> ApiKey | None:
+    """Store the service token once, keyed by its hash. Returns the key written, or None when it is already there."""
+    source = os.environ if environ is None else environ
+    token = (source.get(SERVICE_ENV) or "").strip()
+    if not token:
+        return None
+    if not token.startswith("pr_svc_"):
+        raise PriorError(
+            "invalid_request",
+            f"{SERVICE_ENV} must hold a pr_svc_ token",
+            field=SERVICE_ENV,
+        )
+    if store.authenticate(token) is not None:
+        return None
+    key, _secret = store.issue_key(
+        name=SERVICE_NAME,
+        env="live",
+        scopes=SERVICE_SCOPES,
+        agent_id=None,
+        synthetic=False,
+        now=now or datetime.now(timezone.utc),
+        secret=token,
+        kind="service",
     )
     return key
 
@@ -55,6 +93,7 @@ def open_store(path: str, *, environ: Mapping[str, str] | None = None) -> Store:
     store = Store(path)
     try:
         bootstrap_admin_key(store, environ=environ)
+        bootstrap_service_key(store, environ=environ)
     except BaseException:
         store.close()
         raise

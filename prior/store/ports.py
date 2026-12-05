@@ -7,6 +7,7 @@ from datetime import datetime
 from typing import Protocol
 
 from prior.core.models import (
+    Account,
     Agent,
     ApiKey,
     Case,
@@ -16,6 +17,7 @@ from prior.core.models import (
     EvalSummary,
     Execution,
     Heartbeat,
+    KeyCreator,
     Outcome,
     RuleChange,
     RuleVersion,
@@ -67,23 +69,40 @@ class CaseStore(Protocol):
 
     def get_case(self, case_id: str, as_of: datetime) -> Case | None: ...
 
+    def record_recall_trace(
+        self,
+        trace_id: str,
+        case_id: str,
+        known_at: datetime,
+        payload: dict[str, object],
+    ) -> None: ...
+
+    def recall_trace(self, case_id: str, as_of: datetime) -> dict[str, object] | None: ...
+
     def issue_key(
         self,
         *,
         name: str,
         env: str,
         scopes: tuple[str, ...],
-        agent_id: str,
+        agent_id: str | None,
         synthetic: bool,
         now: datetime,
         secret: str | None = None,
+        created_by: KeyCreator | None = None,
+        kind: str | None = None,
+        expires_at: datetime | None = None,
     ) -> tuple[ApiKey, str]: ...
 
-    def authenticate(self, token: str) -> ApiKey | None: ...
+    def authenticate(self, token: str, *, now: datetime | None = None) -> ApiKey | None: ...
+
+    def key(self, key_id: str) -> ApiKey | None: ...
 
     def revoke_key(self, key_id: str, at: datetime) -> ApiKey: ...
 
     def list_keys(self, as_of: datetime) -> tuple[ApiKey, ...]: ...
+
+    def key_last_used(self, as_of: datetime) -> dict[str, datetime]: ...
 
     def key_count(self) -> int: ...
 
@@ -91,7 +110,32 @@ class CaseStore(Protocol):
 
     def agent(self, agent_id: str) -> Agent | None: ...
 
+    def upsert_account(
+        self,
+        *,
+        external_id: str,
+        email: str | None,
+        name: str | None,
+        now: datetime,
+    ) -> Account: ...
+
+    def account(self, account_id: str) -> Account | None: ...
+
+    def account_by_external_id(self, external_id: str) -> Account | None: ...
+
+    def agents_for_account(self, account_id: str) -> tuple[Agent, ...]: ...
+
     def agent_case_stats(self, agent_id: str) -> tuple[int, datetime | None, datetime | None]: ...
+
+    def usage_counts(
+        self,
+        agent_id: str,
+        *,
+        start: datetime,
+        end: datetime,
+        day_start: datetime,
+        day_end: datetime,
+    ) -> tuple[int, int, int]: ...
 
     def write_heartbeat(self, beat: Heartbeat, *, now: datetime) -> Heartbeat: ...
 
@@ -100,3 +144,7 @@ class CaseStore(Protocol):
     def save_eval(self, report: EvalSummary) -> EvalSummary: ...
 
     def latest_eval(self, as_of: datetime) -> EvalSummary | None: ...
+
+    def evals(self, as_of: datetime, agent_id: str | None = None) -> tuple[EvalSummary, ...]: ...
+
+    def eval_report(self, eval_id: str) -> EvalSummary | None: ...

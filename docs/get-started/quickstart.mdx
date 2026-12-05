@@ -21,16 +21,16 @@ Local mode works today and needs no server or key. The `Prior(api_key=...)` clie
 
 ## Install the SDK
 
-Prior needs Python 3.11 or newer. The package is not on PyPI or npm yet, so install it from the repository:
+Prior needs Python 3.11 or newer. Install `prior-sdk` from PyPI:
 
 ```bash
-git clone https://github.com/tobi-techy/prior
-cd prior
 python -m venv .venv && source .venv/bin/activate
-pip install -e .
+pip install prior-sdk
 ```
 
-That puts `prior` and the `prior-mcp` server on your path. `pip install prior-sdk` and `npm install prior-sdk` become the install once the release is published from a tag, which `RELEASING.md` in the repository covers. Until then both registries answer `404` for `prior-sdk`.
+That puts `prior` and the `prior-mcp` server on your path. The import package is still `prior`. The TypeScript client is `prior-sdk` on npm (`npm install prior-sdk`). It talks to an API server and does not open a store of its own.
+
+To work on Prior itself, clone `https://github.com/tobi-techy/prior` and run `pip install -e .` instead.
 
 ## Open a client
 

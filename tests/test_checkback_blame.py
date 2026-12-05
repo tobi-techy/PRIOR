@@ -137,27 +137,30 @@ class BlameTests(unittest.TestCase):
         self.assertEqual(refusal.refused_by, f"rule:{version.handle}")
 
     def test_a_losing_neighbour_is_named_with_the_case_that_lost(self) -> None:
-        neighbour = _skip("case_neighbour", WHEN - timedelta(hours=3), facts={"top10_holders_pct": 80.0})
-        self.store.record_case(neighbour)
-        self.store.record_outcome(
-            Outcome(
-                case_id=neighbour.id,
-                version=1,
-                settled_at=WHEN - timedelta(hours=2),
-                settled_by="checkback:24h",
-                label="loss",
-                known_at=WHEN - timedelta(hours=2),
-                attribution=Attribution(benchmark_return_pct=5.0, excess_return_pct=-5.0),
-                inputs=(neighbour.id,),
-                synthetic=True,
+        neighbours = []
+        for token in ("case_neighbour", "case_neighbour_twin"):
+            neighbour = _skip(token, WHEN - timedelta(hours=3), facts={"top10_holders_pct": 80.0})
+            self.store.record_case(neighbour)
+            self.store.record_outcome(
+                Outcome(
+                    case_id=neighbour.id,
+                    version=1,
+                    settled_at=WHEN - timedelta(hours=2),
+                    settled_by="checkback:24h",
+                    label="loss",
+                    known_at=WHEN - timedelta(hours=2),
+                    attribution=Attribution(benchmark_return_pct=5.0, excess_return_pct=-5.0),
+                    inputs=(neighbour.id,),
+                    synthetic=True,
+                )
             )
-        )
+            neighbours.append(neighbour.id)
         skipped = _skip("case_after", WHEN, facts={"top10_holders_pct": 80.0})
         self.store.record_case(skipped)
         refusal = refusal_at(self.store, skipped)
         self.assertIsNotNone(refusal)
         self.assertEqual(refusal.refused_by, "neighbour:loss")
-        self.assertEqual(refusal.evidence, (neighbour.id,))
+        self.assertEqual(refusal.evidence, tuple(neighbours))
 
     def test_a_bought_case_carries_no_blame(self) -> None:
         bought = case("case_buy", WHEN, facts={"price_usd": 1.0, "sol_price_usd": 100.0})

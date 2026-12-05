@@ -119,21 +119,22 @@ class PlaybookDecisionTests(unittest.TestCase):
     def setUp(self) -> None:
         self.dir = tempfile.TemporaryDirectory()
         self.prior = Prior.local(Path(self.dir.name) / "prior.db")
-        lost = case("case_lost", T0 - timedelta(hours=3), facts={"top10_holders_pct": 30.0})
-        self.prior.record(lost)
-        self.prior.record_outcome(
-            Outcome(
-                case_id=lost.id,
-                version=1,
-                settled_at=T0 - timedelta(hours=2),
-                settled_by="checkback:24h",
-                label="loss",
-                known_at=T0 - timedelta(hours=2),
-                attribution=Attribution(benchmark_return_pct=1.0, excess_return_pct=-6.0),
-                inputs=(lost.id,),
-                synthetic=True,
+        for token in ("case_lost", "case_lost_twin"):
+            lost = case(token, T0 - timedelta(hours=3), facts={"top10_holders_pct": 30.0})
+            self.prior.record(lost)
+            self.prior.record_outcome(
+                Outcome(
+                    case_id=lost.id,
+                    version=1,
+                    settled_at=T0 - timedelta(hours=2),
+                    settled_by="checkback:24h",
+                    label="loss",
+                    known_at=T0 - timedelta(hours=2),
+                    attribution=Attribution(benchmark_return_pct=1.0, excess_return_pct=-6.0),
+                    inputs=(lost.id,),
+                    synthetic=True,
+                )
             )
-        )
 
     def tearDown(self) -> None:
         self.prior.close()

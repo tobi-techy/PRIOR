@@ -12,7 +12,7 @@ from typing import Any
 from pydantic import ValidationError
 
 from prior.core.errors import PriorError as StoreError
-from prior.core.models import Agent, Case, EvalSummary
+from prior.core.models import Agent, Case, EvalSummary, KeyCreator
 from prior.core.time import as_utc
 from prior.sdk import Prior
 from prior.sdk.errors import PriorError
@@ -197,6 +197,7 @@ def _keys(args: argparse.Namespace) -> int:
                 agent_id=args.agent,
                 synthetic=False,
                 now=now,
+                created_by=KeyCreator(cli=True),
             )
             named = None
             if args.agent_name or args.owner:

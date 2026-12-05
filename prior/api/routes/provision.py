@@ -1,0 +1,158 @@
+"""Provisioning: accounts, their agents, and the console's short-lived session keys.
+
+These routes are the only ones a `provision` key can call. They mint keys for an agent but
+never read that agent's trading data.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime, timedelta, timezone
+from typing import Any
+
+from fastapi.responses import JSONResponse
+
+from prior.core.errors import PriorError
+from prior.core.models import Account, Agent, ApiKey, KeyCreator
+from prior.core.time import format_utc
+from prior.sdk.models import new_id
+
+from prior.api.routes.common import Context
+
+MAX_AGENTS_PER_ACCOUNT = 5
+SESSION_SCOPES = ("read", "recall", "record", "admin")
+SESSION_NAME = "console session"
+MIN_SESSION_TTL = 1
+MAX_SESSION_TTL = 3600
+DEFAULT_SESSION_TTL = 900
+
+
+def _text(body: dict[str, Any], field: str, *, required: bool) -> str | None:
+    value = body.get(field)
+    if value is None:
+        if required:
+            raise PriorError("invalid_request", f"{field} is required", field=field)
+        return None
+    if not isinstance(value, str) or not value.strip():
+        raise PriorError("invalid_request", f"{field} must be a non-empty string", field=field)
+    return value.strip()
+
+
+def _account_out(account: Account) -> dict[str, Any]:
+    return {
+        "id": account.id,
+        "external_id": account.external_id,
+        "email": account.email,
+        "name": account.name,
+        "created_at": format_utc(account.created_at),
+    }
+
+
+def create_account(ctx: Context) -> JSONResponse:
+    external_id = _text(ctx.body, "external_id", required=True)
+    account = ctx.store.upsert_account(
+        external_id=external_id,
+        email=_text(ctx.body, "email", required=False),
+        name=_text(ctx.body, "name", required=False),
+        now=datetime.now(timezone.utc),
+    )
+    return JSONResponse(_account_out(account))
+
+
+def _held_account(ctx: Context, account_id: str) -> Account:
+    account = ctx.store.account(account_id)
+    if account is None:
+        raise PriorError("not_found", f"no account {account_id}")
+    return account
+
+
+def list_agents(ctx: Context, account_id: str) -> JSONResponse:
+    _held_account(ctx, account_id)
+    items = []
+    for agent in ctx.store.agents_for_account(account_id):
+        cases, _first, _last = ctx.store.agent_case_stats(agent.id)
+        items.append(
+            {
+                "id": agent.id,
+                "name": agent.name,
+                "created_at": format_utc(agent.created_at),
+                "cases": cases,
+            }
+        )
+    return JSONResponse({"items": items})
+
+
+def create_agent(ctx: Context, account_id: str) -> JSONResponse:
+    _held_account(ctx, account_id)
+    name = _text(ctx.body, "name", required=True)
+    held = ctx.store.agents_for_account(account_id)
+    if len(held) >= MAX_AGENTS_PER_ACCOUNT:
+        raise PriorError(
+            "conflict",
+            f"an account may hold at most {MAX_AGENTS_PER_ACCOUNT} agents",
+            field="account_id",
+        )
+    now = datetime.now(timezone.utc)
+    agent = ctx.store.record_agent(
+        Agent(id=new_id("ag"), name=name, created_at=now, account_id=account_id)
+    )
+    return JSONResponse(
+        {"id": agent.id, "name": agent.name, "created_at": format_utc(agent.created_at)},
+        status_code=201,
+    )
+
+
+def _ttl(body: dict[str, Any]) -> int:
+    raw = body.get("ttl_seconds", DEFAULT_SESSION_TTL)
+    if isinstance(raw, bool) or not isinstance(raw, int):
+        raise PriorError("invalid_request", "ttl_seconds must be an integer", field="ttl_seconds")
+    if raw < MIN_SESSION_TTL or raw > MAX_SESSION_TTL:
+        raise PriorError(
+            "invalid_request",
+            f"ttl_seconds must be between {MIN_SESSION_TTL} and {MAX_SESSION_TTL}",
+            field="ttl_seconds",
+        )
+    return raw
+
+
+def mint_session_key(ctx: Context) -> JSONResponse:
+    account_id = _text(ctx.body, "account_id", required=True)
+    agent_id = _text(ctx.body, "agent_id", required=True)
+    ttl = _ttl(ctx.body)
+    account = _held_account(ctx, account_id)
+    agent = ctx.store.agent(agent_id)
+    if agent is None or agent.account_id != account.id:
+        raise PriorError("not_found", f"account {account_id} holds no agent {agent_id}", field="agent_id")
+    now = datetime.now(timezone.utc)
+    expires_at = now + timedelta(seconds=ttl)
+    key, token = ctx.store.issue_key(
+        name=SESSION_NAME,
+        env="live",
+        scopes=SESSION_SCOPES,
+        agent_id=agent.id,
+        synthetic=False,
+        now=now,
+        created_by=KeyCreator(key_id=ctx.key.id, name=ctx.key.name),
+        kind="session",
+        expires_at=expires_at,
+    )
+    return JSONResponse(
+        {"token": token, "key_id": key.id, "expires_at": format_utc(expires_at)},
+        status_code=201,
+    )
+
+
+def revoke_session_key(ctx: Context, key_id: str) -> JSONResponse:
+    key: ApiKey | None = ctx.store.key(key_id)
+    if key is None or key.key_kind != "session":
+        raise PriorError("not_found", f"no session key {key_id}")
+    revoked = ctx.store.revoke_key(key_id, datetime.now(timezone.utc))
+    return JSONResponse({"id": revoked.id, "revoked_at": format_utc(revoked.revoked_at)})
+
+
+ROUTES = [
+    ("/provision/accounts", "POST", "provision", create_account),
+    ("/provision/accounts/{account_id}/agents", "GET", "provision", list_agents),
+    ("/provision/accounts/{account_id}/agents", "POST", "provision", create_agent),
+    ("/provision/session-keys", "POST", "provision", mint_session_key),
+    ("/provision/session-keys/{key_id}/revoke", "POST", "provision", revoke_session_key),
+]

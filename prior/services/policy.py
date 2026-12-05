@@ -8,6 +8,7 @@ from typing import Any, Literal
 from prior.core.conditions import matches
 from prior.core.models import Case, RuleVersion
 from prior.core.time import as_utc
+from prior.services.gate_stats import BLANKET_FRACTION
 from prior.services.similar import Neighbour
 
 DecisionHint = Literal["skip", "size_down", "proceed"]
@@ -30,7 +31,13 @@ def decide(
     neighbours: tuple[Neighbour, ...],
     cutoff: datetime,
 ) -> tuple[DecisionHint, float | None]:
-    """Skip beats size down beats proceed. Neighbour losses are skip evidence.
+    """Skip beats size down beats proceed. A book of losses is skip evidence.
+
+    A single losing lookalike is not: with three neighbours retrieved, one loss
+    beside two prices that went the other way says the situation is mixed, and
+    refusing on it costs the trades it wins. The neighbour layer refuses only
+    when losses are at the blanket share of the settled neighbours it can price,
+    and never on fewer than two of them.
 
     A playbook that prefers taking in this situation overrides the neighbour
     evidence, because its cases are the ones where a lookalike settled at a loss
@@ -60,17 +67,22 @@ def decide(
 
 
 def _lost(neighbours: tuple[Neighbour, ...], clock: datetime) -> bool:
+    settled = 0
+    losses = 0
     for neighbour in neighbours:
         outcome = neighbour.case.outcome
         if outcome is None or getattr(outcome, "status", None) != "settled":
             continue
-        if getattr(outcome, "label", None) != "loss":
-            continue
         if as_utc(getattr(outcome, "known_at")) > clock:
             continue
-        if (excess(neighbour.case) or 0.0) < 0:
-            return True
-    return False
+        if excess(neighbour.case) is None:
+            continue
+        settled += 1
+        if getattr(outcome, "label", None) == "loss" and (excess(neighbour.case) or 0.0) < 0:
+            losses += 1
+    if settled < 2:
+        return False
+    return losses / settled >= BLANKET_FRACTION
 
 
 def _usable(rule: RuleVersion, clock: datetime) -> bool:

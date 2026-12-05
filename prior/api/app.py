@@ -11,7 +11,7 @@ from fastapi.responses import JSONResponse
 from prior.api.routes.common import error, include_routes
 from prior.core.errors import PriorError
 from prior.mcp.http import mount
-from prior.services.bootstrap import bootstrap_admin_key
+from prior.services.bootstrap import bootstrap_admin_key, bootstrap_service_key
 from prior.store.sqlite import Store
 
 
@@ -22,6 +22,7 @@ def create_app(store: Store) -> FastAPI:
     app = FastAPI(title="Prior", version="0.1.0")
     app.state.store = store
     bootstrap_admin_key(store)
+    bootstrap_service_key(store)
 
     @app.middleware("http")
     async def errors(request: Request, call_next):
@@ -33,6 +34,7 @@ def create_app(store: Store) -> FastAPI:
                 "conflict": 409,
                 "forbidden_scope": 403,
                 "unauthorized": 401,
+                "rate_limited": 429,
             }.get(exc.type, 400)
             return error(status, exc.type, str(exc), exc.field)
 

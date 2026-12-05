@@ -5,8 +5,10 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import os
 import time
-from dataclasses import dataclass
+from collections.abc import Iterable
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from typing import Any, Callable, Mapping
 
@@ -30,6 +32,19 @@ WINDOWS: dict[str, timedelta] = {
 
 POSITIVE_LABELS = frozenset({"win", "resolved_yes"})
 
+# The plans the server knows. Nothing reads these from an account, so a plan is a property
+# of the deployment, named by PRIOR_PLAN; a null limit means unlimited.
+PLANS: dict[str, dict[str, Any]] = {
+    "dev": {"id": "dev", "name": "Developer", "cases_per_month": 10_000, "calls_per_day": 50_000},
+    "self-hosted": {"id": "self-hosted", "name": "Self-hosted", "cases_per_month": None, "calls_per_day": None},
+}
+DEFAULT_PLAN = "dev"
+
+
+def plan_entry() -> dict[str, Any] | None:
+    """The plan this deployment reports: PRIOR_PLAN names it, unset is the default, an unknown name is no plan."""
+    return PLANS.get(os.environ.get("PRIOR_PLAN", "").strip() or DEFAULT_PLAN)
+
 
 @dataclass(frozen=True)
 class Context:
@@ -38,9 +53,10 @@ class Context:
     body: dict[str, Any]
     query: Mapping[str, str]
     started: float
+    headers: Mapping[str, str] = field(default_factory=dict)
 
     @property
-    def agent_id(self) -> str:
+    def agent_id(self) -> str | None:
         return self.key.agent_id
 
 
@@ -54,6 +70,7 @@ def include_routes(app) -> None:
         keys,
         memory,
         overview,
+        provision,
         recall,
         rules,
         subjects,
@@ -75,6 +92,7 @@ def include_routes(app) -> None:
         recall,
         keys,
         evals,
+        provision,
     )
     for module in modules:
         for path, method, scope, handler in module.ROUTES:
@@ -92,7 +110,14 @@ def _endpoint(store: Store, route: str, method: str, scope: str, handler: Handle
     if scope == "public":
 
         async def public(request: Request):
-            context = Context(store=store, key=None, body={}, query=request.query_params, started=time.perf_counter())
+            context = Context(
+                store=store,
+                key=None,
+                body={},
+                query=request.query_params,
+                started=time.perf_counter(),
+                headers=request.headers,
+            )
             return handler(context, **request.path_params)
 
         return public
@@ -154,9 +179,18 @@ def _context(store: Store, request: Request, scope: str, body: dict[str, Any], s
         key = store.authenticate(header.split(" ", 1)[1].strip())
     if key is None or key.revoked_at is not None:
         raise PriorError("unauthorized", "missing or revoked key")
-    if scope not in key.scopes and "admin" not in key.scopes:
+    if not _allows(key.scopes, scope):
         raise PriorError("forbidden_scope", f"{scope} scope is required")
-    return Context(store=store, key=key, body=body, query=request.query_params, started=started)
+    return Context(
+        store=store, key=key, body=body, query=request.query_params, started=started, headers=request.headers
+    )
+
+
+def _allows(scopes: tuple[str, ...], scope: str) -> bool:
+    """Admin covers every agent route; provision is service-only and is never implied by admin."""
+    if scope == "provision":
+        return "provision" in scopes
+    return scope in scopes or "admin" in scopes
 
 
 def _record_call(context: Context, request: Request, response: JSONResponse | StreamingResponse) -> None:
@@ -444,6 +478,21 @@ def sse_response(events: list[dict[str, Any]], headers: Mapping[str, str] | None
         media_type="text/event-stream",
         headers=merged,
     )
+
+
+def named_sse(
+    events: Iterable[tuple[str, Mapping[str, Any]]], headers: Mapping[str, str] | None = None
+) -> StreamingResponse:
+    """Server-sent events carrying a name per event, yielded as the producer advances."""
+
+    merged = {"Cache-Control": "no-cache", "X-Accel-Buffering": "no"}
+    merged.update(headers or {})
+
+    def lines():
+        for name, payload in events:
+            yield f"event: {name}\ndata: {json.dumps(payload, default=str)}\n\n"
+
+    return StreamingResponse(lines(), media_type="text/event-stream", headers=merged)
 
 
 def step(name: str, status: str, ms: float, detail: str) -> dict[str, Any]:

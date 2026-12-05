@@ -15,7 +15,11 @@ The hosted API at `https://api.prior.dev/v1` isn't live yet. You can run the sam
 python -m prior.api --db ./prior.db --host 127.0.0.1 --port 8000
 ```
 
-`--db` defaults to `prior.db`, `--host` to `127.0.0.1` and `--port` to `8000`. The server speaks plain HTTP, so it has no TLS of its own: keep it on the loopback address, or put it behind a proxy that terminates TLS.
+`--db` defaults to `prior.db`, `--host` to `127.0.0.1` and `--port` to `8000`. `python -m prior.cli serve --db ./prior.db` runs the same server; there `--db` is required. The server speaks plain HTTP, so it has no TLS of its own: keep it on the loopback address, or put it behind a proxy that terminates TLS.
+
+To settle check-backs and distill rules while the server runs, start `python -m prior.cli worker --db ./prior.db` next to it. The worker needs `COINGECKO_API_KEY` and `COINGECKO_TIER` (`demo` or `pro`). See the [CLI reference](/reference/cli).
+
+Browsers can call the API only from the origins in `PRIOR_CONSOLE_ORIGIN`, a comma-separated list that defaults to `http://localhost:3000`.
 
 Point the Python client at it with `base_url`:
 
@@ -29,7 +33,15 @@ prior = Prior(api_key="pr_test_...", base_url="http://127.0.0.1:8000/v1")
 
 Every route except `/health` needs `Authorization: Bearer pr_test_...` or `pr_live_...`. A missing or revoked key returns `401`. A key without the route's scope returns `403`. A key with the `admin` scope passes every scope check.
 
-Scopes are `record`, `recall`, `read` and `admin`. Issue the first key from Python:
+Scopes are `record`, `recall`, `read` and `admin`. Issue the first key with the CLI. The token prints once:
+
+```bash
+python -m prior.cli keys create --db ./prior.db --agent memecoin-bot --name bot --scopes record,recall,read
+```
+
+Or set `PRIOR_BOOTSTRAP_ADMIN_KEY` to a `pr_live_...` or `pr_test_...` token before you start the server. When the store holds no keys yet, the server stores that token as an `admin` key for the agent `ag_bootstrap`. A store that already holds a key ignores it.
+
+You can also issue a key from Python:
 
 ```python
 from datetime import datetime, timezone
@@ -53,7 +65,7 @@ After that, an `admin` key can issue and revoke keys with `POST /keys` and `POST
 
 - Every route works with and without the `/v1` prefix. `/cases` and `/v1/cases` are the same handler.
 - Reads take `as_of`, an ISO-8601 time or a UTC date. When you leave it out, the server uses the current time.
-- Lists return `{ "items", "next_cursor", "trace_id" }`. `limit` defaults to `50` and is capped at `200`. Pass a row's `id` as `cursor` to page on from it; a cursor that is not in the list is a `400`.
+- Lists return `{ "items", "next_cursor", "trace_id" }`. `limit` defaults to `50` and is capped at `200`. Pass `next_cursor` back as `cursor` to get the next page. A cursor that does not belong to the list is a `400`.
 - Send `Idempotency-Key` on a `POST` to make retries safe. The same key with the same body returns the stored response. The same key with a different body returns `409`. `POST /keys` is the one exception: it is never replayed.
 - Errors return `{ "error": { "type", "message", "field" } }`. `field` is present only when the error names one. `not_found` is `404`, `conflict` is `409`, `forbidden_scope` is `403`, `unauthorized` is `401`, and every other error is `400`.
 
@@ -62,6 +74,7 @@ After that, an `admin` key can issue and revoke keys with `POST /keys` and `POST
 | Method | Path | Scope |
 |---|---|---|
 | `GET` | `/health` | none |
+| `GET` | `/whoami` | read |
 | `POST` | `/cases` | record |
 | `GET` | `/cases` | read |
 | `GET` | `/cases/{id}` | read |
@@ -88,9 +101,40 @@ After that, an `admin` key can issue and revoke keys with `POST /keys` and `POST
 | `POST` | `/keys/{key_id}/revoke` | admin |
 | `POST` | `/mcp` | see [Prior MCP server](/agents/mcp) |
 
-`GET /health` returns `status`, `version` and `as_of` only. `/evals/latest` returns the newest eval report visible at `as_of`, or `404` when none is.
+`GET /health` returns `status`, `version`, `as_of`, the store's `cases_recorded` and `cases_settled`, and the worker's last pass: `worker_alive`, `last_cycle_at`, `stale_after_seconds`, `last_checkback_at`, `last_distill_at`, `due`, `deferred` and `failed`. The worker fields are `null` until the worker has run a pass. `worker_alive` turns `false` when no pass landed within `stale_after_seconds`, which is three worker intervals and at least 180.
+
+`GET /whoami` returns the calling key (`id`, `name`, `prefix`, `env`, `scopes`, never the token), its agent with a case count and first and last case times, the agent's owner, and the server version.
+
+`/evals/latest` returns the newest eval report visible at `as_of`, or `404` when none is.
 
 `POST /mcp` is the hosted MCP transport, described in [Prior MCP server](/agents/mcp). It takes a `pr_` key and checks each tool's own scopes.
+
+## List cases
+
+`GET /cases` filters, searches, sorts and pages on the server:
+
+| Parameter | Meaning |
+|---|---|
+| `kind`, `action`, `symbol`, `mint`, `subject` | Exact match. `decision` is an alias for `action` |
+| `outcome` or `label` | Outcome label, such as `loss` |
+| `from`, `to`, `since` | Bounds on `decided_at` |
+| `needs_review` | `true` or `false` |
+| `q` | Case-insensitive search over the case ID, symbol, mint, subject and reasoning. At most 100 characters |
+| `sort` | `decided_at_desc` (default), `decided_at_asc`, `pnl_desc`, `pnl_asc`, `excess_desc` or `excess_asc`. Cases without a value sort last |
+| `fields` | `summary` returns a shorter row per case |
+
+The response also carries `total`, the number of matching cases.
+
+## Check-backs
+
+`GET /checkbacks` lists the raw check-backs on your agent's cases, filtered by `status`. Add `view=joined` to get each check-back with its case, the token and SOL prices at decision and at check, the excess move, the rule that decided the case and the dollar effect. The joined view takes:
+
+| Parameter | Meaning |
+|---|---|
+| `status` | `pending`, `settled` or `failed` |
+| `horizon`, `case_id` | Exact match |
+| `overdue` | `true` or `false` |
+| `sort` | `due_at_asc`, `due_at_desc`, `known_at_asc` or `known_at_desc`. Defaults to `known_at_desc` for `status=settled`, otherwise `due_at_asc` |
 
 ## Lookahead audit over HTTP
 

@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from evals.report import END, PAIRED_LABEL, START, Report, as_dict, read, splice, table
+from evals.report import END, PAIRED_LABEL, START, Report, _frames, as_dict, read, splice, table
 from evals.set import load
 from prior.services.evals import BASELINE, TREATMENT, walk_forward
 
@@ -28,8 +28,8 @@ def block(text: str) -> str:
 class CommittedReportTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
-        cls.frozen = load(DATASET)
         cls.report = read(REPORT)
+        cls.frozen, cls.files = _frames(tuple(cls.report.sets) or (DATASET,))
         cls.readme = README.read_text(encoding="utf-8")
 
     def test_the_readme_block_is_the_report_table(self):
@@ -54,6 +54,9 @@ class CommittedReportTests(unittest.TestCase):
         self.assertGreater(self.report.audit.cutoffs_checked, 0)
 
     def test_every_case_in_the_set_was_read_and_settled(self):
+        self.assertEqual(self.report.sets, self.files)
+        for name in self.files:
+            self.assertTrue((ROOT / name).is_file(), name)
         self.assertEqual(self.report.cases, len(self.frozen.items))
         self.assertEqual(self.report.settled, len(self.frozen.items))
         self.assertEqual(tuple(agent.agent_id for agent in self.report.agents), self.frozen.agents)

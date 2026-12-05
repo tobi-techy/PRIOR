@@ -1,4 +1,4 @@
-"""Cases: record, list, detail, lineage, replay."""
+"""Cases: record, list, detail, lineage, replay, similar, trace."""
 
 from __future__ import annotations
 
@@ -8,13 +8,13 @@ from typing import Any, Mapping
 
 from fastapi.responses import JSONResponse
 
-from prior import Prior
 from prior.core.errors import PriorError
 from prior.core.models import Case, Instrument, OutcomePending, Size, Snapshot
-from prior.core.time import as_utc
+from prior.core.time import as_utc, format_utc
 from prior.replay import replay
 from prior.sdk.models import new_id
 from prior.sdk.time import parse_cutoff
+from prior.services import similar
 from prior.services.audit import audit_case
 
 from prior.api.routes.common import (
@@ -29,6 +29,7 @@ from prior.api.routes.common import (
     step,
     wants_stream,
 )
+from prior.services.decisions import record_decision
 
 
 SORTS: dict[str, tuple[str, bool]] = {
@@ -41,6 +42,8 @@ SORTS: dict[str, tuple[str, bool]] = {
 }
 
 SEARCH_LIMIT = 100
+SIMILAR_DEFAULT = 5
+SIMILAR_MAX = 20
 
 
 def list_cases(ctx: Context) -> JSONResponse:
@@ -146,6 +149,77 @@ def get_case(ctx: Context, case_id: str) -> JSONResponse:
     return JSONResponse(case_out(found))
 
 
+def similar_cases(ctx: Context, case_id: str) -> JSONResponse:
+    cutoff = as_of(ctx.query)
+    focal = ctx.store.get_case(case_id, cutoff)
+    if focal is None or focal.agent_id != ctx.agent_id:
+        raise PriorError("not_found", f"no case {case_id}")
+    k = _similar_k(ctx.query)
+    visible = ctx.store.visible_at(focal.decided_at)
+    later = visible.pending_outcome_case_ids
+    pool = tuple(
+        item for item in visible.cases if item.agent_id == ctx.agent_id and item.id not in later
+    )
+    neighbours = similar.nearest(
+        focal.snapshot.facts,
+        pool,
+        as_of=focal.decided_at,
+        k=max(len(pool), 1),
+        subject_id=focal.subject_id,
+        exclude_ids=(focal.id,),
+    )
+    return JSONResponse(
+        {
+            "items": [_similar_row(neighbour) for neighbour in neighbours[:k]],
+            "next_cursor": None,
+            "trace_id": new_id("tr"),
+            "total": len(neighbours),
+        }
+    )
+
+
+def get_trace(ctx: Context, case_id: str) -> JSONResponse:
+    cutoff = as_of(ctx.query)
+    found = ctx.store.get_case(case_id, cutoff)
+    if found is None or found.agent_id != ctx.agent_id:
+        raise PriorError("not_found", f"no case {case_id}")
+    trace = ctx.store.recall_trace(case_id, cutoff)
+    if trace is None:
+        raise PriorError("not_found", f"no trace was stored for {case_id}")
+    return JSONResponse(trace)
+
+
+def _similar_k(query: Mapping[str, str]) -> int:
+    raw = query.get("k")
+    if raw is None:
+        return SIMILAR_DEFAULT
+    try:
+        parsed = int(raw)
+    except ValueError as exc:
+        raise PriorError("invalid_request", "k must be an integer", field="k") from exc
+    if parsed < 1:
+        raise PriorError("invalid_request", "k must be positive", field="k")
+    if parsed > SIMILAR_MAX:
+        raise PriorError("invalid_request", f"k must be at most {SIMILAR_MAX}", field="k")
+    return parsed
+
+
+def _similar_row(neighbour: similar.Neighbour) -> dict[str, Any]:
+    case = neighbour.case
+    outcome = case.outcome
+    settled = outcome is not None and getattr(outcome, "status", None) == "settled"
+    attribution = getattr(outcome, "attribution", None) if settled else None
+    return {
+        "case_id": case.id,
+        "symbol": case.instrument.symbol,
+        "similarity": round(neighbour.similarity, 4),
+        "action": case.action,
+        "label": getattr(outcome, "label", None) if settled else None,
+        "excess_return_pct": getattr(attribution, "excess_return_pct", None),
+        "settled_at": format_utc(as_utc(outcome.settled_at)) if settled else None,
+    }
+
+
 def get_lineage(ctx: Context, case_id: str) -> JSONResponse:
     cutoff = as_of(ctx.query)
     found = ctx.store.get_case(case_id, cutoff)
@@ -185,7 +259,7 @@ def record_case(ctx: Context) -> JSONResponse:
             synthetic=bool(body["synthetic"]),
             size=Size.model_validate(body["size"]) if isinstance(body.get("size"), dict) else None,
         )
-        stored = Prior(ctx.store).record(case)
+        stored = record_decision(ctx.store, case)
     except PriorError:
         raise
     except (KeyError, ValueError, TypeError) as exc:
@@ -285,5 +359,7 @@ ROUTES = [
     ("/cases", "POST", "record", record_case),
     ("/cases/{case_id}", "GET", "read", get_case),
     ("/cases/{case_id}/lineage", "GET", "read", get_lineage),
+    ("/cases/{case_id}/similar", "GET", "read", similar_cases),
+    ("/cases/{case_id}/trace", "GET", "read", get_trace),
     ("/cases/{case_id}/replay", "POST", "read", replay_case),
 ]

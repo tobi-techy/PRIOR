@@ -13,7 +13,7 @@ from datetime import datetime
 from typing import Any
 
 from prior.core.conditions import matches
-from prior.core.models import Case, RuleEffect, RuleVersion
+from prior.core.models import Case, RuleEffect, RuleScreen, RuleVersion
 from prior.core.time import as_utc
 from prior.services.gate_stats import (
     FDR_Q,
@@ -190,6 +190,7 @@ def _write(store: CaseStore, screen: Screen, clock: datetime, agent_id: str) -> 
         status="proposed",
         inputs=evidence,
         synthetic=all(case.synthetic for case in screen.evidence),
+        screen=RuleScreen.of(screen),
     )
     store.record_rule(version)
     return version
