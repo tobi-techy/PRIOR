@@ -105,6 +105,31 @@ export interface ExecutionJson {
   explorer_url?: string | null;
 }
 
+/** The execution as a list row carries it: no fills, prices or fees. */
+export interface ExecutionSummaryJson {
+  status: ExecutionStatus;
+  tx_sig: string | null;
+  explorer_url: string | null;
+  filled_pct: number | null;
+}
+
+/** The slim row `GET /cases?fields=summary` returns: no snapshot, reasoning or fills. */
+export interface CaseSummaryJson {
+  id: string;
+  agent_id: string;
+  subject_id: string | null;
+  env: string;
+  kind: MarketKind;
+  action: Action;
+  instrument: Instrument;
+  decided_at: string;
+  size: CaseJson["size"];
+  warnings: string[];
+  synthetic: boolean;
+  execution?: ExecutionSummaryJson | null;
+  outcome: CaseJson["outcome"];
+}
+
 /** Server case plus client flags. accepted is false when the store has not confirmed the write. */
 export interface RecordedCase {
   id: string;

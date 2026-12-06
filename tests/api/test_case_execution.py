@@ -16,6 +16,7 @@ import unittest
 from pathlib import Path
 from typing import Any
 from urllib import error, request
+from urllib.parse import quote
 
 import uvicorn
 
@@ -164,6 +165,47 @@ class CaseExecutionTest(unittest.TestCase):
         row = listed["items"][0]
         self.assertEqual(row["execution"]["tx_sig"], SIG)
         self.assertEqual(row["execution"]["explorer_url"], f"https://solscan.io/tx/{SIG}")
+
+    def _list_row(self, query: str = "") -> dict[str, Any]:
+        status, listed = _call(self.base, f"/cases?fields=summary{query}", token=self.secret)
+        self.assertEqual(status, 200, listed)
+        self.assertEqual(len(listed["items"]), 1, listed)
+        return listed["items"][0]
+
+    def test_the_summary_row_carries_four_execution_fields(self) -> None:
+        self._post(self._filled())
+        execution = self._list_row()["execution"]
+        self.assertEqual(set(execution), {"status", "tx_sig", "explorer_url", "filled_pct"})
+        self.assertEqual(execution["status"], "filled")
+        self.assertEqual(execution["filled_pct"], 100.0)
+
+    def test_a_paper_case_shows_not_sent_without_a_link(self) -> None:
+        body = self._filled(status="not_sent")
+        body.pop("tx_sig")
+        self.assertEqual(self._post(body)[0], 201)
+        execution = self._list_row()["execution"]
+        self.assertEqual(execution["status"], "not_sent")
+        self.assertIsNone(execution["tx_sig"])
+        self.assertIsNone(execution["explorer_url"])
+
+    def test_the_row_shows_the_newest_execution_version(self) -> None:
+        self.assertEqual(self._post(self._filled())[0], 201)
+        self.assertEqual(self._post(self._filled(tx_sig=OTHER_SIG, status="partial", filled_pct=40.0))[0], 201)
+        execution = self._list_row()["execution"]
+        self.assertEqual(execution["status"], "partial")
+        self.assertEqual(execution["tx_sig"], OTHER_SIG)
+        self.assertEqual(execution["explorer_url"], f"https://solscan.io/tx/{OTHER_SIG}")
+        self.assertEqual(execution["filled_pct"], 40.0)
+
+    def test_an_execution_after_the_cutoff_is_hidden(self) -> None:
+        self._post(self._filled())
+        row = self._list_row(f"&as_of={quote(NOW.isoformat())}")
+        self.assertIsNone(row["execution"])
+
+    def test_the_summary_row_with_an_execution_stays_under_a_kilobyte(self) -> None:
+        self._post(self._filled())
+        row = self._list_row()
+        self.assertLess(len(json.dumps(row, separators=(",", ":"))), 820)
 
     def test_an_execution_without_a_signature_still_records(self) -> None:
         body = self._filled(status="not_sent")
