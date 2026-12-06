@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import tempfile
 import unittest
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from fastapi.testclient import TestClient
@@ -16,7 +16,6 @@ from prior.store import Store
 from tests.prior_factory import AGENT, MINT, SYMBOL, case, utc
 
 T0 = utc(2026, 11, 1, 12, 0, 0)
-LATER = utc(2026, 12, 6, 12, 0, 0)
 
 
 class ApiParityTests(unittest.TestCase):
@@ -64,7 +63,7 @@ class ApiParityTests(unittest.TestCase):
         self.client.post("/v1/cases", json=_case_body("case_api"), headers=self.headers)
         proposed = prior_propose_rule(self.store, _proposal("R-api", ("case_api",)))
         self.assertEqual(proposed.status, "proposed")
-        cutoff = LATER
+        cutoff = datetime.now(timezone.utc) + timedelta(hours=1)
         snapshot = {"seen_at": cutoff.isoformat(), "facts": {"top10_holders_pct": 80}}
         before_promote = self.client.post(
             "/v1/recall",

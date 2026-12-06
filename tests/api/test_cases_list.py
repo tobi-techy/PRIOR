@@ -184,8 +184,10 @@ class CasesListTest(unittest.TestCase):
                 "warnings",
                 "synthetic",
                 "outcome",
+                "execution",
             },
         )
+        self.assertIsNone(row["execution"])
         self.assertEqual(set(row["instrument"]), {"chain", "mint", "symbol", "market_id", "venue"})
         self.assertEqual(
             set(row["outcome"]),

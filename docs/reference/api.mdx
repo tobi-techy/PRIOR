@@ -118,6 +118,7 @@ A guest key lasts one hour and only sees its own sandbox. It holds `read`, `reca
 | `GET` | `/cases/{id}/similar` | read |
 | `GET` | `/cases/{id}/trace` | read |
 | `POST` | `/cases/{id}/replay` | read |
+| `POST` | `/cases/{id}/execution` | record |
 | `POST` | `/recall` | recall |
 | `GET` | `/rules` | read |
 | `GET` | `/rules/{id}` | read |
@@ -160,6 +161,8 @@ A guest key lasts one hour and only sees its own sandbox. It holds `read`, `reca
 `GET /cases/{id}/similar` returns the agent's cases most similar to this one, as known when it was decided. Each item carries `case_id`, `symbol`, `similarity`, `action`, and for a settled case its `label`, `excess_return_pct` and `settled_at`. `k` sets how many come back: default `5`, at most `20`.
 
 `GET /cases/{id}/trace` returns the recall trace Prior stored when the case was recorded: its `trace_id` and four timed `steps` (`visible_at`, `rules`, `similar`, `decide`), each with `at`, `ms` and `detail`. A case with no stored trace returns `404`.
+
+`POST /cases/{id}/execution` appends one execution to a case: `status` (`filled`, `failed`, `partial` or `not_sent`), optional `fills`, `filled_pct`, `quote_price`, `fill_price`, `slippage_pct`, `fees_usd`, `tx_sig` and `recorded_by`. It returns `201` with the stored version, which carries an `explorer_url` when `tx_sig` is a Solana signature. `tx_sig` must be base58, 87 or 88 characters, or the response is `422 invalid_signature` with `field: "tx_sig"`. Recording the same signature twice returns the row already stored with `200`, so a retried swap does not double-count. `GET /cases/{id}` carries the newest execution as `execution`, and each list row carries a compact one that is `null` before any fill.
 
 `GET /rules/{id}` returns `stats` on the rule, including `fires_7d` (daily fire counts for the last seven days), the gate's confidence interval as `ci`, and `excess_30d_pct` over the last 30 days. `POST /rules/{id}/reject` retires a proposed version and takes an optional `reason`. When the newest version is not `proposed`, it returns `409`.
 

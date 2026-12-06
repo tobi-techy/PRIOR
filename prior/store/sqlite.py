@@ -63,6 +63,8 @@ def _closed_rules(
 _TOKEN_PREFIX = {"session": "pr_ses_", "service": "pr_svc_"}
 _ACCEPTED_PREFIXES = ("pr_live_", "pr_test_", "pr_ses_", "pr_svc_")
 
+LOCK_WAIT_SECONDS = 15
+
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS cases (
     id TEXT PRIMARY KEY,
@@ -297,8 +299,15 @@ class Store:
         self._decodes = 0
         self._decoded: tuple[tuple[int, int], _Decoded] | None = None
         self._view: tuple[tuple[datetime, tuple[int, int]], VisibleAt] | None = None
-        self._conn = sqlite3.connect(self.path, check_same_thread=False)
+        self._conn = sqlite3.connect(self.path, check_same_thread=False, timeout=LOCK_WAIT_SECONDS)
         self._conn.row_factory = sqlite3.Row
+        # The API and the worker are two processes on one file. Without a journal the worker's
+        # write blocks every API read behind it, which is what took the deployed machine out of
+        # fly-proxy rotation while a live tick ran. WAL lets readers read the last commit during a
+        # write, and the timeout makes a writer wait its turn instead of failing the request.
+        self._conn.execute("PRAGMA journal_mode = WAL")
+        self._conn.execute("PRAGMA busy_timeout = %d" % (LOCK_WAIT_SECONDS * 1000))
+        self._conn.execute("PRAGMA synchronous = NORMAL")
         self._conn.execute("PRAGMA recursive_triggers = ON")
         self._conn.executescript(_SCHEMA)
         self._migrate()
@@ -935,6 +944,24 @@ class Store:
         self._insert_execution(execution)
         self._commit()
         return execution
+
+    def executions(self, case_id: str) -> tuple[Execution, ...]:
+        """Every stored execution for one case, oldest version first. Read-only, no as_of."""
+        rows = self._conn.execute(
+            "SELECT payload FROM executions WHERE case_id = ? ORDER BY version", (case_id,)
+        ).fetchall()
+        return tuple(Execution.model_validate_json(row["payload"]) for row in rows)
+
+    def latest_execution(self, case_id: str) -> Execution | None:
+        rows = self.executions(case_id)
+        return rows[-1] if rows else None
+
+    def execution_by_sig(self, case_id: str, tx_sig: str) -> Execution | None:
+        """The row a repeat of this signature already stored, so a retry is not a new version."""
+        for execution in reversed(self.executions(case_id)):
+            if execution.tx_sig == tx_sig:
+                return execution
+        return None
 
     def _insert_execution(self, execution: Execution) -> None:
         self._conn.execute(
