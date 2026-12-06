@@ -41,7 +41,7 @@ def _context(store: Store, query: dict | None = None) -> Context:
 
 def _get(store: Store, path: str = "/rules", **query: str) -> dict:
     handler = list_rules if path == "/rules" else get_rule
-    ctx = _context(store, query)
+    ctx = _context(store, {"as_of": NOW.isoformat(), **query})
     if path == "/rules":
         response = handler(ctx)
     else:
