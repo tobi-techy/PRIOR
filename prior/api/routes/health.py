@@ -3,9 +3,9 @@
 The worker's heartbeat rides here so a deploy says whether the loop is alive and
 what its last pass measured. Before any heartbeat every one of those fields is null.
 
-`cases_recorded` and `cases_settled` count the store as it stands, so a deploy can
-watch the loop grow without a key the console needs. A case counts as settled when
-its newest outcome did.
+`cases_recorded` and `cases_settled` are the counts the worker took on its last pass, so a
+deploy can watch the loop grow without a key the console needs and a write burst never parks
+this endpoint behind the case table. A case counts as settled when its newest outcome did.
 """
 
 from __future__ import annotations
@@ -29,7 +29,7 @@ def get_health(ctx: Context) -> JSONResponse:
     now = datetime.now(timezone.utc)
     beat = ctx.store.heartbeat() or Heartbeat()
     cycle = _last_cycle(beat)
-    recorded, settled = _case_counts(ctx.store, now)
+    recorded, settled = _counts(ctx.store, now)
     return JSONResponse(
         {
             "status": "ok",
@@ -69,8 +69,16 @@ def _within(cycle: datetime, now: datetime) -> bool:
     return (now - as_utc(cycle)).total_seconds() <= stale_after()
 
 
-def _case_counts(store: Store, now: datetime) -> tuple[int, int]:
-    return store.case_totals(now)
+def _counts(store: Store, now: datetime) -> tuple[int, int]:
+    """The worker's last count, so health reads one small row instead of every case.
+
+    A store no worker has passed over yet has no snapshot: the cold path counts once in SQL,
+    which reads no payload and is only ever reached before the first pass.
+    """
+    counts = store.counts()
+    if counts is not None:
+        return counts.recorded, counts.settled
+    return store.case_counts(now)
 
 
 def _stamp(value: datetime | None) -> str | None:

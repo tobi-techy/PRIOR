@@ -7,18 +7,21 @@ still answers at once, and the console polls the sandbox it was given.
 
 from __future__ import annotations
 
+import os
 import tempfile
 import time
 import unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
+from unittest import mock
 
 from fastapi.testclient import TestClient
 
 from prior.api.app import create_app
+from prior.core.errors import PriorError
 from prior.core.models import Agent, EvalSummary
-from prior.demo.pool import BUILDING, CLAIMED, READY, Pool, pool_path, wait_until_built
+from prior.demo.pool import BUILDING, CLAIMED, READY, Pool, _inherit_owner, pool_path, wait_until_built
 from prior.demo.sandbox import guest_agent_id, prepare_sandbox
 from prior.demo.seed import DEMO_AGENT
 from prior.store.sqlite import Store
@@ -186,6 +189,71 @@ class GuestPoolTests(unittest.TestCase):
         self.assertIsNone(self.pool.slot(stalled))
         status, body = self.sandbox()
         self.assertEqual(status, 202, body)
+
+    def test_a_clone_writes_one_transaction(self) -> None:
+        before = self.store._writes
+        prepared = prepare_sandbox(self.store, base_agent_id=DEMO_AGENT, now=self.now)
+        self.assertEqual(prepared.cases, 3)
+        self.assertEqual(self.store._writes - before, 1)
+
+
+class PoolFileTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.dir.cleanup)
+        self.path = Path(self.dir.name)
+        self.store = Store(self.path / "prior.db")
+        self.addCleanup(self.store.close)
+        self.now = utc(2026, 12, 1, 12)
+
+    def test_an_unwritable_pool_names_the_file_and_its_owner(self) -> None:
+        if os.geteuid() == 0:
+            self.skipTest("root writes a read-only file, so the failure cannot be staged")
+        held = self.path / "prior.db.pool.db"
+        pool = Pool(held, beside=self.store.path)
+        pool.close()
+        os.chmod(held, 0o444)
+        reopened = Pool(held, beside=self.store.path)
+        self.addCleanup(reopened.close)
+        with self.assertRaises(PriorError) as caught:
+            reopened.reserve(agent_id="guest_1", base_agent_id="ag_1", now=self.now)
+        message = str(caught.exception)
+        self.assertEqual(caught.exception.type, "unavailable")
+        self.assertIn(str(held), message)
+        self.assertIn("readonly", message)
+        self.assertIn(f"uid {os.geteuid()}", message)
+
+    def test_a_pool_file_takes_the_store_owner(self) -> None:
+        held = self.path / "prior.db.pool.db"
+        held.write_text("")
+        store_stat = os.stat(self.store.path)
+        found = os.stat(held)
+        else_owned = os.stat_result((found.st_mode, found.st_ino, found.st_dev, 1, 0, 0, found.st_size, 0, 0, 0))
+        with (
+            mock.patch("prior.demo.pool.os.stat", side_effect=[store_stat, else_owned]),
+            mock.patch("prior.demo.pool.os.chown") as chown,
+            mock.patch("prior.demo.pool.os.chmod") as chmod,
+        ):
+            _inherit_owner(str(held), self.store.path)
+        chown.assert_called_once_with(str(held), store_stat.st_uid, store_stat.st_gid)
+        chmod.assert_called_once_with(str(held), store_stat.st_mode & 0o7777)
+
+    def test_a_pool_file_follows_the_store_owner_for_real(self) -> None:
+        if os.geteuid() != 0:
+            self.skipTest("only a process with CAP_CHOWN can hand a file another owner")
+        os.chown(self.store.path, 4321, 4321)
+        held = self.path / "prior.db.pool.db"
+        pool = Pool(held, beside=self.store.path)
+        self.addCleanup(pool.close)
+        found = os.stat(held)
+        self.assertEqual((found.st_uid, found.st_gid), (4321, 4321))
+
+    def test_a_pool_built_beside_its_store_needs_no_owner_change(self) -> None:
+        held = self.path / "prior.db.pool.db"
+        pool = Pool(held, beside=self.store.path)
+        self.addCleanup(pool.close)
+        self.assertEqual(os.stat(held).st_uid, os.stat(self.store.path).st_uid)
+        self.assertTrue(pool.reserve(agent_id="guest_1", base_agent_id="ag_1", now=self.now))
 
 
 if __name__ == "__main__":

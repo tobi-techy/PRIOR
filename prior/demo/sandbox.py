@@ -75,10 +75,16 @@ def prepare_sandbox(
         raise PriorError("not_found", f"no agent {base_agent_id}", field="agent_id")
     clock = as_utc(now)
     guest_id = agent_id or guest_agent_id()
-    store.record_agent(
-        Agent(id=guest_id, name=f"Guest sandbox of {base.name}", created_at=clock, account_id=base.account_id)
-    )
-    cloned = clone_agent(store, base_agent_id=base_agent_id, guest_id=guest_id, now=clock)
+    with store.batch():
+        store.record_agent(
+            Agent(
+                id=guest_id,
+                name=f"Guest sandbox of {base.name}",
+                created_at=clock,
+                account_id=base.account_id,
+            )
+        )
+        cloned = clone_agent(store, base_agent_id=base_agent_id, guest_id=guest_id, now=clock)
     return Prepared(agent_id=guest_id, cases=cloned.cases, rules=cloned.rules, evals=cloned.evals)
 
 
