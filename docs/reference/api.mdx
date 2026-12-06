@@ -21,13 +21,26 @@ To settle check-backs and distill rules while the server runs, start `python -m 
 
 Browsers can call the API only from the origins in `PRIOR_CONSOLE_ORIGIN`, a comma-separated list that defaults to `http://localhost:3000`.
 
-Point the Python client at it with `base_url`:
+Point a client at it. Every route is mounted both with and without a `/v1` prefix; keep the prefix to match the hosted API:
 
-```python
+<CodeGroup>
+```python Python
 from prior.sdk import Prior
 
 prior = Prior(api_key="pr_test_...", base_url="http://127.0.0.1:8000/v1")
 ```
+
+```ts TypeScript
+import { Prior } from "prior-sdk";
+
+const prior = new Prior({
+  apiKey: "pr_test_...",
+  baseUrl: "http://127.0.0.1:8000/v1",
+});
+```
+</CodeGroup>
+
+The TypeScript client is documented from install to errors in the [TypeScript SDK](/typescript/index).
 
 ## Keys
 

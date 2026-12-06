@@ -2,7 +2,7 @@
 
 Thin ESM client for the Prior HTTP API. Node 18+. It does not open SQLite, and it does not reimplement consolidation, the eval harness, or the time filter.
 
-`prior` is already an unrelated package on npm, so this one is `prior-sdk`. Current version: 0.2.0.
+`prior` is already an unrelated package on npm, so this one is `prior-sdk`. Current version: 0.2.0. The full guide is in [docs/typescript](../docs/typescript/index.mdx).
 
 ```bash
 npm install prior-sdk
@@ -63,6 +63,6 @@ The rest of the API is one method each: `whoami()`, `overview({ asOf })`, `usage
 
 `consolidate()` and `leakTest()` throw `RouteUnavailable`. Those routes are not on this API, and this package does not run them locally.
 
-Record does not send `Idempotency-Key`. This API stores a hash of method, route, and body, then compares a retry to a hash of the body alone, so a retry with the header 409s forever. A flush that finds `conflict` on `id` counts as delivered, because the case id was already stored.
+Record does not send `Idempotency-Key`. Each record carries a client-generated case id, so a retry after a lost response comes back as `conflict` on `id`. A flush that sees that conflict counts the case as delivered, because the case id was already stored.
 
 Response fields match the JSON the server returns (`trace_id`, `items`, `next_cursor`). List rows are `items`, not a renamed `cases` array.

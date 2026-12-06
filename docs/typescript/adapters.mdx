@@ -1,0 +1,124 @@
+---
+title: "Jupiter adapter"
+description: "Wrap your own swap function so Prior records the execution it produced, without signing, without copying a signer, and without inventing a fill."
+icon: "plug"
+---
+
+```ts
+const swap = prior.adapters.jupiter.wrap(mySwapFn);
+const fill = await swap({ caseId: receipt.id, inputMint: USDC, outputMint: mint, amount: 50_000_000 });
+```
+
+The adapter wraps a function you already have. It does not sign, route, quote or place an order. It calls your function, reads the execution fields it returned, and tries to attach them to the case.
+
+## What `wrap` does
+
+1. **Calls your function with the same input.** A signer, keypair or client object in the arguments stays in your function and is never serialized into a request.
+2. **Reads only execution fields from the result.** Missing or non-finite values are skipped. If nothing usable is found, the execution is `null` and no price is invented.
+3. **Posts the execution to the case.** It uses `input.caseId`, or `input.case.id` when the input carries a recorded case.
+4. **Returns your result unchanged.** An error thrown by your function is re-raised after `lastRecording` is set.
+
+```ts wrapped swap
+import { Prior } from "prior-sdk";
+
+const prior = new Prior({ apiKey: process.env.PRIOR_API_KEY ?? "", baseUrl: "http://127.0.0.1:8000/v1" });
+
+const swap = prior.adapters.jupiter.wrap(async (input) => {
+  const quote = await jupiter.quote(input);
+  const signed = await signer.sign(quote);          // stays inside your function
+  const sent = await connection.sendTransaction(signed);
+  return {
+    status: "filled",
+    txSig: sent,
+    quotePrice: quote.price,
+    fillPrice: sent.fillPrice,
+    slippagePct: 0.4,
+    feesUsd: 0.02,
+    filledPct: 1,
+  };
+});
+
+const fill = await swap({ caseId: receipt.id, inputMint: USDC, outputMint: mint, amount: 50_000_000 });
+console.log(swap.lastRecording);
+```
+
+## Input
+
+| Field | Type | Meaning |
+|---|---|---|
+| `caseId` | `string` | The case to attach the execution to |
+| `case` | `{ id?: string }` | A recorded case, used when `caseId` is absent |
+| `inputMint`, `outputMint`, `amount` | optional | Yours to use. The wrapper reads only the case id and passes the rest through |
+| anything else | `unknown` | Passed to your function untouched, including signers |
+
+## Output fields it reads
+
+The adapter accepts snake_case or camelCase on the result your function returns.
+
+| Execution field | Read from |
+|---|---|
+| `status` | `status` |
+| `tx_sig` | `tx_sig` or `txSig` |
+| `quote_price` | `quote_price` or `quotePrice` |
+| `fill_price` | `fill_price` or `fillPrice` |
+| `slippage_pct` | `slippage_pct` or `slippagePct` |
+| `fees_usd` | `fees_usd` or `feesUsd` |
+| `filled_pct` | `filled_pct` or `filledPct` |
+
+Only finite numbers are copied, and a boolean, `null`, `NaN` or a missing field is dropped. `status` is copied only when it is one of `filled`, `partial`, `failed` or `not_sent`; otherwise the execution is treated as `filled`. `tx_sig` (or a `signature` field) must look like a Solana signature, 87 or 88 base58 characters, or it is left out.
+
+## `lastRecording`
+
+The wrapped function carries the outcome of its last call:
+
+```ts
+interface Recording {
+  recorded: boolean;
+  route: string;
+  execution: ExecutionInput | null;
+  explorerUrl: string | null;
+  error: RouteUnavailable | ApiError | PriorValidationError | TransportError | null;
+}
+```
+
+| Case | `recorded` | `error` |
+|---|---|---|
+| The execution posted | `true` | `null` |
+| No case id in the input | `false` | `PriorValidationError` |
+| The API does not serve `POST /cases/{id}/execution` | `false` | `RouteUnavailable` |
+| A network or API failure | `false` | `TransportError` or `ApiError` |
+
+A successful recording also fills `explorerUrl` from the server's `explorer_url`. A retryable failure is spilled with the execution route, so the next `flush()` posts it to `/cases/{id}/execution` rather than to `/cases`. The swap result is always returned to your caller; nothing is fabricated in its place.
+
+<Warning>
+With `strict: true`, the adapter re-throws the recording error after your function succeeds. Check `lastRecording` in development, and run with `strict: false` in production if your swap must not be disturbed by a memory failure.
+</Warning>
+
+## Signing stays yours
+
+The adapter never receives your key material as data. It does not copy a `signer`, `wallet`, `private_key` or any other argument into the request. The only body it sends is:
+
+```json
+{
+  "status": "filled",
+  "recorded_by": "jupiter",
+  "tx_sig": "...",
+  "fill_price": 0.00412
+}
+```
+
+A failed swap sends `status: "failed"` and no price fields, then re-raises the original error.
+
+## Listing adapter sources
+
+```ts
+const sources = await prior.adapters.list({ asOf: new Date() });
+```
+
+Each `AdapterRow` reports a check-back source: `name`, `status`, `last_status`, `last_sync`, `readings` and `failed`. See [Operations](/typescript/operations#adapters).
+
+<CardGroup cols={3}>
+  <Card title="Record a decision" icon="pen-line" href="/typescript/record">Create the case first.</Card>
+  <Card title="Type reference" icon="braces" href="/typescript/types">ExecutionJson and Recording.</Card>
+  <Card title="Errors" icon="alert-triangle" href="/typescript/errors">`RouteUnavailable` and retries.</Card>
+</CardGroup>
