@@ -15,6 +15,7 @@ import importlib
 import os
 import sys
 import time
+import traceback
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -134,14 +135,25 @@ def watch(
     while limit is None or len(ticks) < limit:
         now = read_clock()
         distill_due = stages.distill is not None and now.timestamp() >= next_distill
-        outcome = run_once(
-            store,
-            now=now,
-            stages=Stages(
-                checkbacks=stages.checkbacks,
-                distill=stages.distill if distill_due else None,
-            ),
-        )
+        try:
+            outcome = run_once(
+                store,
+                now=now,
+                stages=Stages(
+                    checkbacks=stages.checkbacks,
+                    distill=stages.distill if distill_due else None,
+                ),
+            )
+        except Exception:
+            # A forever worker must outlive one bad pass (a feed error, a locked write).
+            # Log it and try again next interval; a bounded run still raises.
+            if limit is not None:
+                raise
+            print(f"worker pass failed at {format_utc(now)}:", file=sys.stderr)
+            traceback.print_exc(file=sys.stderr)
+            sys.stderr.flush()
+            pause(max(interval, 1))
+            continue
         if distill_due:
             next_distill = now.timestamp() + distill_interval
         if limit is not None:
