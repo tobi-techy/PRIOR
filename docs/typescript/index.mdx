@@ -42,8 +42,11 @@ import { Prior, PriorValidationError, type RecallResult } from "prior-sdk";
 ```
 
 ```js ESM only
-// CommonJS: load it dynamically instead of require()
-const { Prior } = await import("prior-sdk");
+// CommonJS: load it dynamically inside an async function
+async function main() {
+  const { Prior } = await import("prior-sdk");
+  return Prior;
+}
 ```
 
 ## Your first record and recall
@@ -63,7 +66,7 @@ const instrument = { mint: "<mint>", symbol: "MOODENG", venue: "jupiter" };
 const facts = { price_usd: 0.0412, sol_price_usd: 238.1, top10_holders_pct: 41.2, liquidity_usd: 412_000 };
 
 const asOf = new Date().toISOString();
-const seenAt = new Date().toISOString();
+const seenAt = asOf;
 
 const mem = await prior.recall({ asOf, seenAt, instrument, facts });
 
@@ -90,7 +93,7 @@ await prior.flush();
 prior.close();
 ```
 
-`strict: true` raises errors while you develop. Leave it off in a trading loop so Prior can never block a decision.
+`strict: true` raises errors while you develop. Leave it off in a trading loop so transport and API failures cannot block a decision. A `PriorValidationError` always throws, and `recall` still re-throws `time_order_violation`; see [which calls throw](/typescript/errors#which-calls-throw).
 
 ## What the client covers
 

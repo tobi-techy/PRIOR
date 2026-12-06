@@ -56,7 +56,7 @@ try {
 
 ## What gets retried
 
-A record is retried only when the failure could plausibly succeed later. Everything else is returned in `error` and dropped from the queue.
+A record is retried only when the failure could plausibly succeed later. Everything else is returned in `error` and dropped from the queue. This table governs the first attempt; see below for what `flush()` does with a spilled item.
 
 | Failure | Retryable |
 |---|---|
@@ -80,7 +80,7 @@ When a write fails retryably, the client appends one JSON line to `spillPath`, t
 - The path defaults to `.prior/spill.jsonl` and is created on demand.
 - Writes to the file are serialized, so concurrent records cannot interleave lines.
 - The error string is truncated to 200 characters.
-- The file holds the same facts a live request would, and nothing that passed the secret check.
+- The file holds the record payload after `facts` and `instrument` passed the secret check, so it contains no key material.
 
 `flush()` replays every line against its own `route`, which is `/cases` for a recorded decision and `/cases/{id}/execution` for a fill:
 
@@ -92,7 +92,7 @@ const delivered = await prior.flush();
 |---|---|
 | Stored | Counted as delivered and removed |
 | `conflict` on `id` | Counted as delivered and removed, because the case id is already stored |
-| Any other failure | Kept, with the latest error |
+| Any other failure | Kept, with the latest error. Unlike the first attempt, replay does not classify: a permanent failure such as `403 forbidden_scope` stays in the queue and is retried on every tick |
 
 The retry timer calls `flush()` every `retryIntervalMs` (5 s by default). `flush()` waits for records still in the in-process queue first. An empty queue deletes the spill file.
 

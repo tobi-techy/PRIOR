@@ -4,7 +4,7 @@ description: "Every read the TypeScript client exposes: cases, lineage, memory p
 icon: "table"
 ---
 
-Every read takes an `asOf` cutoff. Nothing recorded after it is returned, and a missing cutoff throws before the request.
+Every read takes an `asOf` cutoff. Nothing recorded after it is returned, and a missing cutoff throws before the request. The one exception is `replay`: it audits the case at the case's own `decided_at`, not at the cutoff you pass.
 
 ```ts
 const page = await prior.cases.list({ asOf: "2026-12-01", outcome: "loss", limit: 50 });
@@ -47,10 +47,10 @@ for (const item of page.items) {
 | `kind` | `kind` | `spot`, `prediction` or `perp` |
 | `action` | `action` | A case action |
 | `mint`, `symbol` | `mint`, `symbol` | Instrument match |
-| `status` | `status` | Server status filter |
+| `status` | `status` | Sent, but `GET /cases` ignores it |
 | `from`, `to` | `from`, `to` | Bounds on `decided_at` |
 | `needsReview` | `needs_review` | `true` or `false` |
-| `scope` | `scope` | `agent` or `subject` |
+| `scope` | `scope` | Sent, but `GET /cases` ignores it, so subject-linked cases still appear |
 | `cursor` | `cursor` | Opaque page cursor |
 | `limit` | `limit` | Page size |
 
@@ -125,11 +125,11 @@ Rules and playbooks are versions, not rows you edit in place.
 const rules = await prior.memory.list({ asOf: new Date(), kind: "rule" });
 const rule = await prior.memory.get("R-14", new Date());
 
-await prior.memory.promote(rule.id);
-await prior.memory.revoke(rule.id);
+const promoted = await prior.memory.promote(rule.id);
+await prior.memory.revoke(String(promoted.id));
 ```
 
-`get` takes a handle such as `R-14` and returns the `MemoryItem` visible at `asOf`. `promote` and `revoke` need an `admin` key and return the server JSON.
+`get` takes a handle such as `R-14` and returns the `MemoryItem` visible at `asOf`. `promote` creates a new version with a new id, so revoke the id `promote` returns, not the one you promoted. `promote` and `revoke` need an `admin` key and return the server JSON.
 
 ## Check-backs
 
