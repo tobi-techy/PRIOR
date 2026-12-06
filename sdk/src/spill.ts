@@ -1,11 +1,15 @@
 import { readFile, rename, unlink, writeFile, mkdir } from "node:fs/promises";
 import { dirname } from "node:path";
 
+/** One write that did not land. `route` is where it is replayed, never assumed to be /cases. */
 export interface SpillItem {
   id: string;
+  route: string;
   body: Record<string, unknown>;
   error: string;
 }
+
+export const CASES_ROUTE = "/cases";
 
 let chain: Promise<void> = Promise.resolve();
 
@@ -18,9 +22,14 @@ function locked<T>(fn: () => Promise<T>): Promise<T> {
   return run;
 }
 
-export function appendSpill(path: string, body: Record<string, unknown>, error: string): Promise<void> {
+export function appendSpill(
+  path: string,
+  body: Record<string, unknown>,
+  error: string,
+  route: string = CASES_ROUTE,
+): Promise<void> {
   const id = typeof body.id === "string" ? body.id : "";
-  const line = JSON.stringify({ id, body, error: error.slice(0, 200) }) + "\n";
+  const line = JSON.stringify({ id, route, body, error: error.slice(0, 200) }) + "\n";
   return locked(async () => {
     await mkdir(dirname(path), { recursive: true });
     const { appendFile } = await import("node:fs/promises");
@@ -42,7 +51,12 @@ export function readSpill(path: string): Promise<SpillItem[]> {
       if (!line.trim()) continue;
       const parsed: unknown = JSON.parse(line);
       if (parsed && typeof parsed === "object" && "body" in parsed) {
-        items.push(parsed as SpillItem);
+        const item = parsed as SpillItem;
+        items.push({
+          ...item,
+          id: typeof item.id === "string" ? item.id : "",
+          route: typeof item.route === "string" && item.route ? item.route : CASES_ROUTE,
+        });
       }
     }
     return items;

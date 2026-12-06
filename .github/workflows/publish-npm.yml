@@ -3,7 +3,7 @@ name: publish npm
 on:
   push:
     tags:
-      - "v*"
+      - "sdk-v*"
 
 permissions:
   contents: read
@@ -48,8 +48,8 @@ jobs:
       - name: Check the tag matches the version
         run: |
           version="$(node -p "require('./package.json').version")"
-          if [ "v${version}" != "${GITHUB_REF_NAME}" ]; then
-            echo "::error title=Tag and version disagree::The tag is ${GITHUB_REF_NAME} but sdk/package.json says ${version}. Bump the version in both manifests before tagging. Nothing was published."
+          if [ "sdk-v${version}" != "${GITHUB_REF_NAME}" ]; then
+            echo "::error title=Tag and version disagree::The tag is ${GITHUB_REF_NAME} but sdk/package.json says ${version}, so the tag should be sdk-v${version}. Bump sdk/package.json before tagging. Nothing was published."
             exit 1
           fi
           echo "tag ${GITHUB_REF_NAME} matches version ${version}"
