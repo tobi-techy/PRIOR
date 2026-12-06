@@ -308,7 +308,7 @@ class KeyCreator(PriorModel):
         return self
 
 
-KeyKind = Literal["user", "session", "service", "bootstrap"]
+KeyKind = Literal["user", "session", "service", "bootstrap", "guest"]
 
 
 class ApiKey(PriorModel):

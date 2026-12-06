@@ -7,6 +7,7 @@ from typing import Any
 
 from fastapi.responses import JSONResponse
 
+from prior.core.models import ApiKey
 from prior.core.time import as_utc, format_utc
 
 from prior.api.routes.common import Context, as_of, limit, page, plan_entry
@@ -19,14 +20,15 @@ def get_usage(ctx: Context) -> JSONResponse:
     for call in ctx.store.api_calls(cutoff, agent_id=ctx.agent_id):
         day = as_utc(call.known_at).date()
         key = (day, call.key_id)
+        held = keys.get(call.key_id)
         row = rows.setdefault(
             key,
             {
                 "id": f"{day.isoformat()}:{call.key_id}",
                 "day": day.isoformat(),
                 "key_id": call.key_id,
-                "key_name": keys[call.key_id].name if call.key_id in keys else None,
-                "prefix": keys[call.key_id].prefix if call.key_id in keys else None,
+                "key_name": _label(held),
+                "prefix": None if held is None or _guest(held) else held.prefix,
                 "calls": 0,
                 "errors": 0,
             },
@@ -36,6 +38,17 @@ def get_usage(ctx: Context) -> JSONResponse:
             row["errors"] += 1
     found = [rows[key] for key in sorted(rows)]
     return page(found, limit(ctx.query), ctx.query.get("cursor"))
+
+
+def _guest(key: ApiKey | None) -> bool:
+    return key is not None and key.key_kind == "guest"
+
+
+def _label(key: ApiKey | None) -> str | None:
+    """Guest traffic counts under "guest", whatever the key it arrived on is named."""
+    if key is None:
+        return None
+    return "guest" if _guest(key) else key.name
 
 
 def get_usage_summary(ctx: Context) -> JSONResponse:

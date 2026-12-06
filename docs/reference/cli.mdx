@@ -23,6 +23,9 @@ export PRIOR_AGENT_ID=ag_demo
 | `python -m prior.cli keys list` | List keys, never their tokens. `--agent` filters, `--as-of` rewinds |
 | `python -m prior.cli keys revoke <key_id>` | Revoke one key |
 | `python -m prior.cli serve` | Serve the [REST API](/reference/api) over the `--db` store. `--host` (default `127.0.0.1`), `--port` (default `8000`) |
+| `python -m prior.cli demo seed` | Write the demo agent into `--db`. `--agent` (default `ag_demo`), `--dataset`, `--fixture`, `--template` (`full` or `lite`, default `full`), `--now`. Refuses an agent that already has cases |
+| `python -m prior.cli demo warm --pool <n>` | Keep `n` guest sandboxes ready to hand out. `--agent` picks the demo agent to copy (`PRIOR_DEMO_AGENT_ID`, then `ag_demo`, when unset), `--now`. The pool lives in `<db>.pool.db`, or the file `PRIOR_DEMO_POOL` names |
+| `python -m prior.cli demo reap` | Revoke the keys of expired guest sandboxes. `--now` |
 | `python -m prior.cli worker` | Settle due check-backs every `--interval` seconds (default `60`) and distill rules every `--distill-interval` seconds (default `900`). `--once` runs one pass. `--live` records from the demo feed first. Needs `COINGECKO_API_KEY` and `COINGECKO_TIER` |
 
 ## Options on every command
@@ -45,7 +48,7 @@ python -m prior.cli recall --facts facts.json --as-of 2026-11-30T09:00:00Z
 python -m prior.cli replay case_8f2c --audit --json
 ```
 
-`keys`, `serve` and `worker` need `--db`. When `PRIOR_BOOTSTRAP_ADMIN_KEY` is set and the store holds no keys, these commands store that token as the first `admin` key. The worker's distill stage and `--live` feed load code from the repository's `scripts/` directory, so run the worker from a source checkout.
+`keys`, `serve`, `worker` and `demo` need `--db`. `demo` never falls back to `PRIOR_DB`. When `PRIOR_BOOTSTRAP_ADMIN_KEY` is set and the store holds no keys, these commands store that token as the first `admin` key. The worker's distill stage and `--live` feed load code from the repository's `scripts/` directory, so run the worker from a source checkout. `demo seed` reads its default `--dataset` (`evals/dataset.json`) and `--fixture` from the repository too. `--template lite` seeds only the last 48 replay cases.
 
 ```bash
 python -m prior.cli keys create --db ./prior.db --agent ag_demo --name "Claude Desktop" --scopes record,recall,read

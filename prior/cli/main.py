@@ -6,6 +6,7 @@ import argparse
 import json
 import os
 import sys
+import time
 from pathlib import Path
 from typing import Any
 
@@ -25,7 +26,7 @@ _DEFAULT_BASE = "https://api.prior.dev/v1"
 def main(argv: list[str] | None = None, *, client: Prior | None = None) -> int:
     parser = _parser()
     args = parser.parse_args(argv)
-    if args.command in {"keys", "serve", "worker"}:
+    if args.command in {"keys", "serve", "worker", "demo"}:
         return _runtime(args)
     try:
         prior = client if client is not None else _client(args)
@@ -159,6 +160,27 @@ def _parser() -> argparse.ArgumentParser:
     worker.add_argument("--interval", type=int, default=60, help="seconds between check-back passes")
     worker.add_argument("--distill-interval", type=int, default=900, help="seconds between distillation passes")
     worker.add_argument("--live", action="store_true", help="record from the demo feed before settling")
+
+    demo = sub.add_parser("demo", help="prepare the demo agent, or close expired guest sandboxes")
+    demo_sub = demo.add_subparsers(dest="demo_command", required=True)
+    demoseed = demo_sub.add_parser("seed", help="write the canonical demo agent into a database")
+    demoseed.add_argument("--db", required=True, help="the database to write; there is no default")
+    demoseed.add_argument("--agent", default="ag_demo", help="the agent id to write it under")
+    demoseed.add_argument("--dataset", default="evals/dataset.json", help="the frozen replay set")
+    demoseed.add_argument("--fixture", default="scripts/demo/fixtures/memecoin-bb84.json", help="the recorded cases")
+    demoseed.add_argument("--now", default=None, help="the instant the seed is known at")
+    demoseed.add_argument("--template", default="full", choices=("full", "lite"), help="how much of the book to seed")
+    demoseed.add_argument("--json", action="store_true", help="print JSON for scripts")
+    demowarm = demo_sub.add_parser("warm", help="keep a pool of guest sandboxes built ahead of a guest")
+    demowarm.add_argument("--db", required=True, help="the database the demo agent lives in; there is no default")
+    demowarm.add_argument("--pool", type=int, required=True, help="how many ready sandboxes to hold")
+    demowarm.add_argument("--agent", default=None, help="the demo agent to clone; PRIOR_DEMO_AGENT_ID wins, then ag_demo")
+    demowarm.add_argument("--now", default=None, help="the instant the sandboxes are known at")
+    demowarm.add_argument("--json", action="store_true", help="print JSON for scripts")
+    demoreap = demo_sub.add_parser("reap", help="revoke the keys of expired guest sandboxes")
+    demoreap.add_argument("--db", required=True, help="the database to read; there is no default")
+    demoreap.add_argument("--now", default=None, help="the instant to reap at")
+    demoreap.add_argument("--json", action="store_true", help="print JSON for scripts")
     return parser
 
 
@@ -167,7 +189,101 @@ def _runtime(args: argparse.Namespace) -> int:
         return _keys(args)
     if args.command == "serve":
         return _serve(args)
+    if args.command == "demo":
+        return _demo(args)
     return _worker(args)
+
+
+def _demo(args: argparse.Namespace) -> int:
+    """Seed, reap, or warm an explicit database. The demo never opens a path it was not handed."""
+    from datetime import datetime, timezone
+
+    from prior.demo import reap, seed
+    from prior.demo.pool import Pool, pool_path
+    from prior.demo.sandbox import guest_agent_id, prepare_sandbox
+    from prior.demo.seed import DEMO_AGENT
+    from prior.store.sqlite import Store
+
+    if not args.db:
+        print("demo needs an explicit --db path: it never opens the database PRIOR_DB names", file=sys.stderr)
+        return 2
+    clock = datetime.now(timezone.utc) if args.now is None else as_utc(parse_cutoff(args.now))
+    store = Store(args.db)
+    try:
+        if args.demo_command == "seed":
+            report = seed(
+                store,
+                agent=args.agent,
+                now=clock,
+                dataset=args.dataset,
+                fixture=args.fixture,
+                template=args.template,
+            )
+            if args.json:
+                print(json.dumps(report.as_dict(), indent=2))
+            else:
+                print(f"agent\t{report.agent}")
+                print(f"replay_cases\t{report.replay_cases}")
+                print(f"recorded_cases\t{report.recorded_cases}")
+                print(f"outcomes\t{report.outcomes}")
+                print(f"pending_check_backs\t{report.pending_check_backs}")
+                print(f"eval\t{report.eval_id}\t{report.eval_cases} cases")
+                for rule in report.rules:
+                    print(f"rule\t{rule}")
+                print(f"template\t{report.template}")
+            return 0
+        if args.demo_command == "warm":
+            base = args.agent or os.environ.get("PRIOR_DEMO_AGENT_ID", "").strip() or DEMO_AGENT
+            if store.agent(base) is None:
+                print(f"no agent {base} to clone: run `prior demo seed --db {args.db}` first", file=sys.stderr)
+                return 1
+            pool = Pool(pool_path(store))
+            try:
+                pool.prune(now=clock)
+                built = 0
+                started = time.monotonic()
+                while pool.ready(base_agent_id=base) < args.pool:
+                    agent_id = guest_agent_id()
+                    if not pool.reserve(agent_id=agent_id, base_agent_id=base, now=clock):
+                        continue
+                    try:
+                        prepare_sandbox(store, base_agent_id=base, now=clock, agent_id=agent_id)
+                    except Exception:
+                        pool.forget(agent_ids=(agent_id,))
+                        raise
+                    pool.mark_ready(agent_id=agent_id, now=clock)
+                    built += 1
+                seconds = round(time.monotonic() - started, 3)
+                report = {
+                    "agent": base,
+                    "pool": args.pool,
+                    "ready": pool.ready(base_agent_id=base),
+                    "built": built,
+                    "seconds": seconds,
+                }
+            finally:
+                pool.close()
+            if args.json:
+                print(json.dumps(report, indent=2))
+            else:
+                for key, value in report.items():
+                    print(f"{key}\t{value}")
+            return 0
+        closed = reap(store, now=clock)
+        pool = Pool(pool_path(store))
+        try:
+            pool.forget(agent_ids=tuple(agent for _key, agent in closed if agent))
+        finally:
+            pool.close()
+        if args.json:
+            print(json.dumps([{"key_id": key, "agent_id": agent} for key, agent in closed], indent=2))
+        else:
+            print(f"expired_guest_keys\t{len(closed)}")
+            for key, agent in closed:
+                print(f"revoked\t{key}\t{agent or '-'}")
+        return 0
+    finally:
+        store.close()
 
 
 def _keys(args: argparse.Namespace) -> int:

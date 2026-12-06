@@ -15,6 +15,7 @@ from typing import Any, Callable, Mapping
 from fastapi import Request
 from fastapi.responses import JSONResponse, StreamingResponse
 
+from prior.api.ratelimit import RECALL_ROUTE, KeyRateLimiter
 from prior.core.errors import PriorError
 from prior.core.models import ApiKey, Case, MemoryItem, Outcome, OutcomePending, RuleChange, RuleVersion
 from prior.core.time import as_utc, format_utc
@@ -96,17 +97,17 @@ def include_routes(app) -> None:
     )
     for module in modules:
         for path, method, scope, handler in module.ROUTES:
-            register(app, path, method, scope, handler)
+            register(app, path, method, scope, handler, limiter=app.state.limiter)
 
 
-def register(app, path: str, method: str, scope: str, handler: Handler) -> None:
+def register(app, path: str, method: str, scope: str, handler: Handler, *, limiter: KeyRateLimiter) -> None:
     for prefix in ("", "/v1"):
         for suffix in ("", "/") if path != "/" else ("",):
             full = f"{prefix}{path}{suffix}" or "/"
-            app.add_api_route(full, _endpoint(app.state.store, path, method, scope, handler), methods=[method])
+            app.add_api_route(full, _endpoint(app.state.store, path, method, scope, handler, limiter), methods=[method])
 
 
-def _endpoint(store: Store, route: str, method: str, scope: str, handler: Handler):
+def _endpoint(store: Store, route: str, method: str, scope: str, handler: Handler, limiter: KeyRateLimiter):
     if scope == "public":
 
         async def public(request: Request):
@@ -127,6 +128,7 @@ def _endpoint(store: Store, route: str, method: str, scope: str, handler: Handle
             started = time.perf_counter()
             body = _parse_body(await request.body())
             context = _context(store, request, scope, body, started)
+            limiter.hit(context.key, recall=route == RECALL_ROUTE)
             idempotency = request.headers.get("idempotency-key")
             if idempotency and route != "/keys":
                 cached = _cached(context, idempotency, method, route, body)
@@ -153,6 +155,7 @@ def _endpoint(store: Store, route: str, method: str, scope: str, handler: Handle
     async def get(request: Request):
         started = time.perf_counter()
         context = _context(store, request, scope, {}, started)
+        limiter.hit(context.key, recall=route == RECALL_ROUTE)
         response = handler(context, **request.path_params)
         _record_call(context, request, response)
         return response
@@ -179,18 +182,25 @@ def _context(store: Store, request: Request, scope: str, body: dict[str, Any], s
         key = store.authenticate(header.split(" ", 1)[1].strip())
     if key is None or key.revoked_at is not None:
         raise PriorError("unauthorized", "missing or revoked key")
-    if not _allows(key.scopes, scope):
+    if not _allows(key, scope):
         raise PriorError("forbidden_scope", f"{scope} scope is required")
     return Context(
         store=store, key=key, body=body, query=request.query_params, started=started, headers=request.headers
     )
 
 
-def _allows(scopes: tuple[str, ...], scope: str) -> bool:
-    """Admin covers every agent route; provision is service-only and is never implied by admin."""
+def _allows(key: ApiKey, scope: str) -> bool:
+    """Admin covers every agent route; provision is service-only and is never implied by admin.
+
+    A rule decision is its own scope on the route and needs admin from a user key. A guest key
+    decides rules on its own sandbox without holding admin, which is the one thing "decide"
+    grants it that no stored scope does.
+    """
     if scope == "provision":
-        return "provision" in scopes
-    return scope in scopes or "admin" in scopes
+        return "provision" in key.scopes
+    if scope == "decide":
+        return key.key_kind == "guest" or "admin" in key.scopes
+    return scope in key.scopes or "admin" in key.scopes
 
 
 def _record_call(context: Context, request: Request, response: JSONResponse | StreamingResponse) -> None:

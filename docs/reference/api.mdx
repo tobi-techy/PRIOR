@@ -67,16 +67,22 @@ After that, an `admin` key can issue and revoke keys with `POST /keys` and `POST
 - A key can only issue scopes it holds itself. Asking for any other scope returns `403 forbidden_scope`. The bootstrap key holds only `admin`, so it can only issue `admin` keys.
 - An agent can issue at most 20 keys per hour. The 21st call in that hour returns `429 rate_limited`.
 
-Each row from `GET /keys` carries `kind` (`user`, `session`, `service` or `bootstrap`), `created_by` and `last_used_at`. `GET /keys` leaves out `session` and `service` keys.
+Each row from `GET /keys` carries `kind` (`user`, `session`, `service`, `bootstrap` or `guest`), `created_by` and `last_used_at`. `GET /keys` leaves out `session`, `service` and `guest` keys.
 
 ### Provision keys
 
-The `provision` scope is for a service that creates console accounts. It is never implied by `admin`, and `POST /keys` never issues it. Set `PRIOR_BOOTSTRAP_SERVICE_KEY` to a `pr_svc_...` token before you start the server, and the server stores it as a `provision` key. A provision key can only call the `/provision` routes. They create accounts and agents and issue session keys, but they never read an agent's trading data:
+The `provision` scope is for a service that creates console accounts. It is never implied by `admin`, and `POST /keys` never issues it. Set `PRIOR_BOOTSTRAP_SERVICE_KEY` to a `pr_svc_...` token before you start the server, and the server stores it as a `provision` key. A provision key can only call the `/provision` routes. They create accounts and agents and issue session and guest keys, but they never read an agent's trading data:
 
 - `POST /provision/accounts` takes `external_id` (required), `email` and `name`, and creates or updates the account with that `external_id`.
 - `GET` and `POST /provision/accounts/{account_id}/agents` list and create the account's agents. An account holds at most five agents. Creating a sixth returns `409`.
 - `POST /provision/session-keys` takes `account_id`, `agent_id` and `ttl_seconds` (`1` to `3600`, default `900`). It returns a live `token` with the `read`, `recall`, `record` and `admin` scopes, its `key_id` and `expires_at`. The server rejects the token once it expires.
 - `POST /provision/session-keys/{key_id}/revoke` revokes a session key.
+- `POST /provision/guest-sandbox` hands out a guest sandbox: a copy of the demo agent under a new `guest_...` agent ID. The demo agent is `agent_id` from the body, then `PRIOR_DEMO_AGENT_ID`, then `ag_demo`. When a ready sandbox is waiting, it returns `201` with `token`, `key_id`, `expires_at` and `agent_id`. Otherwise it starts building one and returns `202` with `agent_id`, `status: "building"` and `poll_after_ms`.
+- `GET /provision/guest-sandbox/{agent_id}` returns `202` while that sandbox builds, then `201` with the key. A sandbox that was already claimed returns `409`.
+
+### Guest keys
+
+A guest key lasts one hour and only sees its own sandbox. It holds `read`, `recall` and `record`, and can also approve, pause and reject rules in its sandbox. Every other `admin` route returns `403 forbidden_scope`. A guest key can make 60 requests a minute, 20 of them to `/recall`. Past that, it gets `429 rate_limited`. `GET /usage` counts guest traffic under `guest`. Keep sandboxes ready with [`prior demo warm`](/reference/cli).
 
 ## Basics
 
@@ -102,9 +108,9 @@ The `provision` scope is for a service that creates console accounts. It is neve
 | `POST` | `/recall` | recall |
 | `GET` | `/rules` | read |
 | `GET` | `/rules/{id}` | read |
-| `POST` | `/rules/{id}/approve` | admin |
-| `POST` | `/rules/{id}/pause` | admin |
-| `POST` | `/rules/{id}/reject` | admin |
+| `POST` | `/rules/{id}/approve` | admin, or a guest key |
+| `POST` | `/rules/{id}/pause` | admin, or a guest key |
+| `POST` | `/rules/{id}/reject` | admin, or a guest key |
 | `GET` | `/memory` | read |
 | `GET` | `/memory/{id}` | read |
 | `POST` | `/memory/{id}/promote` | admin |
@@ -128,6 +134,8 @@ The `provision` scope is for a service that creates console accounts. It is neve
 | `POST` | `/provision/accounts/{account_id}/agents` | provision |
 | `POST` | `/provision/session-keys` | provision |
 | `POST` | `/provision/session-keys/{key_id}/revoke` | provision |
+| `POST` | `/provision/guest-sandbox` | provision |
+| `GET` | `/provision/guest-sandbox/{agent_id}` | provision |
 | `POST` | `/mcp` | see [Prior MCP server](/agents/mcp) |
 
 `GET /health` returns `status`, `version`, `as_of`, the store's `cases_recorded` and `cases_settled`, and the worker's last pass: `worker_alive`, `last_cycle_at`, `stale_after_seconds`, `last_checkback_at`, `last_distill_at`, `due`, `deferred` and `failed`. The worker fields are `null` until the worker has run a pass. `worker_alive` turns `false` when no pass landed within `stale_after_seconds`, which is three worker intervals and at least 180.

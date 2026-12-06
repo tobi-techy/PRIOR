@@ -704,7 +704,7 @@ def table(report: Report) -> str:
             "",
             f"The arms disagree on {_disagreements(report)} {_plural(_disagreements(report), 'decision')}; "
             f"`evals/report.json` lists each case id with its real outcome and excess beside it, "
-            f"and the three example changes with the rule id and the evidence ids that fired.",
+            f"and {_example_changes(report)}.",
             "",
             f"Every case names {report.decision_sources} decision-time sources and {report.outcome_sources} "
             f"outcome sources by public url and timestamp in {_files(report)}. {report.attribution}.",
@@ -722,6 +722,19 @@ def table(report: Report) -> str:
     lines.append("")
     lines.extend(_reading(agent) for agent in report.agents)
     return "\n".join(lines)
+
+
+def _example_changes(report: Report) -> str:
+    """Say how many worked examples the file names, so the count agrees with the rows it points at."""
+
+    count = sum(len(agent.examples) for agent in report.agents)
+    if not count:
+        return "no worked example, because no rule was in force on any decision here"
+    if count == 1:
+        return "the 1 worked example it carries, with what named it and the evidence ids that fired"
+    return (
+        f"the {count} worked examples it carries, each with what named it and the evidence ids that fired"
+    )
 
 
 def _reading(agent: AgentReads) -> str:
@@ -746,11 +759,26 @@ def _reading(agent: AgentReads) -> str:
         f"{len(agent.changes)} of {agent.cases} decisions. {search}"
     )
     if agent.delta.ci_low is not None and agent.delta.ci_low <= 0 <= (agent.delta.ci_high or 0):
-        said += (
-            f" In plain words: on this set the memory shows no lift over the same policy without it, so there is "
-            f"nothing here to tune and nothing to claim. The gate, the thresholds and the stats stay as they are "
-            f"until a render separates the two arms."
-        )
+        if agent.delta.delta is not None and agent.delta.delta > 0:
+            said += (
+                f" In plain words: on this set the memory comes out {_number(agent.delta.delta)} points per case "
+                f"ahead of the same policy without it, but the interval reaches zero, so the set does not separate "
+                f"the two arms and there is no lift here to stand on. The gate, the thresholds and the stats stay as "
+                f"they are until a render separates the two arms."
+            )
+        elif agent.delta.delta is not None and agent.delta.delta < 0:
+            said += (
+                f" In plain words: on this set the memory comes out {_number(agent.delta.delta)} points per case "
+                f"behind the same policy without it, but the interval reaches zero, so the set does not separate the "
+                f"two arms and there is nothing here to tune. The gate, the thresholds and the stats stay as they are "
+                f"until a render separates the two arms."
+            )
+        else:
+            said += (
+                f" In plain words: on this set the memory shows no lift over the same policy without it, so there is "
+                f"nothing here to tune and nothing to claim. The gate, the thresholds and the stats stay as they are "
+                f"until a render separates the two arms."
+            )
     return said
 
 
@@ -840,9 +868,29 @@ def _mechanism(report: Report) -> list[str]:
                 f"a walk reads when nothing moved, not a figure that failed to compute."
             )
         else:
+            changes = len(agent.changes)
+            refusals = treatment.skip_count
+            standing = (
+                f"{_rules(treatment)} {'is' if treatment.rules_active == 1 else 'are'} left standing"
+                if treatment.rule_ids
+                else "no rule left standing"
+            )
+            if refusals and refusals >= changes:
+                differ = (
+                    f"the {changes} {_plural(changes, 'decision')} where the arms differ "
+                    f"{'is a refusal' if changes == 1 else 'are all refusals'}, {_refused_kinds(agent)}"
+                )
+            elif refusals:
+                differ = (
+                    f"of the {changes} decisions where the arms differ, {refusals} "
+                    f"{_plural(refusals, 'is a refusal')} and the rest follow a rule, {_refused_kinds(agent)}"
+                )
+            else:
+                differ = f"the {changes} decisions where the arms differ carry no refusal, so a rule moved them"
             lines.append(
-                f"`{agent.agent_id}`: {priced}, so no rule survives the gate and every one of the "
-                f"{len(agent.changes)} decisions that differ is a refusal, {_refused_kinds(agent)}. "
+                f"`{agent.agent_id}`: {priced}, so {standing} at the end of the walk. "
+                f"{changes} of {agent.cases} {_plural(agent.cases, 'decision')} "
+                f"{'differs' if changes == 1 else 'differ'} between the arms, and {differ}. "
                 f"{_number(agent.delta.delta)} lies inside "
                 f"{_interval(agent.delta.ci_low, agent.delta.ci_high)}, so this set does not separate the arms."
             )
@@ -919,6 +967,8 @@ def _verdict_of(low: float | None, high: float | None) -> str:
         return "the interval stays above zero and this window favours the memory"
     if high < 0:
         return "the interval stays below zero, and on this window the memory is worse than no memory"
+    if low == 0:
+        return "the interval reaches zero at its lower end and this window does not separate the two arms"
     return "the interval spans zero and this window does not separate the two arms"
 
 
@@ -1098,6 +1148,8 @@ def _verdict(delta: DeltaReads) -> str:
         return "the interval stays above zero and this set favours the memory"
     if delta.ci_high < 0:
         return "the interval stays below zero and this set favours the fixed checklist"
+    if delta.ci_low == 0:
+        return "the interval reaches zero at its lower end and this set does not separate the two arms"
     return "the interval spans zero and this set does not separate the two arms"
 
 
@@ -1125,7 +1177,7 @@ def markdown(report: Report) -> str:
         lines.extend(["", "### What refused each skip", "", _skip_table(agent)])
         lines.extend(["", "### Who refused, by name", "", _blame_table(agent)])
         lines.extend(["", "### The held-out cases it refused", "", _held_out_cases(agent)])
-        lines.extend(["", "### The three cases the memory changed", ""])
+        lines.extend(["", f"### {_changed_heading(agent)}", ""])
         lines.extend(_examples_block(agent))
         lines.extend(["", "### What the gate refused", ""])
         lines.extend(_refusal_lines(agent))
@@ -1251,6 +1303,17 @@ def _arms_table(agent: AgentReads) -> str:
     return "\n".join(lines)
 
 
+def _changed_heading(agent: AgentReads) -> str:
+    """Name the section after what the file holds, so the title does not promise three rows the set cannot fill."""
+
+    count = len(agent.examples)
+    if count == 1:
+        return "The case the memory changed"
+    if count:
+        return f"The {count} cases the memory changed"
+    return "The cases the memory changed"
+
+
 def _examples_block(agent: AgentReads) -> list[str]:
     if not agent.examples:
         return [
@@ -1269,10 +1332,18 @@ def _examples_block(agent: AgentReads) -> list[str]:
             f"| {_evidence(example.evidence)} |"
         )
     lines.append("")
-    lines.append(
-        "Picked by decision date, not by size: the first two that named a rule and avoided a loss, then the first "
-        "that named a rule and missed a runner. `outcome` reads the case's own excess against the decision it took."
-    )
+    if len(agent.examples) == 3:
+        lines.append(
+            "Picked by decision date, not by size: the first two that named a rule and avoided a loss, then the first "
+            "that named a rule and missed a runner. `outcome` reads the case's own excess against the decision it took."
+        )
+    else:
+        lines.append(
+            f"This set changed {len(agent.examples)} "
+            f"{_plural(len(agent.examples), 'decision')}, so the table is the whole of it rather than a pick of three: "
+            f"by decision date, and short of the three this report asks for because the memory moved no more. "
+            f"`outcome` reads the case's own excess against the decision it took."
+        )
     return lines
 
 
