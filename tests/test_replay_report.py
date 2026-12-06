@@ -7,8 +7,10 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from evals.activity import _watched
 from evals.report import END, PAIRED_LABEL, START, Report, _frames, as_dict, read, splice, table
 from evals.set import load
+import prior.services.evals as harness
 from prior.services.evals import BASELINE, TREATMENT, walk_forward
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -102,6 +104,25 @@ class CommittedReportTests(unittest.TestCase):
             path.write_text(json.dumps(raw), encoding="utf-8")
             with self.assertRaises(ValueError):
                 read(path)
+
+
+class WatchedArmTests(unittest.TestCase):
+    def test_the_watcher_hands_the_arm_tick_to_the_run_it_wraps(self):
+        seen: list[object] = []
+
+        def stub(name, cases, *, agent_id, pairing, progress=None):
+            seen.append(progress)
+            return None
+
+        original = harness._run_arm
+        harness._run_arm = stub
+        try:
+            with _watched():
+                tick = lambda: None
+                harness._run_arm("prior", (), agent_id="ag_replay_spot", pairing={}, progress=tick)
+        finally:
+            harness._run_arm = original
+        self.assertEqual(seen, [tick])
 
 
 if __name__ == "__main__":

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections import Counter
+from collections.abc import Callable
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime
@@ -530,10 +531,17 @@ def _watched() -> Iterator[_Ledger]:
             _keep(ledger, running["arm"], result)
         return result
 
-    def watched_run_arm(name: str, cases: tuple[Case, ...], *, agent_id: str, pairing: dict[str, str]) -> Any:
+    def watched_run_arm(
+        name: str,
+        cases: tuple[Case, ...],
+        *,
+        agent_id: str,
+        pairing: dict[str, str],
+        progress: Callable[[], None] | None = None,
+    ) -> Any:
         running["arm"] = name
         try:
-            return run_arm(name, cases, agent_id=agent_id, pairing=pairing)
+            return run_arm(name, cases, agent_id=agent_id, pairing=pairing, progress=progress)
         finally:
             running["arm"] = ""
 
