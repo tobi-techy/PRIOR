@@ -9,7 +9,9 @@ primary_region = "lhr"
 [env]
   PRIOR_DB = "/data/prior.db"
   PORT = "8080"
-  COINGECKO_TIER = "demo"
+  # Must match the key: a pro key is refused by api.coingecko.com and a demo key by
+  # pro-api.coingecko.com, which shows up only as a 401 on every check-back.
+  COINGECKO_TIER = "pro"
   PRIOR_WORKER = "1"
   PRIOR_WORKER_LIVE = "1"
   PRIOR_CONSOLE_ORIGIN = "http://localhost:3000"

@@ -12,6 +12,7 @@ last value it did measure, and a store that has never been ticked reads null.
 from __future__ import annotations
 
 import importlib
+import json
 import os
 import sys
 import time
@@ -224,7 +225,12 @@ def demo_live_stage(*, db_path: str | Path, transport: str = "in-process") -> Ch
 
     def stage(store: Store, now: datetime) -> RunResult:
         loop = _demo("scripts.demo.loop")
-        return loop.run_tick(Path(db_path), transport=transport, cohort=shipped_cohort(loop)).run
+        tick = loop.run_tick(Path(db_path), transport=transport, cohort=shipped_cohort(loop))
+        if tick.errors:
+            # The pass reports only its check-backs, so an arm that a feed or a price key
+            # refused would otherwise disappear without a line in the log.
+            print(json.dumps({"tick_errors": list(tick.errors)}), file=sys.stderr, flush=True)
+        return tick.run
 
     return stage
 

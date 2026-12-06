@@ -11,7 +11,7 @@ fly volumes create prior_data --size 1 --region lhr
 
 fly secrets set \
   COINGECKO_API_KEY=... \
-  COINGECKO_TIER=demo \
+  COINGECKO_TIER=pro \
   PRIOR_BOOTSTRAP_ADMIN_KEY=pr_live_$(openssl rand -hex 24) \
   PRIOR_CONSOLE_ORIGIN=http://localhost:3000,https://app.prior.dev
 
@@ -45,10 +45,10 @@ The token prints once. Point an MCP client at `https://prior-api.fly.dev/mcp` wi
 | `PRIOR_WORKER_LIVE` | `1` | Record a live demo tick each pass before settling (the two-arm loop). `0` settles check-backs only. |
 | `PRIOR_WORKER_INTERVAL` | `60` | Seconds between check-back passes. |
 | `PRIOR_DISTILL_INTERVAL` | `900` | Seconds between distillation passes. |
-| `COINGECKO_TIER` | `demo` | `demo` or `pro`, must match the key. |
+| `COINGECKO_TIER` | `demo` | `demo` or `pro`. It must match the key: `pro` sends it to `pro-api.coingecko.com` with `x-cg-pro-api-key`, `demo` to `api.coingecko.com` with `x-cg-demo-api-key`. A mismatch answers 401, so every check-back fails and the memecoin arm records nothing. |
 | `PRIOR_CONSOLE_ORIGIN` | `http://localhost:3000` | Comma-separated browser origins allowed to call the API; blanks are dropped and a trailing slash is ignored. |
 
-The worker refuses to run without `COINGECKO_API_KEY`; the API keeps serving and the worker retries every 10 seconds.
+The worker refuses to run without `COINGECKO_API_KEY`; the API keeps serving and the worker retries every 10 seconds. A live tick that could not price an arm prints its `tick_errors` to the log rather than passing silently.
 
 ## Auto deploy
 

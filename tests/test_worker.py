@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib
+import io
 import json
 import os
 import tempfile
@@ -209,7 +210,7 @@ class StageTests(unittest.TestCase):
 
         def fake_run_tick(db_path, *, transport, mcp_url=None, cohort=None):
             seen.update(db_path=db_path, transport=transport, cohort=cohort)
-            return SimpleNamespace(run="ran")
+            return SimpleNamespace(run="ran", errors=())
 
         with tempfile.TemporaryDirectory() as tmp:
             store = Store(str(Path(tmp) / "live.db"))
@@ -221,6 +222,35 @@ class StageTests(unittest.TestCase):
 
         self.assertEqual(seen["cohort"], Path(loop.__file__).resolve().parent / "cohort.json")
         self.assertEqual(seen["transport"], "in-process")
+
+    def test_a_live_tick_that_could_not_price_says_so_in_the_log(self) -> None:
+        loop = importlib.import_module("scripts.demo.loop")
+        refusal = ["spot BB84: price_source: coingecko onchain price failed: 401"]
+
+        def fake_run_tick(db_path, *, transport, mcp_url=None, cohort=None):
+            return SimpleNamespace(run="ran", errors=refusal)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            store = Store(str(Path(tmp) / "live.db"))
+            self.addCleanup(store.close)
+            stage = demo_live_stage(db_path=Path(tmp) / "live.db")
+            with patch.object(loop, "run_tick", fake_run_tick), patch("sys.stderr", new_callable=io.StringIO) as err:
+                self.assertEqual(stage(store, T0), "ran")
+        self.assertIn("tick_errors", err.getvalue())
+        self.assertIn(refusal[0], err.getvalue())
+
+    def test_a_live_tick_that_priced_everything_stays_quiet(self) -> None:
+        loop = importlib.import_module("scripts.demo.loop")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            store = Store(str(Path(tmp) / "live.db"))
+            self.addCleanup(store.close)
+            stage = demo_live_stage(db_path=Path(tmp) / "live.db")
+            with patch.object(loop, "run_tick", lambda *a, **k: SimpleNamespace(run="ran", errors=())), patch(
+                "sys.stderr", new_callable=io.StringIO
+            ) as err:
+                self.assertEqual(stage(store, T0), "ran")
+        self.assertEqual(err.getvalue(), "")
 
     def test_the_price_stage_will_not_guess_the_coingecko_tier(self) -> None:
         with self.assertRaises(PriorError) as caught:
