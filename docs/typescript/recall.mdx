@@ -1,0 +1,114 @@
+---
+title: "Recall"
+description: "prior.recall takes a cutoff and the facts of a decision and returns a hint, matched rules, playbooks and similar cases, or an empty degraded result instead of blocking the loop."
+icon: "search"
+---
+
+```ts
+const mem = await prior.recall({
+  asOf: "2026-12-01T09:30:00Z",
+  facts: { price_usd: 0.0412, top10_holders_pct: 41.2, liquidity_usd: 412_000 },
+  instrument: { mint: "<mint>", symbol: "MOODENG", venue: "jupiter" },
+});
+```
+
+Call it before every decision. It answers one question: what did Prior know at this moment about a decision like this one. It never returns a rule, case or fact whose `known_at` is after `as_of`.
+
+## Input
+
+| Field | Type | Default | Meaning |
+|---|---|---|---|
+| `asOf` | `Date \| string` | required | The cutoff. Nothing learned after this is returned |
+| `facts` | `Record<string, unknown>` | `{}` | What your agent knows right now. Plain numbers, strings and booleans |
+| `instrument` | `Instrument` | none | Sent as `instrument`, but `POST /recall` never reads it: retrieval runs on `facts` alone. `mint` and `symbol` are still required, or the client raises before sending |
+| `seenAt` | `Date \| string` | `asOf` | When the facts were observed. It may not be later than `asOf` |
+| `subject` | `string` | none | An internal `subject_id` starting `sub_`. An external id is refused |
+| `timeoutMs` | `number` | client `timeoutMs` | Override the timeout for this call only |
+| `k` | `number` | none | Not supported. The route does not apply a limit, so passing `k` raises |
+
+<Warning>
+There is no `k`. The server route does not rank and truncate, so the client raises `PriorValidationError` rather than return a list that looks limited but is not. Slice or filter the result yourself if you need fewer rules.
+</Warning>
+
+## Output
+
+`RecallResult` mirrors the server JSON, plus `degraded` and `reason` when the client gave up.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `trace_id` | `string` | The server trace for this recall, or `tr_client_...` when the client degraded |
+| `as_of` | `string` | The cutoff you asked for |
+| `decision_hint` | `"skip" \| "proceed" \| null` | The learned suggestion. `null` when memory has no opinion |
+| `rules` | `RuleView[]` | Rules that matched these facts |
+| `playbooks` | `RuleView[]` | Playbooks that matched |
+| `similar_cases` | `unknown[]` | Earlier cases near the decision |
+| `retrieved` | `RetrievedItem[]` | Everything that fed the hint, with `known_at` and score |
+| `max_known_at` | `string \| null` | The newest object the answer touched |
+| `degraded` | `boolean` | `true` when the client returned an empty result instead of waiting |
+| `reason` | `string?` | Present when `degraded` is `true`: `timeout`, an API error type, or `upstream_unavailable` |
+
+The server also returns `size_multiplier`, its size hint. The typed `RecallResult` does not declare it and `parseRecall` drops it; read it with `prior.post("/recall", body)` if you need the number.
+
+Each `RuleView` carries `id`, `handle` such as `R-14`, `version`, `kind`, `effect`, `text`, `matched`, `known_at` and `subject_id`.
+
+## Honour the hint, never block
+
+```ts trading loop
+const mem = await prior.recall({ asOf: new Date(), instrument, facts });
+
+if (mem.degraded) {
+  console.warn("memory unavailable:", mem.reason);
+}
+
+let action = myStrategy(facts);
+if (mem.decision_hint === "skip") {
+  action = "skip";
+  console.log("skipped on", mem.rules.map((rule) => rule.handle));
+}
+```
+
+Your strategy stays in charge. Prior advises; it does not trade. Use `recall` as one more input to the decision, and keep going when it is degraded.
+
+`recall` does not scan `facts` for secrets the way `record` does: whatever you pass is sent to the server. Keep key material out of the snapshot.
+
+## When recall returns empty, and when it throws
+
+| Situation | Result |
+|---|---|
+| The request times out | Empty result, `degraded: true`, `reason: "timeout"`, `trace_id` starting `tr_client_` |
+| The API returns a 4xx or 5xx | Empty result, `degraded: true`, `reason` set to the error type or `upstream_unavailable` |
+| The network is unreachable | Empty result, `degraded: true`, `reason: "upstream_unavailable"` |
+| `seenAt` is later than `asOf` | `PriorValidationError`, raised before the request. A `time_order_violation` from the server is re-raised as `ApiError` |
+| Invalid input: missing `asOf`, bad timestamp, external `subject`, or `k` | `PriorValidationError`, raised before any request |
+| `strict: true` and the API or network fails | The original `TransportError` or `ApiError` is re-raised. A timeout still returns an empty result, so a slow server never blocks a decision |
+
+The client-generated `tr_client_...` trace is not a server trace. When you pass a degraded recall to `record`, it is stored with an empty `retrieved` list, so the case shows that memory was missing at decision time. That is what an honest audit needs.
+
+## Pass the same facts to record
+
+```ts
+const facts = { price_usd: 0.0412, top10_holders_pct: 41.2 };
+
+const mem = await prior.recall({ asOf, facts, instrument });
+await prior.record({ action, synthetic: false, instrument, facts, seenAt: asOf, decidedAt: asOf, recordedAt: asOf, recall: mem });
+```
+
+Rules match on facts and replay compares the recorded facts with the snapshot. Changing them between the two calls breaks both.
+
+<AccordionGroup>
+  <Accordion title="Why is the result empty on a healthy server?">
+    Memory starts empty. A new agent has no rules until cases settle and consolidation proposes them. An empty `rules` list with `degraded: false` is a real answer, not a failure.
+  </Accordion>
+  <Accordion title="Why does a subject get refused?">
+    The recall route stores `subject_id`, an internal identifier that starts with `sub_`. Resolve your own user or wallet id to a subject first, then pass the `sub_` id.
+  </Accordion>
+  <Accordion title="Can I recall for the past?">
+    Yes. Pass the past instant as `asOf`. That is the point of the cutoff: recall is a view of what was known then, not a search over everything known now.
+  </Accordion>
+</AccordionGroup>
+
+<CardGroup cols={3}>
+  <Card title="Record the decision" icon="pen-line" href="/typescript/record">Write the call and the recall together.</Card>
+  <Card title="As-of and replay" icon="clock" href="/concepts/as-of">Why two clocks are enough.</Card>
+  <Card title="Type reference" icon="braces" href="/typescript/types">RecallResult and RuleView.</Card>
+</CardGroup>

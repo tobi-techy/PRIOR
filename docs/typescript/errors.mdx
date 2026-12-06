@@ -1,0 +1,132 @@
+---
+title: "Errors and retries"
+description: "Every error class the TypeScript client throws, which calls degrade instead, what is retried, and how spilled writes are replayed."
+icon: "alert-triangle"
+---
+
+The client has one rule: a failure on the trade path must not stop the trade. Validation errors still throw, because they will never succeed on retry and would hide a bug.
+
+```ts
+import {
+  PriorError,
+  PriorValidationError,
+  RecordError,
+  TransportError,
+  ApiError,
+  RouteUnavailable,
+} from "prior-sdk";
+```
+
+## Error classes
+
+| Class | Raised when | Fields |
+|---|---|---|
+| `PriorError` | Base class for all of the below | `message` |
+| `PriorValidationError` | Bad input, checked before any request: missing `asOf`, bad timestamp, external `subject`, `k`, secret in `facts`, empty case id | `message` |
+| `RecordError` | A record failed under `strict`, the budget elapsed under `strict`, or a record was attempted on a closed client under `strict` | `message`, `cause?` |
+| `TransportError` | Network failure, timeout, non-JSON body, or an empty `apiKey` at construction | `message`: `timeout` or `upstream_unavailable` |
+| `ApiError` | The API returned a 4xx or 5xx, or a response was not a JSON object | `status`, `errorType`, `field` |
+| `RouteUnavailable` | A convenience method is not implemented in this client. Some, such as `subjects`, name a route the server does serve | `method`, `route`, `errorType: "route_unavailable"` |
+
+`ApiError.message` is formatted as `errorType: message`, and `field` names the offending input when the server sends one.
+
+```ts
+try {
+  await prior.record(input);
+} catch (error) {
+  if (error instanceof PriorValidationError) {
+    console.error("bad input, fix the call:", error.message);
+  } else if (error instanceof RecordError) {
+    console.error("write failed:", error.message, error.cause);
+  } else if (error instanceof PriorError) {
+    console.error("prior:", error.message);
+  }
+}
+```
+
+## Which calls throw
+
+| Call | Default | With `strict: true` |
+|---|---|---|
+| `recall` | Empty `degraded` result on timeout, transport error or API error. `time_order_violation` always throws | Re-throws transport and API errors. A timeout still degrades |
+| `record` | Returns a receipt with `accepted: false`. Validation always throws | Throws `RecordError` |
+| `replay`, `cases.*`, `memory.*`, `checkbacks.*`, `keys.*`, `evals.*`, `rules.*`, `usage.*`, `provision.*`, `adapters.*`, `whoami`, `overview`, `get`, `post` | Throws. Reads have no degraded mode | Throws |
+| `consolidate`, `leakTest`, `subjects`, `trace`, `Prior.local` | Throws `RouteUnavailable` immediately, with no request | Same |
+| `adapters.jupiter.wrap` | Returns your result; the failure is in `lastRecording.error` | Re-throws the recording error |
+
+## What gets retried
+
+A record is retried only when the failure could plausibly succeed later. Everything else is returned in `error` and dropped from the queue. This table governs the first attempt; see below for what `flush()` does with a spilled item.
+
+| Failure | Retryable |
+|---|---|
+| `TransportError`: network down, timeout, non-JSON response | Yes |
+| `ApiError` with status 500 or above | Yes |
+| `ApiError` with status 429 | Yes |
+| `ApiError` with a permanent error type | No |
+| `PriorValidationError` | No. Always thrown |
+| `RouteUnavailable` | No |
+
+The permanent error types are `time_order_violation`, `conflict`, `lineage_violation`, `invalid_request`, `not_found`, `forbidden_scope`, `unauthorized` and `route_unavailable`. Any other 4xx except 429 is also permanent.
+
+## The spill file
+
+When a write fails retryably, the client appends one JSON line to `spillPath`, tagged with the route that replays it:
+
+```json
+{"id":"case_ab12...","route":"/cases/fill_9f31.../execution","body":{"status":"filled"},"error":"upstream_unavailable"}
+```
+
+- The path defaults to `.prior/spill.jsonl` and is created on demand.
+- Writes to the file are serialized, so concurrent records cannot interleave lines.
+- The error string is truncated to 200 characters.
+- The file holds the record payload after `facts` and `instrument` passed the secret check, so it contains no key material.
+
+`flush()` replays every line against its own `route`, which is `/cases` for a recorded decision and `/cases/{id}/execution` for a fill:
+
+```ts
+const delivered = await prior.flush();
+```
+
+| Outcome | Effect |
+|---|---|
+| Stored | Counted as delivered and removed |
+| `conflict` on `id` | Counted as delivered and removed, because the case id is already stored |
+| Any other failure | Kept, with the latest error. Unlike the first attempt, replay does not classify: a permanent failure such as `403 forbidden_scope` stays in the queue and is retried on every tick |
+
+The retry timer calls `flush()` every `retryIntervalMs` (5 s by default). `flush()` waits for records still in the in-process queue first. An empty queue deletes the spill file.
+
+## No idempotency header
+
+`record` and `flush` do not send `Idempotency-Key`. Every record carries a client-generated case id, so a retry after a lost response comes back as `conflict` on `id`; `flush()` treats that conflict as delivered. There is no separate key to keep in sync.
+
+## Troubleshooting
+
+<AccordionGroup>
+  <Accordion title="as_of is required">
+    Pass `asOf` to every read, replay and recall. If your code thinks in "now", pass `new Date()` explicitly so the cutoff is visible at the call site.
+  </Accordion>
+  <Accordion title="timestamp must be timezone-aware">
+    An ISO string with a time must end in `Z` or an offset. `2026-12-01T09:30` is ambiguous; `2026-12-01T09:30:00Z` is not. A date alone, `2026-12-01`, is accepted as midnight UTC.
+  </Accordion>
+  <Accordion title="the record route stores subject_id, not an external subject">
+    Pass the internal `sub_...` id. Your `user_...` or wallet id is not a subject id.
+  </Accordion>
+  <Accordion title="401 or 403">
+    `401` means the key is missing, revoked or expired. `403` means the key lacks the route's scope. Check `forbidden_scope` on the `ApiError`.
+  </Accordion>
+  <Accordion title="recall is always degraded">
+    Check `reason`: `timeout` means `timeoutMs` is too tight for your server; `upstream_unavailable` means the URL or server is wrong. Confirm `GET /whoami` works with the same client.
+  </Accordion>
+  <Accordion title="ERR_REQUIRE_ESM or Cannot find module">
+    The package is ESM-only. Use `import`, or `await import("prior-sdk")` from CommonJS, and check that your Node is 18 or newer.
+  </Accordion>
+  <Accordion title="Which package do I install?">
+    `prior-sdk` on npm is this client. The bare `prior` name on npm is unrelated. The Python package is also called `prior-sdk` on PyPI.
+  </Accordion>
+</AccordionGroup>
+
+<CardGroup cols={2}>
+  <Card title="Open a client" icon="settings" href="/typescript/client">Options and timeouts.</Card>
+  <Card title="Record" icon="pen-line" href="/typescript/record">Receipts and guarantees.</Card>
+</CardGroup>
