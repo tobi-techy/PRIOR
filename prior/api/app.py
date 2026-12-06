@@ -37,6 +37,7 @@ def create_app(store: Store, *, clock: Clock | None = None) -> FastAPI:
                 "forbidden_scope": 403,
                 "unauthorized": 401,
                 "rate_limited": 429,
+                "unavailable": 503,
                 "invalid_signature": 422,
             }.get(exc.type, 400)
             return error(status, exc.type, str(exc), exc.field)

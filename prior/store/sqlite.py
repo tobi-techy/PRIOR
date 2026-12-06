@@ -6,7 +6,8 @@ import hashlib
 import json
 import secrets
 import sqlite3
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -183,6 +184,12 @@ CREATE TABLE IF NOT EXISTS worker_heartbeat (
     known_at TEXT NOT NULL,
     payload TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS store_counts (
+    id TEXT PRIMARY KEY,
+    recorded INTEGER NOT NULL,
+    settled INTEGER NOT NULL,
+    known_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS replay_audits (
     case_id TEXT PRIMARY KEY,
     passed INTEGER NOT NULL,
@@ -274,6 +281,15 @@ class ReplayAudit:
     store_version: int
 
 
+@dataclass(frozen=True, slots=True)
+class StoreCounts:
+    """The two green heartbeats of the store at one instant: what the worker last counted."""
+
+    recorded: int
+    settled: int
+    known_at: datetime
+
+
 @dataclass(frozen=True)
 class _Decoded:
     """Every row in the store, decoded, at one store version."""
@@ -299,13 +315,15 @@ class Store:
         self._decodes = 0
         self._decoded: tuple[tuple[int, int], _Decoded] | None = None
         self._view: tuple[tuple[datetime, tuple[int, int]], VisibleAt] | None = None
+        self._deferred = 0
         self._conn = sqlite3.connect(self.path, check_same_thread=False, timeout=LOCK_WAIT_SECONDS)
         self._conn.row_factory = sqlite3.Row
         # The API and the worker are two processes on one file. Without a journal the worker's
         # write blocks every API read behind it, which is what took the deployed machine out of
         # fly-proxy rotation while a live tick ran. WAL lets readers read the last commit during a
         # write, and the timeout makes a writer wait its turn instead of failing the request.
-        self._conn.execute("PRAGMA journal_mode = WAL")
+        if self.path != ":memory:":
+            self._conn.execute("PRAGMA journal_mode = WAL")
         self._conn.execute("PRAGMA busy_timeout = %d" % (LOCK_WAIT_SECONDS * 1000))
         self._conn.execute("PRAGMA synchronous = NORMAL")
         self._conn.execute("PRAGMA recursive_triggers = ON")
@@ -388,6 +406,8 @@ class Store:
         return self._decodes
 
     def _commit(self, *, logged: bool = False) -> None:
+        if self._deferred:
+            return
         self._conn.commit()
         self._writes += 1
         if logged:
@@ -404,6 +424,25 @@ class Store:
         its own Store, over the same file, refresh them.
         """
         return (self._content, self._conn.execute("PRAGMA data_version").fetchone()[0])
+
+    @contextmanager
+    def batch(self) -> Iterator[None]:
+        """One transaction for many writes: they commit once, on the way out, or not at all.
+
+        A clone writes thousands of rows and every `_commit` inside the block folds into the
+        single commit at the end, so a slow volume pays one flush instead of one per row.
+        """
+        self._deferred += 1
+        try:
+            yield
+        except BaseException:
+            self._deferred -= 1
+            if not self._deferred:
+                self._conn.rollback()
+            raise
+        self._deferred -= 1
+        if not self._deferred:
+            self._commit()
 
     def _migrate(self) -> None:
         """Give a store written before `cases.agent_id` the column, backfilled from the payload.
@@ -1405,6 +1444,60 @@ class Store:
         if row is None:
             return None
         return Heartbeat.model_validate_json(row["payload"])
+
+    def case_counts(self, as_of: datetime) -> tuple[int, int]:
+        """Cases recorded and settled at `as_of`, counted in SQL without decoding a payload.
+
+        A case counts as settled when its newest outcome visible at the cutoff did.
+        """
+        cutoff = as_utc(as_of).isoformat()
+        row = self._conn.execute(
+            """
+            WITH live AS (
+                SELECT id FROM cases WHERE known_at <= ? AND decided_at <= ?
+            ),
+            latest AS (
+                SELECT o.case_id, o.payload,
+                       ROW_NUMBER() OVER (PARTITION BY o.case_id ORDER BY o.version DESC) AS rank
+                FROM outcomes o JOIN live ON live.id = o.case_id
+                WHERE o.known_at <= ? AND o.settled_at <= ?
+            )
+            SELECT
+                (SELECT COUNT(*) FROM live) AS recorded,
+                (SELECT COUNT(*) FROM latest
+                 WHERE rank = 1
+                   AND COALESCE(json_extract(payload, '$.status'), 'settled') = 'settled') AS settled
+            """,
+            (cutoff, cutoff, cutoff, cutoff),
+        ).fetchone()
+        return int(row["recorded"]), int(row["settled"])
+
+    def write_counts(self, counts: StoreCounts) -> StoreCounts:
+        """Record the counts the worker just took, so health can answer without touching cases."""
+        self._conn.execute(
+            """
+            INSERT INTO store_counts (id, recorded, settled, known_at) VALUES ('store', ?, ?, ?)
+            ON CONFLICT(id) DO UPDATE SET
+                recorded = excluded.recorded,
+                settled = excluded.settled,
+                known_at = excluded.known_at
+            """,
+            (counts.recorded, counts.settled, as_utc(counts.known_at).isoformat()),
+        )
+        self._commit()
+        return counts
+
+    def counts(self) -> StoreCounts | None:
+        row = self._conn.execute(
+            "SELECT recorded, settled, known_at FROM store_counts WHERE id = 'store'"
+        ).fetchone()
+        if row is None:
+            return None
+        return StoreCounts(
+            recorded=int(row["recorded"]),
+            settled=int(row["settled"]),
+            known_at=as_utc(datetime.fromisoformat(row["known_at"])),
+        )
 
     def record_api_call(
         self,

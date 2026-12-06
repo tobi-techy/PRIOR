@@ -26,7 +26,7 @@ from prior.core.models import Heartbeat
 from prior.core.time import as_utc, format_utc
 from prior.services.audit import audit_missing
 from prior.services.runner import RunResult, run_due
-from prior.store.sqlite import Store
+from prior.store.sqlite import Store, StoreCounts
 
 CHECKBACK_INTERVAL = 60
 DISTILL_INTERVAL = 900
@@ -100,6 +100,8 @@ def run_once(store: Store, *, now: datetime, stages: Stages) -> TickOutcome:
         deferred=previous.deferred if run is None else run.deferred,
         failed=previous.failed if run is None else run.failed,
     )
+    recorded, settled = store.case_counts(at)
+    store.write_counts(StoreCounts(recorded=recorded, settled=settled, known_at=at))
     return TickOutcome(
         at=at,
         checkbacks=run,
