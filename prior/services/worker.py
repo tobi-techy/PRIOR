@@ -252,7 +252,7 @@ def _demo(module: str) -> Any:
 
 
 def _agents(store: Store, as_of: datetime) -> tuple[str, ...]:
-    return tuple(sorted({case.agent_id for case in store.cases(as_of)}))
+    return tuple(sorted({case.agent_id for case in store.visible_at(as_of, decorated=False).cases}))
 
 
 def _stamp(value: datetime | None) -> str:
