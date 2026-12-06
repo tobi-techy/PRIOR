@@ -74,7 +74,7 @@ To work on Prior itself, clone `https://github.com/tobi-techy/prior` and run `pi
         agent_id="launch-scout",
     )
     ```
-    Keys look like `pr_test_...` or `pr_live_...` and carry `read`, `recall`, `record` or `admin` scopes. The store returns a token once, at issue time: keep it. `base_url` defaults to `https://api.prior.dev/v1`, a host that does not resolve yet, so pass your own. There is no hosted API and no console screen for keys; `POST /keys` with an admin key issues narrower ones.
+    Keys look like `pr_test_...` or `pr_live_...` and carry `read`, `recall`, `record` or `admin` scopes. The store returns a token once, at issue time: keep it. `base_url` defaults to `https://api.prior.dev/v1`, a host that does not resolve yet, so pass your own. There is no hosted API and no console screen for keys; `POST /keys` with an admin key issues keys with any of the scopes that key holds.
   </Tab>
 </Tabs>
 

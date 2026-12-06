@@ -31,9 +31,9 @@ prior = Prior(api_key="pr_test_...", base_url="http://127.0.0.1:8000/v1")
 
 ## Keys
 
-Every route except `/health` needs `Authorization: Bearer pr_test_...` or `pr_live_...`. A missing or revoked key returns `401`. A key without the route's scope returns `403`. A key with the `admin` scope passes every scope check.
+Every route except `/health` needs `Authorization: Bearer pr_test_...` or `pr_live_...`. A missing, revoked or expired key returns `401`. A key without the route's scope returns `403`. A key with the `admin` scope passes every scope check except `provision`.
 
-Scopes are `record`, `recall`, `read` and `admin`. Issue the first key with the CLI. The token prints once:
+Scopes are `record`, `recall`, `read`, `admin` and `provision`. Issue the first key with the CLI. The token prints once:
 
 ```bash
 python -m prior.cli keys create --db ./prior.db --agent memecoin-bot --name bot --scopes record,recall,read
@@ -61,13 +61,36 @@ print(token)  # shown once
 
 After that, an `admin` key can issue and revoke keys with `POST /keys` and `POST /keys/{key_id}/revoke`. A key only sees its own agent's data: list routes filter on the key's `agent_id`.
 
+`POST /keys` follows these rules:
+
+- `scopes` defaults to `read`, `recall` and `record`.
+- A key can only issue scopes it holds itself. Asking for any other scope returns `403 forbidden_scope`. The bootstrap key holds only `admin`, so it can only issue `admin` keys.
+- An agent can issue at most 20 keys per hour. The 21st call in that hour returns `429 rate_limited`.
+
+Each row from `GET /keys` carries `kind` (`user`, `session`, `service`, `bootstrap` or `guest`), `created_by` and `last_used_at`. `GET /keys` leaves out `session`, `service` and `guest` keys.
+
+### Provision keys
+
+The `provision` scope is for a service that creates console accounts. It is never implied by `admin`, and `POST /keys` never issues it. Set `PRIOR_BOOTSTRAP_SERVICE_KEY` to a `pr_svc_...` token before you start the server, and the server stores it as a `provision` key. A provision key can only call the `/provision` routes. They create accounts and agents and issue session and guest keys, but they never read an agent's trading data:
+
+- `POST /provision/accounts` takes `external_id` (required), `email` and `name`, and creates or updates the account with that `external_id`.
+- `GET` and `POST /provision/accounts/{account_id}/agents` list and create the account's agents. An account holds at most five agents. Creating a sixth returns `409`.
+- `POST /provision/session-keys` takes `account_id`, `agent_id` and `ttl_seconds` (`1` to `3600`, default `900`). It returns a live `token` with the `read`, `recall`, `record` and `admin` scopes, its `key_id` and `expires_at`. The server rejects the token once it expires.
+- `POST /provision/session-keys/{key_id}/revoke` revokes a session key.
+- `POST /provision/guest-sandbox` hands out a guest sandbox: a copy of the demo agent under a new `guest_...` agent ID. The demo agent is `agent_id` from the body, then `PRIOR_DEMO_AGENT_ID`, then `ag_demo`. When a ready sandbox is waiting, it returns `201` with `token`, `key_id`, `expires_at` and `agent_id`. Otherwise it starts building one and returns `202` with `agent_id`, `status: "building"` and `poll_after_ms`.
+- `GET /provision/guest-sandbox/{agent_id}` returns `202` while that sandbox builds, then `201` with the key. A sandbox that was already claimed returns `409`.
+
+### Guest keys
+
+A guest key lasts one hour and only sees its own sandbox. It holds `read`, `recall` and `record`, and can also approve, pause and reject rules in its sandbox. Every other `admin` route returns `403 forbidden_scope`. A guest key can make 60 requests a minute, 20 of them to `/recall`. Past that, it gets `429 rate_limited`. `GET /usage` counts guest traffic under `guest`. Keep sandboxes ready with [`prior demo warm`](/reference/cli).
+
 ## Basics
 
 - Every route works with and without the `/v1` prefix. `/cases` and `/v1/cases` are the same handler.
 - Reads take `as_of`, an ISO-8601 time or a UTC date. When you leave it out, the server uses the current time.
 - Lists return `{ "items", "next_cursor", "trace_id" }`. `limit` defaults to `50` and is capped at `200`. Pass `next_cursor` back as `cursor` to get the next page. A cursor that does not belong to the list is a `400`.
 - Send `Idempotency-Key` on a `POST` to make retries safe. The same key with the same body returns the stored response. The same key with a different body returns `409`. `POST /keys` is the one exception: it is never replayed.
-- Errors return `{ "error": { "type", "message", "field" } }`. `field` is present only when the error names one. `not_found` is `404`, `conflict` is `409`, `forbidden_scope` is `403`, `unauthorized` is `401`, and every other error is `400`.
+- Errors return `{ "error": { "type", "message", "field" } }`. `field` is present only when the error names one. `not_found` is `404`, `conflict` is `409`, `forbidden_scope` is `403`, `unauthorized` is `401`, `rate_limited` is `429`, and every other error is `400`.
 
 ## Endpoints
 
@@ -79,12 +102,15 @@ After that, an `admin` key can issue and revoke keys with `POST /keys` and `POST
 | `GET` | `/cases` | read |
 | `GET` | `/cases/{id}` | read |
 | `GET` | `/cases/{id}/lineage` | read |
+| `GET` | `/cases/{id}/similar` | read |
+| `GET` | `/cases/{id}/trace` | read |
 | `POST` | `/cases/{id}/replay` | read |
 | `POST` | `/recall` | recall |
 | `GET` | `/rules` | read |
 | `GET` | `/rules/{id}` | read |
-| `POST` | `/rules/{id}/approve` | admin |
-| `POST` | `/rules/{id}/pause` | admin |
+| `POST` | `/rules/{id}/approve` | admin, or a guest key |
+| `POST` | `/rules/{id}/pause` | admin, or a guest key |
+| `POST` | `/rules/{id}/reject` | admin, or a guest key |
 | `GET` | `/memory` | read |
 | `GET` | `/memory/{id}` | read |
 | `POST` | `/memory/{id}/promote` | admin |
@@ -95,17 +121,38 @@ After that, an `admin` key can issue and revoke keys with `POST /keys` and `POST
 | `GET` | `/adapters` | read |
 | `GET` | `/overview` | read |
 | `GET` | `/usage` | read |
+| `GET` | `/usage/summary` | read |
+| `GET` | `/evals` | read |
+| `POST` | `/evals/run` | admin |
 | `GET` | `/evals/latest` | read |
+| `GET` | `/evals/{eval_id}` | read |
 | `GET` | `/keys` | read |
 | `POST` | `/keys` | admin |
 | `POST` | `/keys/{key_id}/revoke` | admin |
+| `POST` | `/provision/accounts` | provision |
+| `GET` | `/provision/accounts/{account_id}/agents` | provision |
+| `POST` | `/provision/accounts/{account_id}/agents` | provision |
+| `POST` | `/provision/session-keys` | provision |
+| `POST` | `/provision/session-keys/{key_id}/revoke` | provision |
+| `POST` | `/provision/guest-sandbox` | provision |
+| `GET` | `/provision/guest-sandbox/{agent_id}` | provision |
 | `POST` | `/mcp` | see [Prior MCP server](/agents/mcp) |
 
 `GET /health` returns `status`, `version`, `as_of`, the store's `cases_recorded` and `cases_settled`, and the worker's last pass: `worker_alive`, `last_cycle_at`, `stale_after_seconds`, `last_checkback_at`, `last_distill_at`, `due`, `deferred` and `failed`. The worker fields are `null` until the worker has run a pass. `worker_alive` turns `false` when no pass landed within `stale_after_seconds`, which is three worker intervals and at least 180.
 
-`GET /whoami` returns the calling key (`id`, `name`, `prefix`, `env`, `scopes`, never the token), its agent with a case count and first and last case times, the agent's owner, and the server version.
+`GET /whoami` returns the calling key (`id`, `name`, `prefix`, `env`, `scopes`, never the token), its agent with a case count and first and last case times, the agent's owner, the console `account` the agent belongs to (or `null`), the `plan`, and the server version.
 
-`/evals/latest` returns the newest eval report visible at `as_of`, or `404` when none is.
+`GET /usage/summary` returns the current calendar month as `period`, the `plan` with its `cases_per_month` and `calls_per_day` limits (`null` means unlimited), `used` (`cases` this month, `calls_today`, `errors_today`) and `resets_at`. `PRIOR_PLAN` names the plan: `dev` (the default) or `self-hosted`.
+
+`GET /cases/{id}/similar` returns the agent's cases most similar to this one, as known when it was decided. Each item carries `case_id`, `symbol`, `similarity`, `action`, and for a settled case its `label`, `excess_return_pct` and `settled_at`. `k` sets how many come back: default `5`, at most `20`.
+
+`GET /cases/{id}/trace` returns the recall trace Prior stored when the case was recorded: its `trace_id` and four timed `steps` (`visible_at`, `rules`, `similar`, `decide`), each with `at`, `ms` and `detail`. A case with no stored trace returns `404`.
+
+`GET /rules/{id}` returns `stats` on the rule, including `fires_7d` (daily fire counts for the last seven days), the gate's confidence interval as `ci`, and `excess_30d_pct` over the last 30 days. `POST /rules/{id}/reject` retires a proposed version and takes an optional `reason`. When the newest version is not `proposed`, it returns `409`.
+
+`GET /evals` lists the agent's eval reports, each with its `prior_minus_no_memory_pct` and `ci_low` and `ci_high`. `/evals/latest` returns the newest eval report visible at `as_of`, or `404` when none is. `GET /evals/{eval_id}` returns one report. It returns `202` with `status: "running"` while that run is still going.
+
+`POST /evals/run` starts a walk-forward eval over the agent's cases and returns `202` with its `id`. Send `Accept: text/event-stream` to stream `progress` events (`done`, `total`) followed by a `done` or `error` event instead. An agent runs one eval at a time. A second run while one is going returns `409`.
 
 `POST /mcp` is the hosted MCP transport, described in [Prior MCP server](/agents/mcp). It takes a `pr_` key and checks each tool's own scopes.
 
