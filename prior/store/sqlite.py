@@ -423,12 +423,17 @@ class Store:
             self._conn.execute("ALTER TABLE agents ADD COLUMN account_id TEXT")
             self._conn.commit()
 
-    def visible_at(self, t: datetime) -> VisibleAt:
-        """The store at one cutoff. Rows decode once per store version; the partition is per cutoff."""
+    def visible_at(self, t: datetime, *, decorated: bool = True) -> VisibleAt:
+        """The store at one cutoff. Rows decode once per store version; the partition is per cutoff.
+
+        `decorated=False` leaves each case as the payload says, without the check-backs, executions
+        and warnings a replay does not read: those copies are most of what a cutoff costs on a large
+        corpus, and a replay pays one per case it audits.
+        """
         cutoff = as_utc(t)
         version = self._version()
         exact = (cutoff, version)
-        if self._view is not None and self._view[0] == exact:
+        if decorated and self._view is not None and self._view[0] == exact:
             return self._view[1]
         decoded = self._decode(version)
         view = visible_at(
@@ -440,6 +445,8 @@ class Store:
             },
             cutoff,
         )
+        if not decorated:
+            return view
         snapshot = VisibleAt(
             as_of=view.as_of,
             cases=tuple(
@@ -1042,7 +1049,7 @@ class Store:
             """,
             (case_id, int(passed), int(replay_match), int(violations), clock.isoformat(), int(version)),
         )
-        self._commit()
+        self._commit(logged=True)
         return ReplayAudit(
             case_id=case_id,
             passed=bool(passed),

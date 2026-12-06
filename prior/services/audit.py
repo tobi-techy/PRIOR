@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from datetime import datetime, timezone
 
 from prior.core.models import LookaheadAudit
@@ -9,6 +10,7 @@ from prior.replay import replay
 from prior.store.sqlite import Store
 
 AUDIT_BATCH = 50
+AUDIT_BUDGET_SECONDS = 20.0
 
 
 def audit_case(store: Store, case_id: str, *, now: datetime | None = None) -> LookaheadAudit:
@@ -23,9 +25,24 @@ def audit_case(store: Store, case_id: str, *, now: datetime | None = None) -> Lo
     return audit
 
 
-def audit_missing(store: Store, *, now: datetime, limit: int = AUDIT_BATCH) -> int:
+def audit_missing(
+    store: Store,
+    *,
+    now: datetime,
+    limit: int = AUDIT_BATCH,
+    budget_seconds: float = AUDIT_BUDGET_SECONDS,
+) -> int:
+    """Audit unaudited cases until the batch or the wall-clock budget runs out.
+
+    A replay reads the whole corpus, so an unbounded catch-up holds the tick — and with it the
+    heartbeat — for minutes on a large store. The budget keeps one tick finite and leaves the rest
+    of the backlog to the next one.
+    """
     audited = 0
+    deadline = time.monotonic() + budget_seconds
     for case_id in store.unaudited_case_ids(limit):
+        if audited and time.monotonic() >= deadline:
+            break
         audit_case(store, case_id, now=now)
         audited += 1
     return audited
