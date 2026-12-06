@@ -17,7 +17,7 @@ MODERN_VERSION = "2026-07-28"
 SUPPORTED = (*LEGACY_VERSIONS, MODERN_VERSION)
 PROTOCOL_VERSION_KEY = "io.modelcontextprotocol/protocolVersion"
 _SECRET = re.compile(r"pr_(?:live|test)_[A-Za-z0-9_\-]{8,}")
-SERVER_INFO = {"name": "prior-mcp", "version": "0.1.0"}
+SERVER_INFO = {"name": "prior-mcp", "version": "0.2.0"}
 INSTRUCTIONS = (
     "Call prior_check before every trade. Respect skip. On size_down, halve size. "
     "Call prior_log after. Prior advises; you decide. Never invent prices or outcomes."

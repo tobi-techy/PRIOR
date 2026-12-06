@@ -20,7 +20,7 @@ DEFAULT_CONSOLE_ORIGIN = "http://localhost:3000"
 
 
 def create_app(store: Store, *, clock: Clock | None = None) -> FastAPI:
-    app = FastAPI(title="Prior", version="0.1.0")
+    app = FastAPI(title="Prior", version="0.2.0")
     app.state.store = store
     app.state.limiter = KeyRateLimiter(clock)
     bootstrap_admin_key(store)

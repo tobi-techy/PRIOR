@@ -33,7 +33,7 @@ def get_health(ctx: Context) -> JSONResponse:
     return JSONResponse(
         {
             "status": "ok",
-            "version": "0.1.0",
+            "version": "0.2.0",
             "as_of": format_utc(now),
             "worker_alive": None if cycle is None else _within(cycle, now),
             "last_cycle_at": _stamp(cycle),

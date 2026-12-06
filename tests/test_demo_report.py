@@ -130,7 +130,7 @@ class NumberTests(unittest.TestCase):
 
     def test_render_prints_the_absent_agent_with_its_reason(self):
         self.assertIn("absent\tag_prediction\t", self.text)
-        self.assertIn("PR #16", self.text)
+        self.assertIn("the Jupiter prediction adapter is unmerged", self.text)
 
     def test_render_ends_with_the_attribution_and_no_trailing_newline(self):
         self.assertTrue(self.text.endswith(f"attribution\t{ATTRIBUTION}"))

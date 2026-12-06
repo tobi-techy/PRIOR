@@ -107,7 +107,7 @@ class RecordedTests(unittest.TestCase):
         agent = self.recorded.agent("ag_prediction")
         self.assertFalse(agent.present)
         self.assertEqual(agent.kind, "prediction")
-        self.assertIn("PR #16", agent.reason or "")
+        self.assertIn("the Jupiter prediction adapter is unmerged", agent.reason or "")
         self.assertEqual(self.recorded.absent_agents, (agent,))
         self.assertEqual(self.recorded.arm_cases("ag_prediction", "prior"), ())
         self.assertEqual(self.recorded.arm_cases("ag_prediction", "no_memory"), ())
