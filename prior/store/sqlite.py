@@ -1496,17 +1496,21 @@ class Store:
         self._commit()
         return key, token
 
-    def authenticate(self, token: str, *, now: datetime | None = None) -> ApiKey | None:
+    def key_for_token(self, token: str) -> ApiKey | None:
+        """The issued key this token names, expired or revoked included, or None when it was never issued."""
         if not token.startswith(_ACCEPTED_PREFIXES):
             return None
         digest = hashlib.sha256(token.encode()).hexdigest()
         row = self._conn.execute(
-            "SELECT id, payload FROM api_keys WHERE token_hash = ?",
+            "SELECT payload FROM api_keys WHERE token_hash = ?",
             (digest,),
         ).fetchone()
-        if row is None:
+        return None if row is None else ApiKey.model_validate_json(row["payload"])
+
+    def authenticate(self, token: str, *, now: datetime | None = None) -> ApiKey | None:
+        key = self.key_for_token(token)
+        if key is None:
             return None
-        key = ApiKey.model_validate_json(row["payload"])
         clock = as_utc(now or datetime.now(timezone.utc))
         if key.expires_at is not None and key.expires_at <= clock:
             return None

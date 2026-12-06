@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 from datetime import datetime, timezone
 from typing import Any
@@ -28,6 +29,9 @@ _STATUS = {
     "unauthorized": 401,
 }
 _TOKEN = re.compile(r"pr_(?:live|test)_[A-Za-z0-9_\-]{16,}")
+_ADOPTABLE = re.compile(r"pr_test_[A-Za-z0-9_\-]{16,}")
+_ADOPT_ENV = "PRIOR_MCP_ADOPT"
+_TRUE = {"1", "true", "yes", "on"}
 
 __all__ = ["AUTO_KEY_NAME", "AUTO_SCOPES", "mount"]
 
@@ -96,24 +100,35 @@ def _key(store: Store, header: str) -> ApiKey | None:
     if _TOKEN.fullmatch(token) is None:
         return None
     key = store.authenticate(token)
-    return key if key is not None else _adopt(store, token)
+    if key is not None:
+        return key
+    if store.key_for_token(token) is not None:
+        # Issued here once, but spent or revoked: a key the store knows is never re-issued.
+        return None
+    if _ADOPTABLE.fullmatch(token) is not None and _adoption_allowed():
+        return _adopt(store, token)
+    return None
+
+
+def _adoption_allowed() -> bool:
+    return os.environ.get(_ADOPT_ENV, "").strip().lower() in _TRUE
 
 
 def _adopt(store: Store, token: str) -> ApiKey:
-    """A well-formed key the store never issued becomes one stable agent of its own."""
+    """A well-formed test key the store never issued becomes one stable test agent of its own."""
     now = datetime.now(timezone.utc)
     agent_id = "ag_" + hashlib.sha256(token.encode()).hexdigest()[:16]
     for key in store.list_keys(now):
         if key.name == AUTO_KEY_NAME and key.agent_id == agent_id:
             return key
-    env = "live" if token.startswith("pr_live_") else "test"
     key, _ = store.issue_key(
         name=AUTO_KEY_NAME,
-        env=env,
+        env="test",
         scopes=AUTO_SCOPES,
         agent_id=agent_id,
         synthetic=True,
         now=now,
+        secret=token,
     )
     return key
 
