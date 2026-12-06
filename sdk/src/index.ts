@@ -1,5 +1,6 @@
 export { Prior } from "./client.js";
 export type { ListQuery, PriorOptions, RecallInput, RecordInput } from "./client.js";
+export { Adapters, JupiterAdapter } from "./adapters.js";
 export type { Recording, SwapInput, Wrapped } from "./adapters.js";
 export {
   ApiError,
@@ -11,16 +12,38 @@ export {
 } from "./errors.js";
 export type {
   Action,
+  AdapterRow,
   ApiKeyJson,
   CaseJson,
+  EvalReport,
+  EvalRow,
+  EvalRun,
+  ExecutionInput,
   ExecutionJson,
+  ExecutionRecord,
+  ExecutionStatus,
+  Fill,
+  GuestSandboxJson,
   Instrument,
   MarketKind,
   MemoryItem,
+  MetricJson,
+  OverviewJson,
   Page,
+  ProvisionedAccount,
+  ProvisionedAgent,
   RecallResult,
   RecordedCase,
   ReplayAudit,
+  RuleJson,
+  RuleQuery,
+  RuleStatsJson,
+  RuleVersionJson,
   RuleView,
+  SessionKeyJson,
+  SimilarCase,
   Snapshot,
+  UsageRow,
+  UsageSummary,
+  WhoamiJson,
 } from "./types.js";

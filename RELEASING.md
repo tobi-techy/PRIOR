@@ -1,6 +1,6 @@
 # Releasing Prior
 
-Two packages ship from this repository: the Python library and its HTTP server on PyPI, and the thin TypeScript client on npm. Both are published from a `v*` tag by GitHub Actions. Nothing here runs by hand.
+Two packages ship from this repository: the Python library and its HTTP server on PyPI, and the thin TypeScript client on npm. Both are published by GitHub Actions from a tag, and each has its own: `v*` for the Python package, `sdk-v*` for the npm client. One tag publishes one package, so an SDK-only release does not re-upload a Python version that PyPI already took. Nothing here runs by hand.
 
 ## The two names
 
@@ -23,12 +23,13 @@ Both live in the repository under Settings → Secrets and variables → Actions
 1. **Green CI on main.** `gh run list --branch main --limit 5` shows the latest `CI` and `sdk` runs green on the commit you mean to release. A tag on a red commit publishes a broken package, and neither registry will let you take it back.
 2. **Bump the version in both manifests.** The same string in `pyproject.toml` (`[project] version`) and `sdk/package.json`. Run `npm version 0.1.0 --no-git-tag-version` inside `sdk/`: it writes both `sdk/package.json` and the two version fields in `sdk/package-lock.json`, so the lockfile does not drift.
 3. **Land the bump on main through a pull request** and wait for CI on the merged commit. The tag goes on the merge.
-4. **Tag and push the tag:**
+4. **Tag and push the tag.** The Python package tags `v${version}`; the npm client tags `sdk-v${version}`, which is how an SDK-only release ships without a second upload of an unchanged Python version:
    ```bash
-   git tag -a v0.1.0 -m "Prior 0.1.0"
-   git push origin v0.1.0
+   git tag -a v0.1.0 -m "Prior 0.1.0"            # publish pypi
+   git tag -a sdk-v0.2.0 -m "prior-sdk 0.2.0"    # publish npm
+   git push origin v0.1.0 sdk-v0.2.0
    ```
-   Both workflows compare the tag to the version in the manifest and stop if they disagree. `v0.1.0` on a 0.1.0 manifest is the only pairing that publishes.
+   Each workflow compares its tag to the version in its own manifest and stops if they disagree. `v0.1.0` on a 0.1.0 `pyproject.toml`, and `sdk-v0.2.0` on a 0.2.0 `sdk/package.json`, are the only pairings that publish.
 5. **Pass the review gate before the tag.** Green CI is not the last check. The pull request that lands the release needs the automated review to have finished with no finding left open: every finding resolved or marked irrelevant, with the reason recorded. Reviews are platform-triggered on opening or pushing to a pull request, and nothing in the repository can request one.
    **This gate is closed as of 4 Dec 2026:** the organization is out of credits, so the review of the release pull request failed before finishing and recorded no findings. A tag pushed now would ship unreviewed. Wait for credits and for a review that actually runs.
 6. **Watch both workflows.** `gh run list --limit 4` shows `publish pypi` and `publish npm`. They run in parallel and both must be green. If one is red the release is half-shipped: neither PyPI nor npm accepts a second upload of the same version, so the fix is a patch bump and a new tag, never a re-tag.

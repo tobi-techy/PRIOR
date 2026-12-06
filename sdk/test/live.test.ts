@@ -11,6 +11,8 @@ const SDK = existsSync(join(process.cwd(), "test/serve.py")) ? process.cwd() : j
 const ROOT = join(SDK, "..");
 const PYTHON = join(ROOT, ".venv/bin/python");
 const AS_OF = "2026-11-15T12:00:01Z";
+const SIG = "5".repeat(88);
+const LATER = () => new Date(Date.now() + 60_000).toISOString();
 const FIXTURE = join(SDK, "test/fixtures/recall.response.json");
 
 interface Boot {
@@ -20,7 +22,9 @@ interface Boot {
   stop: () => void;
 }
 
-test("client against the FastAPI app", async () => {
+const LIVE_SKIP = existsSync(PYTHON) ? false : "create .venv with `uv venv --python 3.12 .venv && uv pip install -e .` to run the live test";
+
+test("client against the FastAPI app", { skip: LIVE_SKIP }, async () => {
   const boot = await startApi();
   const spill = join(SDK, ".tmp-spill.jsonl");
   const prior = new Prior({
@@ -85,7 +89,6 @@ test("client against the FastAPI app", async () => {
     assert.equal(Array.isArray(checks.items), true);
 
     assert.throws(() => prior.consolidate(), RouteUnavailable);
-    assert.throws(() => prior.evals.run(), RouteUnavailable);
     assert.throws(() => prior.leakTest(), RouteUnavailable);
     await assert.rejects(prior.evals.latest(AS_OF), (error: unknown) => {
       assert.equal((error as { errorType?: string }).errorType, "not_found");
@@ -94,17 +97,44 @@ test("client against the FastAPI app", async () => {
 
     const swap = prior.adapters.jupiter.wrap(async (input) => ({
       status: "filled",
-      txSig: "fixture-sig",
+      txSig: SIG,
+      fillPrice: 0.0011,
       amount: input.amount,
     }));
     const fill = await swap({ case: recorded, inputMint: "usdc", outputMint: "fixture-mint", amount: 1 });
     assert.equal(fill.status, "filled");
-    assert.equal(fill.txSig, "fixture-sig");
-    assert.equal("quote_price" in fill, false);
-    assert.equal("fill_price" in fill, false);
-    assert.equal(swap.lastRecording?.recorded, false);
-    assert.equal(swap.lastRecording?.error instanceof RouteUnavailable, true);
-    assert.deepEqual(swap.lastRecording?.execution, { status: "filled", tx_sig: "fixture-sig" });
+    assert.equal(fill.txSig, SIG);
+    assert.equal("private_key" in fill, false);
+    assert.equal(swap.lastRecording?.recorded, true);
+    assert.equal(swap.lastRecording?.error, null);
+    assert.equal(swap.lastRecording?.explorerUrl, `https://solscan.io/tx/${SIG}`);
+
+    const stored = await prior.cases.recordExecution(recorded.id, { status: "filled", fillPrice: 0.0012 });
+    assert.equal(stored.version, 2);
+    assert.equal(stored.fill_price, 0.0012);
+    const repeated = await prior.cases.recordExecution(recorded.id, { status: "filled", txSig: SIG });
+    assert.equal(repeated.version, 1);
+    assert.equal(repeated.explorer_url, `https://solscan.io/tx/${SIG}`);
+    const withExecution = await prior.cases.show(recorded.id, LATER());
+    assert.equal(withExecution.execution?.version, 2);
+    assert.equal(withExecution.execution?.fill_price, 0.0012);
+
+    await assert.rejects(
+      () => prior.cases.recordExecution(recorded.id, { status: "filled", txSig: "not-a-signature" }),
+      (error: unknown) => {
+        assert.equal((error as { errorType?: string }).errorType, "invalid_signature");
+        return true;
+      },
+    );
+
+    const who = await prior.whoami();
+    assert.equal(who.agent.id, boot.agentId);
+    assert.equal(typeof who.server.version, "string");
+
+    const proposed = await prior.rules.list({ asOf: LATER(), status: "proposed" });
+    assert.equal(proposed.items.some((item) => item.id === "rv_ts_proposed"), true);
+    const approved = await prior.rules.approve("rv_ts_proposed");
+    assert.equal(approved.status, "current");
 
     await assert.rejects(
       () =>

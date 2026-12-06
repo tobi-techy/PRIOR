@@ -20,6 +20,7 @@ sys.path.insert(0, str(ROOT))
 
 from prior.api.app import create_app
 from prior.store.sqlite import Store
+from tests.prior_factory import case, rule
 
 import uvicorn
 
@@ -36,6 +37,17 @@ def main() -> None:
         agent_id="ag_ts_fixture",
         synthetic=True,
         now=now,
+    )
+    store.record_case(case("case_ts_evidence", now).model_copy(update={"agent_id": "ag_ts_fixture"}))
+    store.record_rule(
+        rule("rv_ts_proposed", now, ("case_ts_evidence",)).model_copy(
+            update={
+                "rule_id": "rv_ts_proposed",
+                "agent_id": "ag_ts_fixture",
+                "status": "proposed",
+                "text": "Synthetic proposed rule for the client test.",
+            }
+        )
     )
     probe = socket.socket()
     probe.bind(("127.0.0.1", 0))

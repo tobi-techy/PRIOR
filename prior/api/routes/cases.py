@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import time
 from datetime import datetime, timezone
 from typing import Any, Mapping
@@ -9,7 +10,7 @@ from typing import Any, Mapping
 from fastapi.responses import JSONResponse
 
 from prior.core.errors import PriorError
-from prior.core.models import Case, Instrument, OutcomePending, Size, Snapshot
+from prior.core.models import Case, Execution, Instrument, OutcomePending, Size, Snapshot
 from prior.core.time import as_utc, format_utc
 from prior.replay import replay
 from prior.sdk.models import new_id
@@ -22,6 +23,7 @@ from prior.api.routes.common import (
     as_of,
     case_out,
     case_summary,
+    execution_out,
     keyset_page,
     limit,
     page,
@@ -44,6 +46,19 @@ SORTS: dict[str, tuple[str, bool]] = {
 SEARCH_LIMIT = 100
 SIMILAR_DEFAULT = 5
 SIMILAR_MAX = 20
+
+# Solana signatures are base58 and always 87 or 88 characters. A shorter string is not a signature.
+SIGNATURE = re.compile(r"^[1-9A-HJ-NP-Za-km-z]{87,88}$")
+EXECUTION_FIELDS = (
+    "status",
+    "fills",
+    "filled_pct",
+    "quote_price",
+    "fill_price",
+    "slippage_pct",
+    "fees_usd",
+    "recorded_by",
+)
 
 
 def list_cases(ctx: Context) -> JSONResponse:
@@ -268,6 +283,40 @@ def record_case(ctx: Context) -> JSONResponse:
     return JSONResponse(case_out(stored), status_code=201)
 
 
+def record_execution(ctx: Context, case_id: str) -> JSONResponse:
+    """Append one execution version. A repeated signature is the row already stored, not a new one."""
+    record = ctx.store.decision_record(case_id)
+    if record.agent_id != ctx.agent_id:
+        raise PriorError("not_found", f"no case {case_id}")
+    tx_sig = ctx.body.get("tx_sig")
+    if tx_sig is not None:
+        if not isinstance(tx_sig, str) or SIGNATURE.fullmatch(tx_sig) is None:
+            raise PriorError(
+                "invalid_signature",
+                "tx_sig must be a base58 Solana signature of 87 or 88 characters",
+                field="tx_sig",
+            )
+        stored = ctx.store.execution_by_sig(case_id, tx_sig)
+        if stored is not None:
+            return JSONResponse(execution_out(stored))
+    latest = ctx.store.latest_execution(case_id)
+    try:
+        execution = Execution(
+            case_id=case_id,
+            version=1 if latest is None else latest.version + 1,
+            known_at=datetime.now(timezone.utc),
+            synthetic=ctx.key.synthetic,
+            tx_sig=tx_sig,
+            **{name: ctx.body[name] for name in EXECUTION_FIELDS if ctx.body.get(name) is not None},
+        )
+    except PriorError:
+        raise
+    except (KeyError, ValueError, TypeError) as exc:
+        raise PriorError("invalid_request", str(exc)) from exc
+    ctx.store.record_execution(execution)
+    return JSONResponse(execution_out(execution), status_code=201)
+
+
 def replay_case(ctx: Context, case_id: str) -> JSONResponse:
     record = ctx.store.decision_record(case_id)
     if record.agent_id != ctx.agent_id:
@@ -358,6 +407,7 @@ ROUTES = [
     ("/cases", "GET", "read", list_cases),
     ("/cases", "POST", "record", record_case),
     ("/cases/{case_id}", "GET", "read", get_case),
+    ("/cases/{case_id}/execution", "POST", "record", record_execution),
     ("/cases/{case_id}/lineage", "GET", "read", get_lineage),
     ("/cases/{case_id}/similar", "GET", "read", similar_cases),
     ("/cases/{case_id}/trace", "GET", "read", get_trace),

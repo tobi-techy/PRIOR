@@ -120,7 +120,11 @@ def watch(
     limit: int | None = None,
     on_tick: Callable[[TickOutcome], None] | None = None,
 ) -> tuple[TickOutcome, ...]:
-    """Run passes until `limit` passes or forever. Check-backs every `interval`, distill every `distill_interval`."""
+    """Run passes until `limit` passes or forever. Check-backs every `interval`, distill every `distill_interval`.
+
+    A bounded run keeps its outcomes; an unbounded one returns nothing and holds nothing, so
+    a worker that runs for weeks keeps a flat footprint instead of one outcome per minute.
+    """
     read_clock = clock or (lambda: datetime.now(timezone.utc))
     pause = sleep or time.sleep
     ticks: list[TickOutcome] = []
@@ -138,7 +142,8 @@ def watch(
         )
         if distill_due:
             next_distill = now.timestamp() + distill_interval
-        ticks.append(outcome)
+        if limit is not None:
+            ticks.append(outcome)
         if on_tick is not None:
             on_tick(outcome)
         if limit is not None and len(ticks) >= limit:

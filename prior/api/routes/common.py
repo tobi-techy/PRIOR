@@ -17,7 +17,7 @@ from fastapi.responses import JSONResponse, StreamingResponse
 
 from prior.api.ratelimit import RECALL_ROUTE, KeyRateLimiter
 from prior.core.errors import PriorError
-from prior.core.models import ApiKey, Case, MemoryItem, Outcome, OutcomePending, RuleChange, RuleVersion
+from prior.core.models import ApiKey, Case, Execution, MemoryItem, Outcome, OutcomePending, RuleChange, RuleVersion
 from prior.core.time import as_utc, format_utc
 from prior.sdk.models import new_id
 from prior.sdk.time import parse_cutoff
@@ -353,8 +353,20 @@ def error(status: int, error_type: str, message: str, field: str | None = None) 
     return JSONResponse({"error": payload}, status_code=status)
 
 
+EXPLORER_TX = "https://solscan.io/tx/"
+
+
+def execution_out(execution: Execution) -> dict[str, Any]:
+    """The stored execution plus the explorer link its signature buys."""
+    dumped = execution.model_dump(mode="json")
+    dumped["explorer_url"] = None if not execution.tx_sig else f"{EXPLORER_TX}{execution.tx_sig}"
+    return dumped
+
+
 def case_out(case: Case) -> dict[str, Any]:
     dumped = case.model_dump(mode="json")
+    if case.execution is not None:
+        dumped["execution"] = execution_out(case.execution)
     recalled = dumped.get("recalled") or {}
     dumped["trace_id"] = recalled.get("trace_id") or f"tr_{case.id}"
     return dumped
@@ -391,7 +403,19 @@ def case_summary(case: Case) -> dict[str, Any]:
         ),
         "warnings": list(case.warnings),
         "synthetic": case.synthetic,
+        "execution": None if case.execution is None else summary_execution(case.execution),
         "outcome": summary_outcome(case.outcome),
+    }
+
+
+def summary_execution(execution: Execution) -> dict[str, Any]:
+    return {
+        "version": execution.version,
+        "status": execution.status,
+        "filled_pct": execution.filled_pct,
+        "fill_price": execution.fill_price,
+        "tx_sig": execution.tx_sig,
+        "explorer_url": None if not execution.tx_sig else f"{EXPLORER_TX}{execution.tx_sig}",
     }
 
 

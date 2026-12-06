@@ -357,7 +357,7 @@ def _keys(args: argparse.Namespace) -> int:
                 return 0
             for item in items:
                 state = "revoked" if item.revoked_at else "active"
-                print("\t".join([item.id, item.name, item.env, ",".join(item.scopes), item.agent_id, state]))
+                print("\t".join([item.id, item.name, item.env, ",".join(item.scopes), item.agent_id or "-", state]))
             return 0
         _emit(store.revoke_key(args.key_id, now), json_out=args.json, human=_key_line)
         return 0
