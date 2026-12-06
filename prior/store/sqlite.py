@@ -8,7 +8,7 @@ import secrets
 import sqlite3
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
@@ -37,6 +37,24 @@ from prior.core.time import VisibleAt, as_utc, format_utc, visible_at
 from prior.services.checkback import MAX_ATTEMPTS, schedule_checkbacks
 
 SETTLE_NO_ATTRIBUTION = "outcome settled without attribution"
+
+# The tables a decoded view is built from. All of them are append-only (the triggers below refuse
+# an update or a delete), which is what lets a commit be folded in rowid by rowid.
+_DECODED_TABLES = (
+    "cases",
+    "outcomes",
+    "rule_versions",
+    "rule_changes",
+    "subjects",
+    "executions",
+    "checkbacks",
+    "checkback_readings",
+    "case_warnings",
+)
+
+
+def _high_water(rows: Sequence[sqlite3.Row], after: int) -> int:
+    return after if not rows else int(rows[-1]["_rid"])
 
 
 def _closed_rules(
@@ -292,7 +310,11 @@ class StoreCounts:
 
 @dataclass(frozen=True)
 class _Decoded:
-    """Every row in the store, decoded, at one store version."""
+    """Every row in the store, decoded, at one store version.
+
+    `marks` is the highest rowid read from each append-only table, so a later commit can be folded
+    in by reading the rows above it instead of decoding the whole corpus again.
+    """
 
     cases: tuple[Case, ...]
     outcomes: tuple[Outcome, ...]
@@ -303,6 +325,7 @@ class _Decoded:
     checkbacks: dict[str, list[CheckBack]]
     readings: dict[str, list[CheckBackReading]]
     warnings: dict[str, list[CaseWarning]]
+    marks: dict[str, int] = field(default_factory=dict)
 
 
 class Store:
@@ -462,12 +485,17 @@ class Store:
             self._conn.execute("ALTER TABLE agents ADD COLUMN account_id TEXT")
             self._conn.commit()
 
-    def visible_at(self, t: datetime) -> VisibleAt:
-        """The store at one cutoff. Rows decode once per store version; the partition is per cutoff."""
+    def visible_at(self, t: datetime, *, decorated: bool = True) -> VisibleAt:
+        """The store at one cutoff. Rows decode once per store version; the partition is per cutoff.
+
+        `decorated=False` leaves each case as the payload says, without the check-backs, executions
+        and warnings a replay does not read: those copies are most of what a cutoff costs on a large
+        corpus, and a replay pays one per case it audits.
+        """
         cutoff = as_utc(t)
         version = self._version()
         exact = (cutoff, version)
-        if self._view is not None and self._view[0] == exact:
+        if decorated and self._view is not None and self._view[0] == exact:
             return self._view[1]
         decoded = self._decode(version)
         view = visible_at(
@@ -479,6 +507,8 @@ class Store:
             },
             cutoff,
         )
+        if not decorated:
+            return view
         snapshot = VisibleAt(
             as_of=view.as_of,
             cases=tuple(
@@ -505,23 +535,126 @@ class Store:
     def _decode(self, version: tuple[int, int] | None = None) -> _Decoded:
         if version is None:
             version = self._version()
-        if self._decoded is None or self._decoded[0] != version:
+        if self._decoded is None:
             self._decodes += 1
-            self._decoded = (
-                version,
-                _Decoded(
-                    cases=self._load_cases(),
-                    outcomes=self._load_outcomes(),
-                    rules=self._load_rules(),
-                    rule_changes=self._load_rule_changes(),
-                    subjects=self._load_subjects(),
-                    executions=self._executions_by_case(),
-                    checkbacks=self._checkbacks_by_case(),
-                    readings=self._readings_by_checkback(),
-                    warnings=self._warnings_by_case(),
-                ),
-            )
+            self._decoded = (version, self._load_all())
+        elif self._decoded[0] != version:
+            self._decodes += 1
+            self._decoded = (version, self._extend(self._decoded[1]))
         return self._decoded[1]
+
+    def _load_all(self) -> _Decoded:
+        return _Decoded(
+            cases=self._load_cases(),
+            outcomes=self._load_outcomes(),
+            rules=self._load_rules(),
+            rule_changes=self._load_rule_changes(),
+            subjects=self._load_subjects(),
+            executions=self._executions_by_case(),
+            checkbacks=self._checkbacks_by_case(),
+            readings=self._readings_by_checkback(),
+            warnings=self._warnings_by_case(),
+            marks=self._marks(),
+        )
+
+    def _marks(self) -> dict[str, int]:
+        return {
+            table: self._conn.execute(f"SELECT COALESCE(MAX(rowid), 0) FROM {table}").fetchone()[0]
+            for table in _DECODED_TABLES
+        }
+
+    def _extend(self, previous: _Decoded) -> _Decoded:
+        """Fold in the rows committed since `previous` was decoded.
+
+        Every table a view reads is append-only: the store's own triggers refuse an update or a
+        delete on them, so a commit can only add rows. Reading the rows past the high-water mark
+        therefore rebuilds the cache without paying for the corpus again — the difference between
+        a request that answers in milliseconds and one that waits seconds on a large store.
+        """
+        marks = dict(previous.marks)
+        cases = list(previous.cases)
+        outcomes = list(previous.outcomes)
+        rules = list(previous.rules)
+        changes = list(previous.rule_changes)
+        subjects = list(previous.subjects)
+        executions = {key: list(value) for key, value in previous.executions.items()}
+        checkbacks = {key: list(value) for key, value in previous.checkbacks.items()}
+        readings = {key: list(value) for key, value in previous.readings.items()}
+        warnings = {key: list(value) for key, value in previous.warnings.items()}
+
+        rows = self._rows_after("cases", marks["cases"])
+        cases.extend(Case.model_validate_json(row["payload"]) for row in rows)
+        marks["cases"] = _high_water(rows, marks["cases"])
+
+        rows = self._rows_after("outcomes", marks["outcomes"])
+        outcomes.extend(Outcome.model_validate_json(row["payload"]) for row in rows)
+        marks["outcomes"] = _high_water(rows, marks["outcomes"])
+
+        rows = self._rows_after("rule_versions", marks["rule_versions"])
+        rules.extend(RuleVersion.model_validate_json(row["payload"]) for row in rows)
+        marks["rule_versions"] = _high_water(rows, marks["rule_versions"])
+
+        rows = self._rows_after("rule_changes", marks["rule_changes"])
+        changes.extend(RuleChange.model_validate_json(row["payload"]) for row in rows)
+        marks["rule_changes"] = _high_water(rows, marks["rule_changes"])
+
+        rows = self._rows_after("subjects", marks["subjects"])
+        subjects.extend(Subject.model_validate_json(row["payload"]) for row in rows)
+        marks["subjects"] = _high_water(rows, marks["subjects"])
+
+        rows = self._rows_after("executions", marks["executions"])
+        for row in rows:
+            executions.setdefault(row["case_id"], []).append(
+                (
+                    as_utc(datetime.fromisoformat(row["known_at"])),
+                    Execution.model_validate_json(row["payload"]),
+                )
+            )
+        marks["executions"] = _high_water(rows, marks["executions"])
+
+        rows = self._rows_after("checkbacks", marks["checkbacks"])
+        for row in rows:
+            item = CheckBack.model_validate_json(row["payload"])
+            checkbacks.setdefault(item.case_id, []).append(item)
+        marks["checkbacks"] = _high_water(rows, marks["checkbacks"])
+
+        rows = self._rows_after("checkback_readings", marks["checkback_readings"])
+        touched: set[str] = set()
+        for row in rows:
+            reading = CheckBackReading.model_validate_json(row["payload"])
+            readings.setdefault(reading.checkback_id, []).append(reading)
+            touched.add(reading.checkback_id)
+        for checkback_id in touched:
+            readings[checkback_id].sort(key=lambda item: (item.known_at, item.id))
+        marks["checkback_readings"] = _high_water(rows, marks["checkback_readings"])
+
+        rows = self._rows_after("case_warnings", marks["case_warnings"])
+        warned: set[str] = set()
+        for row in rows:
+            warning = CaseWarning.model_validate_json(row["payload"])
+            warnings.setdefault(warning.case_id, []).append(warning)
+            warned.add(warning.case_id)
+        for case_id in warned:
+            warnings[case_id].sort(key=lambda item: (item.known_at, item.id))
+        marks["case_warnings"] = _high_water(rows, marks["case_warnings"])
+
+        return _Decoded(
+            cases=tuple(cases),
+            outcomes=tuple(outcomes),
+            rules=tuple(rules),
+            rule_changes=tuple(changes),
+            subjects=tuple(subjects),
+            executions=executions,
+            checkbacks=checkbacks,
+            readings=readings,
+            warnings=warnings,
+            marks=marks,
+        )
+
+    def _rows_after(self, table: str, after: int) -> list[sqlite3.Row]:
+        return self._conn.execute(
+            f"SELECT rowid AS _rid, * FROM {table} WHERE rowid > ? ORDER BY rowid", (after,)
+        ).fetchall()
 
     def cases(self, as_of: datetime) -> tuple[Case, ...]:
         return self.visible_at(as_of).cases
@@ -830,19 +963,21 @@ class Store:
 
     def due_checkbacks(self, now: datetime) -> tuple[CheckBack, ...]:
         clock = as_utc(now)
+        decoded = self._decode()
         due: list[CheckBack] = []
-        for item in self._load_checkbacks():
-            readings = self.checkback_readings(item.id)
-            latest = readings[-1] if readings else None
-            if latest is not None and latest.status == "settled":
-                continue
-            if latest is not None and latest.status == "failed" and latest.attempts >= MAX_ATTEMPTS:
-                continue
-            ready = item.due_at <= clock
-            if latest is not None and latest.next_retry_at is not None:
-                ready = latest.next_retry_at <= clock
-            if ready:
-                due.append(item)
+        for items in decoded.checkbacks.values():
+            for item in items:
+                readings = decoded.readings.get(item.id)
+                latest = readings[-1] if readings else None
+                if latest is not None and latest.status == "settled":
+                    continue
+                if latest is not None and latest.status == "failed" and latest.attempts >= MAX_ATTEMPTS:
+                    continue
+                ready = item.due_at <= clock
+                if latest is not None and latest.next_retry_at is not None:
+                    ready = latest.next_retry_at <= clock
+                if ready:
+                    due.append(item)
         return tuple(due)
 
     def case_checkbacks(self, case_id: str) -> tuple[CheckBack, ...]:
@@ -1058,7 +1193,7 @@ class Store:
             """,
             (case_id, int(passed), int(replay_match), int(violations), clock.isoformat(), int(version)),
         )
-        self._commit()
+        self._commit(logged=True)
         return ReplayAudit(
             case_id=case_id,
             passed=bool(passed),
