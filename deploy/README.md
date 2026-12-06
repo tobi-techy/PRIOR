@@ -20,6 +20,8 @@ fly deploy
 
 Keep the bootstrap key somewhere safe: it is the first admin key, applied once to an empty store and ignored after that.
 
+`fly.toml` already lists the deployed console (`https://prior-console.omotadetobiloba.workers.dev`) next to `http://localhost:3000`. A secret of the same name overrides `fly.toml`, so if you set `PRIOR_CONSOLE_ORIGIN` as a secret it must carry every origin the browser console is served from, or its preflight fails and the console shows nothing.
+
 ## Check it
 
 ```sh

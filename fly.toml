@@ -12,7 +12,9 @@ primary_region = "lhr"
   COINGECKO_TIER = "demo"
   PRIOR_WORKER = "1"
   PRIOR_WORKER_LIVE = "1"
-  PRIOR_CONSOLE_ORIGIN = "http://localhost:3000"
+  # The console calls the API from the browser, so its origin must be listed or every
+  # fetch fails preflight. localhost stays for dev; the Worker is the deployed console.
+  PRIOR_CONSOLE_ORIGIN = "http://localhost:3000,https://prior-console.omotadetobiloba.workers.dev"
 
 [[mounts]]
   source = "prior_data"
