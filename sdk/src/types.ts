@@ -126,7 +126,7 @@ export interface CaseSummaryJson {
   size: CaseJson["size"];
   warnings: string[];
   synthetic: boolean;
-  execution?: ExecutionSummaryJson | null;
+  execution: ExecutionSummaryJson | null;
   outcome: CaseJson["outcome"];
 }
 
