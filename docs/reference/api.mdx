@@ -21,7 +21,7 @@ To settle check-backs and distill rules while the server runs, start `python -m 
 
 Browsers can call the API only from the origins in `PRIOR_CONSOLE_ORIGIN`, a comma-separated list that defaults to `http://localhost:3000`.
 
-Point a client at it. Include the `/v1` prefix in the base URL:
+Point a client at it. Every route is mounted both with and without a `/v1` prefix; keep the prefix to match the hosted API:
 
 <CodeGroup>
 ```python Python

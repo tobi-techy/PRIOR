@@ -41,7 +41,7 @@ const prior = new Prior({
 ```
 
 <Note>
-`baseUrl` is used verbatim. The client appends `/cases`, `/recall` and the rest, so `http://127.0.0.1:8000` alone sends requests to the wrong paths. Use `http://127.0.0.1:8000/v1`.
+`baseUrl` is used verbatim: the client appends `/cases`, `/recall` and the rest. The server mounts every route both with and without `/v1`, so `http://127.0.0.1:8000` reaches the same handlers. Keep the prefix to match the hosted API and the other examples.
 </Note>
 
 ## Lifecycle
@@ -100,7 +100,7 @@ await prior.cases.list({ asOf: "now" });              // not a timestamp
 
 `facts` is a plain JSON object of numbers, strings and booleans: prices, holder percentages, pool age, a short note. The same object should go to `recall` and `record`, because rules and replay compare them.
 
-The client refuses secret material before sending anything. It walks the whole `facts` object and `instrument`, and raises `PriorValidationError` on:
+`record` refuses secret material before sending anything. It walks the whole `facts` object and `instrument`, and raises `PriorValidationError` on:
 
 - Any key named `private_key`, `secret_key`, `seed`, `seed_phrase`, `mnemonic`, `keypair` or `secret`, at any depth.
 - A list of exactly 64 integers between 0 and 255, the shape of a Solana keypair.
@@ -109,6 +109,8 @@ The client refuses secret material before sending anything. It walks the whole `
 await prior.record({ ...input, facts: { private_key: "nope" } });
 // PriorValidationError: refusing to record secret field facts.private_key
 ```
+
+`recall` does not run this check. It sends `facts` to `/recall` as given, so keep secret material out of the snapshot yourself.
 
 ## Keys and scopes
 

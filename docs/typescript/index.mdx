@@ -117,7 +117,7 @@ These methods exist on the client and throw `RouteUnavailable`. They do not call
 | `prior.consolidate()` | `POST /consolidate` is not served by this API |
 | `prior.leakTest()` | `POST /leak-test` is not served by this API |
 | `prior.evals.run()` | `POST /evals` is not served by this API. `evals.latest()` works |
-| `prior.subjects()` | `GET /subjects` is not in this client. Use `prior.get("/subjects", { as_of })` |
+| `prior.subjects()` | The method is missing from this client, though `GET /subjects` is served. Use `prior.get("/subjects", { as_of })` |
 | `prior.trace(traceId)` | `GET /traces/{id}` is not served by this API |
 
 ## Coming from Python
@@ -131,7 +131,7 @@ The names are the same in camelCase. A few things differ.
 | `prior.record(action, instrument=..., seen_at=...)` | `prior.record({ action, instrument, seenAt, decidedAt, recordedAt })` |
 | `recall(k=5)` | Not supported. The route does not apply `k`, so passing it raises instead of pretending |
 | `subject="user_4821"` | `subject: "sub_..."`. The API stores `subject_id`, not an external subject |
-| `base_url` | `baseUrl`, and it must include the `/v1` prefix |
+| `base_url` | `baseUrl`. The server mounts routes with and without `/v1`; keep the prefix to match the docs |
 
 <CardGroup cols={2}>
   <Card title="Open a client" icon="settings" href="/typescript/client">Options, timeouts, spill and close.</Card>

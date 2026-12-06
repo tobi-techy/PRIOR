@@ -26,7 +26,7 @@ import {
 | `RecordError` | A record failed under `strict`, the budget elapsed under `strict`, or a record was attempted on a closed client under `strict` | `message`, `cause?` |
 | `TransportError` | Network failure, timeout, non-JSON body, or an empty `apiKey` at construction | `message`: `timeout` or `upstream_unavailable` |
 | `ApiError` | The API returned a 4xx or 5xx, or a response was not a JSON object | `status`, `errorType`, `field` |
-| `RouteUnavailable` | A method names a route this API does not serve | `method`, `route`, `errorType: "route_unavailable"` |
+| `RouteUnavailable` | A convenience method is not implemented in this client. Some, such as `subjects`, name a route the server does serve | `method`, `route`, `errorType: "route_unavailable"` |
 
 `ApiError.message` is formatted as `errorType: message`, and `field` names the offending input when the server sends one.
 

@@ -115,7 +115,7 @@ interface Page<T> {
 }
 ```
 
-Rows are always `items`. The client does not rename them. The server also returns `total`, but the typed `Page<T>` drops it; read it through `prior.get` if you need counts.
+Rows are always `items`. The client does not rename them. `GET /cases` also returns `total`, but the typed `Page<T>` drops it; read it through `prior.get` if you need a count. `memory`, `checkbacks`, `keys` and `lineage` never return `total`.
 
 ## Memory
 
@@ -137,7 +137,7 @@ await prior.memory.revoke(rule.id);
 const pending = await prior.checkbacks.list({ asOf: new Date(), status: "pending" });
 ```
 
-The typed query supports `status`, `from`, `to`, `cursor` and `limit`. The route also accepts `horizon`, `overdue`, `case_id` and `sort`; pass those through `prior.get("/checkbacks", ...)`.
+The typed query sends `status`, `from`, `to`, `cursor` and `limit`. The default view reads only `as_of`, `status`, `limit` and `cursor`, so `from` and `to` are ignored there. The `horizon`, `overdue`, `case_id` and `sort` filters exist on the joined view only: `prior.get("/checkbacks", { as_of, view: "joined", horizon: "24h" })`.
 
 ## Keys
 

@@ -35,7 +35,7 @@ Call it after every decision, including `skip`. A skip you did not record is a l
 | `reasoning` | `string` | no | One line on why. Rules and replay can show it later |
 | `sizeUsd` | `number` | no | Position size. Sent as `size: { quote_ccy: "USDC", quote_amount }` |
 | `knownAt` | `Date \| string` | no | When the server learned the case, if not `recordedAt` |
-| `agentId` | `string` | no | Write for another agent. Only a key that may act for it, such as a bootstrap key |
+| `agentId` | `string` | no | Sent as `agent_id`. It must equal the key's own agent: `POST /cases` answers `403 forbidden_scope` for any other value, so no key can write for another agent |
 | `recall` | `RecallResult` | no | The recall that preceded the decision. Stored as provenance, not as a fresh lookup |
 
 <Warning>

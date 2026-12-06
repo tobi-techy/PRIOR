@@ -20,7 +20,7 @@ Call it before every decision. It answers one question: what did Prior know at t
 |---|---|---|---|
 | `asOf` | `Date \| string` | required | The cutoff. Nothing learned after this is returned |
 | `facts` | `Record<string, unknown>` | `{}` | What your agent knows right now. Plain numbers, strings and booleans |
-| `instrument` | `Instrument` | none | The market being decided on: `mint` and `symbol` required, `chain` defaults to `solana` |
+| `instrument` | `Instrument` | none | Sent as `instrument`, but `POST /recall` never reads it: retrieval runs on `facts` alone. `mint` and `symbol` are still required, or the client raises before sending |
 | `seenAt` | `Date \| string` | `asOf` | When the facts were observed. It may not be later than `asOf` |
 | `subject` | `string` | none | An internal `subject_id` starting `sub_`. An external id is refused |
 | `timeoutMs` | `number` | client `timeoutMs` | Override the timeout for this call only |
@@ -47,6 +47,8 @@ There is no `k`. The server route does not rank and truncate, so the client rais
 | `degraded` | `boolean` | `true` when the client returned an empty result instead of waiting |
 | `reason` | `string?` | Present when `degraded` is `true`: `timeout`, an API error type, or `upstream_unavailable` |
 
+The server also returns `size_multiplier`, its size hint. The typed `RecallResult` does not declare it and `parseRecall` drops it; read it with `prior.post("/recall", body)` if you need the number.
+
 Each `RuleView` carries `id`, `handle` such as `R-14`, `version`, `kind`, `effect`, `text`, `matched`, `known_at` and `subject_id`.
 
 ## Honour the hint, never block
@@ -66,6 +68,8 @@ if (mem.decision_hint === "skip") {
 ```
 
 Your strategy stays in charge. Prior advises; it does not trade. Use `recall` as one more input to the decision, and keep going when it is degraded.
+
+`recall` does not scan `facts` for secrets the way `record` does: whatever you pass is sent to the server. Keep key material out of the snapshot.
 
 ## When recall returns empty, and when it throws
 
