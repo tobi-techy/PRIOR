@@ -141,7 +141,7 @@ class RuleStatsTest(unittest.TestCase):
             self._case(case_id, NOW - timedelta(days=days_ago), fired="rv_measured")
         self._case("case_unclaimed", NOW - timedelta(days=1))
         self._propose(None)
-        stats = _get(self.store)["items"][0]["stats"]
+        stats = _get(self.store, as_of=NOW.isoformat())["items"][0]["stats"]
         self.assertEqual(stats["fires_7d"], [1, 0, 0, 0, 2, 0, 1])
         self.assertEqual(stats["fired"], 5)
 
