@@ -8,7 +8,7 @@ icon: "braces"
 import type {
   PriorOptions, RecallInput, RecordInput, ListQuery,
   Action, MarketKind, Instrument, Snapshot,
-  RecallResult, RuleView, Page, CaseJson, ExecutionJson,
+  RecallResult, RuleView, Page, CaseJson, ExecutionJson, CaseSummaryJson, ExecutionSummaryJson,
   RecordedCase, MemoryItem, ReplayAudit, ApiKeyJson,
   SimilarCase, ExecutionStatus, Fill, ExecutionInput, ExecutionRecord,
   RuleQuery, RuleJson, RuleVersionJson, RuleStatsJson,
@@ -180,6 +180,26 @@ interface Page<T> {
 | `check_backs` | `unknown[]` |
 | `outcome` | `{ status: string; label?: string; [key: string]: unknown } \| null` |
 
+### CaseSummaryJson
+
+The slim row `GET /cases?fields=summary` returns: no snapshot, reasoning or fills.
+
+| Field | Type |
+|---|---|
+| `id` | `string` |
+| `agent_id` | `string` |
+| `subject_id` | `string \| null` |
+| `env` | `string` |
+| `kind` | `MarketKind` |
+| `action` | `Action` |
+| `instrument` | `Instrument` |
+| `decided_at` | `string` |
+| `size` | `CaseJson["size"]` |
+| `warnings` | `string[]` |
+| `synthetic` | `boolean` |
+| `execution` | `ExecutionSummaryJson \| null` |
+| `outcome` | `CaseJson["outcome"]` |
+
 ### ExecutionJson
 
 | Field | Type |
@@ -193,6 +213,17 @@ interface Page<T> {
 | `filled_pct` | `number \| null?` |
 | `version` | `number?` |
 | `explorer_url` | `string \| null?` |
+
+### ExecutionSummaryJson
+
+The execution as a list row carries it: no fills, prices or fees.
+
+| Field | Type |
+|---|---|
+| `status` | `ExecutionStatus` |
+| `tx_sig` | `string \| null` |
+| `explorer_url` | `string \| null` |
+| `filled_pct` | `number \| null` |
 
 ### RecordedCase
 

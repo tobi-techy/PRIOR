@@ -356,10 +356,15 @@ def error(status: int, error_type: str, message: str, field: str | None = None) 
 EXPLORER_TX = "https://solscan.io/tx/"
 
 
+def explorer_url(tx_sig: str | None) -> str | None:
+    """The Solscan link a signature buys. One format, every read path."""
+    return None if not tx_sig else f"{EXPLORER_TX}{tx_sig}"
+
+
 def execution_out(execution: Execution) -> dict[str, Any]:
     """The stored execution plus the explorer link its signature buys."""
     dumped = execution.model_dump(mode="json")
-    dumped["explorer_url"] = None if not execution.tx_sig else f"{EXPLORER_TX}{execution.tx_sig}"
+    dumped["explorer_url"] = explorer_url(execution.tx_sig)
     return dumped
 
 
@@ -409,13 +414,12 @@ def case_summary(case: Case) -> dict[str, Any]:
 
 
 def summary_execution(execution: Execution) -> dict[str, Any]:
+    """The four fields the list row needs. No fills, prices or fees: those stay on the case."""
     return {
-        "version": execution.version,
         "status": execution.status,
-        "filled_pct": execution.filled_pct,
-        "fill_price": execution.fill_price,
         "tx_sig": execution.tx_sig,
-        "explorer_url": None if not execution.tx_sig else f"{EXPLORER_TX}{execution.tx_sig}",
+        "explorer_url": explorer_url(execution.tx_sig),
+        "filled_pct": execution.filled_pct,
     }
 
 
