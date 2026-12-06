@@ -23,7 +23,8 @@ icon: "git-branch"
 
 - **Evidence or nothing.** A rule version must cite case IDs, and its condition must match them. The store refuses a rule with no evidence.
 - **No noise rules.** Candidates go through a Benjamini-Hochberg false-discovery check, so random streaks don't become rules.
-- **Not too cautious.** If a skip rule missed more runners than dumps it avoided over 30 days, Prior proposes a looser version.
+- **No blanket rules.** A candidate that fires on more than 80% of the book says to behave one way everywhere, so the gate rejects it.
+- **Not too cautious.** If more of the skips a `current` skip rule caused would have beaten the benchmark than lost to it, Prior proposes a looser version. A skip counts against the rule that refused it.
 - **Excess return, not raw PnL.** Rules learn from how a decision did against the benchmark.
 - **Kill switch.** When a check-back settles a case, Prior pauses any `current` rule whose rolling 30-day edge is below zero. A rule needs at least 10 fired outcomes in the window before it can be paused.
 
@@ -47,4 +48,10 @@ icon: "git-branch"
 | `exit_at` | Exit at `value` |
 | `prefer` | Prefer this setup |
 
-Today only `skip` changes `decision_hint`. Other effects come back in `rules` and `playbooks` for your agent to use.
+Rules, playbooks and similar cases set `decision_hint`. Skip beats size down, and size down beats proceed:
+
+- A matching `skip` rule returns `skip`.
+- Similar cases return `skip` when at least two of them are settled and priced, and at least 80% of those settled as a loss below the benchmark. A matching `prefer` playbook overrides that skip. It never overrides a `skip` rule.
+- A matching `size_multiplier` below `1` returns `size_down`, with the smallest value in `size_multiplier`.
+
+`max_leverage` and `exit_at` come back in `rules` and `playbooks` for your agent to use.
