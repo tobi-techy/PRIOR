@@ -10,6 +10,11 @@ import type {
   Action, MarketKind, Instrument, Snapshot,
   RecallResult, RuleView, Page, CaseJson, ExecutionJson,
   RecordedCase, MemoryItem, ReplayAudit, ApiKeyJson,
+  SimilarCase, ExecutionStatus, Fill, ExecutionInput, ExecutionRecord,
+  RuleQuery, RuleJson, RuleVersionJson, RuleStatsJson,
+  EvalRow, EvalReport, EvalRun, UsageRow, UsageSummary, AdapterRow,
+  WhoamiJson, OverviewJson, MetricJson,
+  ProvisionedAccount, ProvisionedAgent, SessionKeyJson, GuestSandboxJson,
   SwapInput, Recording, Wrapped,
 } from "prior-sdk";
 ```
@@ -186,6 +191,8 @@ interface Page<T> {
 | `fees_usd` | `number \| null?` |
 | `tx_sig` | `string \| null?` |
 | `filled_pct` | `number \| null?` |
+| `version` | `number?` |
+| `explorer_url` | `string \| null?` |
 
 ### RecordedCase
 
@@ -260,12 +267,81 @@ The server case, plus the receipt flags.
 | `synthetic` | `boolean` |
 | `token` | `string?`, present only at creation |
 
+## Execution, eval and rule types
+
+### ExecutionStatus, Fill, ExecutionInput, ExecutionRecord
+
+```ts
+type ExecutionStatus = "filled" | "failed" | "partial" | "not_sent";
+interface Fill { qty: number; price: number; at: string }
+```
+
+`ExecutionInput` is what `cases.recordExecution` and the Jupiter adapter send: `status`, `fills?`, `filledPct?`, `quotePrice?`, `fillPrice?`, `slippagePct?`, `feesUsd?`, `txSig?`, `recordedBy?`.
+
+`ExecutionRecord` is the stored version: `case_id`, `version`, `status`, `fills`, `filled_pct`, `quote_price`, `fill_price`, `slippage_pct`, `fees_usd`, `tx_sig`, `recorded_by`, `known_at`, `synthetic`, `explorer_url`.
+
+### SimilarCase
+
+| Field | Type |
+|---|---|
+| `case_id`, `symbol` | `string` |
+| `similarity` | `number` |
+| `action` | `Action` |
+| `label` | `string \| null` |
+| `excess_return_pct` | `number \| null` |
+| `settled_at` | `string \| null` |
+
+### RuleQuery, RuleJson, RuleStatsJson
+
+`RuleQuery` takes `asOf`, `kind?`, `status?`, `subject?`, `q?`, `scope?`, `cursor?`, `limit?`.
+
+| `RuleJson` field | Type |
+|---|---|
+| `id`, `rule_id`, `handle`, `agent_id`, `kind`, `status`, `text` | `string` |
+| `subject_id` | `string \| null` |
+| `version` | `number` |
+| `condition` | `unknown` |
+| `effect` | `{ type: string; value?: number \| null }` |
+| `evidence` | `string[]` |
+| `evidence_count` | `number` |
+| `valid_from`, `known_at` | `string` |
+| `valid_to` | `string \| null` |
+| `synthetic` | `boolean` |
+| `stats` | `RuleStatsJson`: `fires_7d: number[]`, `fired: number`, `excess_30d_pct: number \| null` |
+| `versions` | `RuleVersionJson[]`: `MemoryItem` plus `change: { change, at, known_at } \| null` |
+
+### EvalRow, EvalReport, EvalRun
+
+`EvalRow` is a list entry: `id`, `dataset`, `mode`, `known_at`, `cases`, `prior_minus_no_memory_pct`, `ci_low`, `ci_high`, each nullable where the eval has not produced it.
+
+`EvalReport` adds `arms`, `series`, `holdout`, `deltas`, `disagreements`, `trace_id` and `synthetic`. `EvalRun` is `{ id, status: "running" \| "done" \| "failed" }`.
+
+## Usage, overview and identity types
+
+| Type | Fields |
+|---|---|
+| `UsageRow` | `id`, `day`, `key_id`, `key_name`, `prefix`, `calls`, `errors` |
+| `UsageSummary` | `period: { start, end }`, `plan: { id, name } \| null`, `used: { cases, calls_today, errors_today }` |
+| `AdapterRow` | `id`, `name`, `status`, `last_status`, `last_sync`, `readings`, `failed` |
+| `MetricJson` | `{ value, previous, delta }`, all `number` |
+| `OverviewJson` | `as_of`, `window`, `metrics` (`trades_taken`, `trades_skipped`, `win_rate`, `losses_avoided_usd`), `daily_saved`, `memory_health`, `needs_input`, `changes`, `recent_decisions` |
+| `WhoamiJson` | `key`, `agent`, `owner`, `account`, `plan`, `server` |
+
+## Provisioning types
+
+| Type | Fields |
+|---|---|
+| `ProvisionedAccount` | `id`, `external_id`, `email`, `name`, `created_at` |
+| `ProvisionedAgent` | `id`, `name`, `created_at`, `cases?` |
+| `SessionKeyJson` | `token`, `key_id`, `expires_at` |
+| `GuestSandboxJson` | `agent_id`, `status: "building" \| "ready"`, `poll_after_ms?`, `token?`, `key_id?`, `expires_at?` |
+
 ## Adapter types
 
 | Type | Shape |
 |---|---|
 | `SwapInput` | `{ case?: { id?: string }; caseId?: string; inputMint?: string; outputMint?: string; amount?: number \| string; [key: string]: unknown }` |
-| `Recording` | `{ recorded: boolean; route: string; execution: ExecutionJson \| null; error: RouteUnavailable \| ApiError \| PriorValidationError \| TransportError \| null }` |
+| `Recording` | `{ recorded: boolean; route: string; execution: ExecutionInput \| null; explorerUrl: string \| null; error: RouteUnavailable \| ApiError \| PriorValidationError \| TransportError \| null }` |
 | `Wrapped<T>` | `((input: SwapInput) => Promise<T>) & { lastRecording: Recording \| null }` |
 
 <CardGroup cols={2}>

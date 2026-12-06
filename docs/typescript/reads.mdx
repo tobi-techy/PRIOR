@@ -14,11 +14,11 @@ const page = await prior.cases.list({ asOf: "2026-12-01", outcome: "loss", limit
 
 | Namespace | Calls | Returns |
 |---|---|---|
-| `prior.cases` | `list`, `show`, `lineage` | `Page<CaseJson>`, `CaseJson`, `Page<Record<string, unknown>>` |
+| `prior.cases` | `list`, `show`, `lineage`, `similar` | `Page<CaseJson>`, `CaseJson`, `Page<Record<string, unknown>>`, `Page<SimilarCase>` |
 | `prior.memory` | `list`, `get`, `promote`, `revoke` | `Page<MemoryItem>`, `MemoryItem`, raw JSON |
 | `prior.checkbacks` | `list` | `Page<Record<string, unknown>>` |
 | `prior.keys` | `list`, `create`, `revoke` | `Page<ApiKeyJson>`, `ApiKeyJson` |
-| `prior.evals` | `latest`, `run` | raw JSON; `run` throws `RouteUnavailable` |
+| `prior.evals` | `list`, `get`, `latest`, `run` | `Page<EvalRow>`, `EvalReport`, `EvalRun` |
 | `prior` | `replay`, `get`, `post` | `ReplayAudit`, raw JSON |
 
 ## Cases
@@ -162,9 +162,10 @@ await prior.keys.revoke(created.id);
 
 ```ts
 const latest = await prior.evals.latest(new Date());
+const rows = await prior.evals.list({ asOf: new Date(), limit: 20 });
 ```
 
-`prior.evals.run()` throws `RouteUnavailable`. Running the harness is a Python or worker concern; see [Evals](/concepts/evals).
+`evals.run()` claims a walk-forward run on the server and returns `{ id, status }`; poll it with `evals.get`, or send `Accept: text/event-stream` to the route directly. It needs the `admin` scope. See [Operations](/typescript/operations#evals) and [Evals](/concepts/evals).
 
 ## The get/post escape hatch
 

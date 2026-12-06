@@ -129,6 +129,7 @@
               "typescript/recall",
               "typescript/record",
               "typescript/reads",
+              "typescript/operations",
               "typescript/adapters"
             ]
           },

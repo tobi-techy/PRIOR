@@ -99,11 +99,15 @@ prior.close();
 | What the agent knew before a decision | [`prior.recall(input)`](/typescript/recall) |
 | Write a decision, skips included | [`prior.record(input)`](/typescript/record) |
 | Prove a case only used the past | [`prior.replay(caseId, asOf)`](/typescript/reads) |
-| List and inspect cases | [`prior.cases.list / show / lineage`](/typescript/reads) |
+| List and inspect cases | [`prior.cases.list / show / lineage / similar`](/typescript/reads) |
 | Rules and playbooks | [`prior.memory.list / get / promote / revoke`](/typescript/reads) |
 | Check-back status | [`prior.checkbacks.list`](/typescript/reads) |
 | Keys | [`prior.keys.list / create / revoke`](/typescript/reads) |
-| The latest eval | [`prior.evals.latest(asOf)`](/typescript/reads) |
+| Attach an execution to a case | [`prior.cases.recordExecution(caseId, input)`](/typescript/operations) |
+| Evals | [`prior.evals.list / get / latest / run`](/typescript/operations) |
+| Rule decisions | [`prior.rules.list / get / approve / pause / reject`](/typescript/operations) |
+| Usage and overview | [`prior.usage.get / summary`, `prior.overview`](/typescript/operations) |
+| Accounts, agents and session keys | [`prior.provision.*`](/typescript/operations) |
 | Wrap a swap function | [`prior.adapters.jupiter.wrap(fn)`](/typescript/adapters) |
 | Retry spilled writes now | [`prior.flush()`](/typescript/client#lifecycle) |
 
@@ -116,7 +120,6 @@ These methods exist on the client and throw `RouteUnavailable`. They do not call
 | `Prior.local()` | The TypeScript package does not open SQLite |
 | `prior.consolidate()` | `POST /consolidate` is not served by this API |
 | `prior.leakTest()` | `POST /leak-test` is not served by this API |
-| `prior.evals.run()` | `POST /evals` is not served by this API. `evals.latest()` works |
 | `prior.subjects()` | The method is missing from this client, though `GET /subjects` is served. Use `prior.get("/subjects", { as_of })` |
 | `prior.trace(traceId)` | `GET /traces/{id}` is not served by this API |
 
@@ -138,6 +141,7 @@ The names are the same in camelCase. A few things differ.
   <Card title="Recall" icon="search" href="/typescript/recall">Inputs, outputs and degraded results.</Card>
   <Card title="Record" icon="pen-line" href="/typescript/record">Required fields, receipts and guarantees.</Card>
   <Card title="Reads" icon="table" href="/typescript/reads">Cases, memory, check-backs and keys.</Card>
+  <Card title="Operations" icon="sliders-horizontal" href="/typescript/operations">Executions, evals, rules, usage and provisioning.</Card>
   <Card title="Jupiter adapter" icon="plug" href="/typescript/adapters">Wrap a swap without leaking a signer.</Card>
   <Card title="Errors" icon="alert-triangle" href="/typescript/errors">What throws, what retries, what spills.</Card>
   <Card title="Type reference" icon="braces" href="/typescript/types">Every exported interface.</Card>

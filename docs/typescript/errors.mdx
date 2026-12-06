@@ -50,8 +50,8 @@ try {
 |---|---|---|
 | `recall` | Empty `degraded` result on timeout, transport error or API error. `time_order_violation` always throws | Re-throws transport and API errors. A timeout still degrades |
 | `record` | Returns a receipt with `accepted: false`. Validation always throws | Throws `RecordError` |
-| `replay`, `cases.*`, `memory.*`, `checkbacks.*`, `keys.*`, `evals.latest`, `get`, `post` | Throws. Reads have no degraded mode | Throws |
-| `consolidate`, `leakTest`, `evals.run`, `subjects`, `trace`, `Prior.local` | Throws `RouteUnavailable` immediately, with no request | Same |
+| `replay`, `cases.*`, `memory.*`, `checkbacks.*`, `keys.*`, `evals.*`, `rules.*`, `usage.*`, `provision.*`, `adapters.*`, `whoami`, `overview`, `get`, `post` | Throws. Reads have no degraded mode | Throws |
+| `consolidate`, `leakTest`, `subjects`, `trace`, `Prior.local` | Throws `RouteUnavailable` immediately, with no request | Same |
 | `adapters.jupiter.wrap` | Returns your result; the failure is in `lastRecording.error` | Re-throws the recording error |
 
 ## What gets retried
@@ -71,10 +71,10 @@ The permanent error types are `time_order_violation`, `conflict`, `lineage_viola
 
 ## The spill file
 
-When a record fails retryably, the client appends one JSON line per case to `spillPath`:
+When a write fails retryably, the client appends one JSON line to `spillPath`, tagged with the route that replays it:
 
 ```json
-{"id":"case_ab12...","body":{"id":"case_ab12...","action":"buy","synthetic":false,...},"error":"upstream_unavailable"}
+{"id":"case_ab12...","route":"/cases/fill_9f31.../execution","body":{"status":"filled"},"error":"upstream_unavailable"}
 ```
 
 - The path defaults to `.prior/spill.jsonl` and is created on demand.
@@ -82,7 +82,7 @@ When a record fails retryably, the client appends one JSON line per case to `spi
 - The error string is truncated to 200 characters.
 - The file holds the same facts a live request would, and nothing that passed the secret check.
 
-`flush()` replays every line against `POST /cases`:
+`flush()` replays every line against its own `route`, which is `/cases` for a recorded decision and `/cases/{id}/execution` for a fill:
 
 ```ts
 const delivered = await prior.flush();

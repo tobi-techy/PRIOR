@@ -1,0 +1,164 @@
+---
+title: "Operations, rules and provisioning"
+description: "The rest of the TypeScript client: whoami, overview, similar cases, executions, evals, rules, usage, adapters and account provisioning."
+icon: "sliders-horizontal"
+---
+
+The decision loop needs `recall` and `record`. Everything else is inspection and administration, and each group maps to one namespace on the client.
+
+| Namespace | Calls | Key |
+|---|---|---|
+| `prior` | `whoami`, `overview`, `get`, `post`, `retryLater` | any |
+| `prior.cases` | `similar`, `recordExecution` | `read`, and `record` to attach an execution |
+| `prior.evals` | `list`, `get`, `latest`, `run` | `read`, and `admin` for `run` |
+| `prior.rules` | `list`, `get`, `approve`, `pause`, `reject` | `read`, and `decide` for the decisions |
+| `prior.usage` | `get`, `summary` | read |
+| `prior.adapters` | `list` | read |
+| `prior.provision` | `createAccount`, `listAgents`, `createAgent`, `mintSessionKey`, `revokeSessionKey` | a `provision` key |
+| `prior.provision.guestSandbox` | `create`, `status` | a `provision` key |
+
+## Identity and overview
+
+```ts
+const me = await prior.whoami();
+console.log(me.agent.id, me.key.env, me.server.version);
+
+const board = await prior.overview({ asOf: new Date(), window: "7d" });
+console.log(board.metrics.win_rate.value, board.metrics.losses_avoided_usd.delta);
+```
+
+`whoami()` reads the server's clock and takes no cutoff. It returns the calling key, the agent it is scoped to, the owner, the account and plan, and the server version.
+
+`overview()` takes `asOf` and an optional `window` of `24h`, `7d` or `30d`. It returns four metrics (`trades_taken`, `trades_skipped`, `win_rate`, `losses_avoided_usd`), each `{ value, previous, delta }`, plus `daily_saved`, `memory_health`, `needs_input`, `changes` and `recent_decisions`.
+
+## Similar cases
+
+```ts
+const neighbours = await prior.cases.similar("case_fe0dc768...", "2026-12-01", 5);
+for (const row of neighbours.items) {
+  console.log(row.symbol, row.similarity, row.excess_return_pct);
+}
+```
+
+These are the cases the recall arm would have compared the decision with. `k` is optional and applied by this route, unlike `recall`.
+
+## Executions
+
+```ts
+const stored = await prior.cases.recordExecution("case_fe0dc768...", {
+  status: "filled",
+  fills: [{ qty: 1_250, price: 0.00412, at: "2026-12-05T12:00:02Z" }],
+  filledPct: 1,
+  quotePrice: 0.0041,
+  fillPrice: 0.00412,
+  slippagePct: 0.5,
+  feesUsd: 0.02,
+  txSig: "<signature>",
+});
+console.log(stored.version, stored.explorer_url);
+```
+
+| Field | Type | Notes |
+|---|---|---|
+| `status` | `ExecutionStatus` | `filled`, `partial`, `failed` or `not_sent` |
+| `fills` | `Fill[]?` | `{ qty, price, at }` per fill |
+| `filledPct` | `number?` | Fraction of the intended size that filled |
+| `quotePrice`, `fillPrice` | `number?` | Quote and realized price |
+| `slippagePct` | `number?` | Slippage in percent |
+| `feesUsd` | `number?` | Fees in USD |
+| `txSig` | `string?` | Transaction signature |
+| `recordedBy` | `string?` | Who reported the execution |
+
+The response is one stored version: `case_id`, `version`, every field above as the server stored it, `known_at`, `synthetic` and `explorer_url`. The URL is `null` when there is no signature. A second report appends a new version rather than overwriting the first.
+
+`prior.adapters.jupiter.wrap` posts to this same route; see [Jupiter adapter](/typescript/adapters).
+
+## Evals
+
+```ts
+const evals = await prior.evals.list({ asOf: new Date(), limit: 20 });
+const report = await prior.evals.latest(new Date());
+const one = await prior.evals.get(evals.items[0].id);
+```
+
+`list` returns `EvalRow`, `latest` returns the newest `EvalReport`, and `get` returns either a report or a run in progress. `run` claims a walk-forward eval on the server and returns `{ id, status }`; poll it with `get`. The harness runs in the server's worker, not in this process.
+
+```ts
+const run = await prior.evals.run({ asOf: new Date() });
+let state = await prior.evals.get(run.id);
+while ("status" in state && state.status === "running") {
+  await new Promise((resolve) => setTimeout(resolve, 2000));
+  state = await prior.evals.get(run.id);
+}
+```
+
+An agent runs one eval at a time: a second `run` while one is in progress raises `ApiError` with `409`. `run` needs the `admin` scope; the read calls need `read`.
+
+## Rules
+
+```ts
+const page = await prior.rules.list({ asOf: new Date(), status: "active", scope: "agent" });
+const rule = await prior.rules.get(page.items[0].id, new Date());
+await prior.rules.approve(rule.id);
+```
+
+`RuleQuery` takes `asOf`, `kind`, `status`, `subject`, `q`, `scope`, `cursor` and `limit`. A `RuleJson` carries the newest version plus `versions`, `condition`, `effect`, `evidence`, `evidence_count` and `stats` (`fires_7d`, `fired`, `excess_30d_pct`).
+
+`approve`, `pause` and `reject` post to `/rules/{id}/{action}` and return the updated `MemoryItem`. They are for rules proposed by consolidation, not for edits: the client has no route that rewrites rule text.
+
+## Usage
+
+```ts
+const days = await prior.usage.get({ asOf: new Date(), limit: 30 });
+const month = await prior.usage.summary(new Date());
+```
+
+`get` returns `UsageRow` per day and key: `calls`, `errors`, `key_id`, `key_name`, `prefix`. `summary` returns the current period, the plan and `{ cases, calls_today, errors_today }`.
+
+## Adapters
+
+```ts
+const sources = await prior.adapters.list({ asOf: new Date() });
+```
+
+`AdapterRow` describes the check-back sources that wrote this agent's readings: `name`, `status`, `last_status`, `last_sync`, `readings`, `failed`.
+
+## Provisioning
+
+```ts
+const account = await prior.provision.createAccount({ externalId: "acct_123", email: "ops@example.com" });
+const agent = await prior.provision.createAgent(account.id, { name: "momentum" });
+const key = await prior.provision.mintSessionKey({
+  accountId: account.id,
+  agentId: agent.id,
+  ttlSeconds: 3600,
+});
+```
+
+| Call | Returns |
+|---|---|
+| `createAccount({ externalId, email?, name? })` | `ProvisionedAccount` |
+| `listAgents(accountId)` | `ProvisionedAgent[]` |
+| `createAgent(accountId, { name })` | `ProvisionedAgent` |
+| `mintSessionKey({ accountId, agentId, ttlSeconds? })` | `SessionKeyJson`: `token`, `key_id`, `expires_at` |
+| `revokeSessionKey(keyId)` | `{ id, revoked_at }` |
+| `guestSandbox.create({ agentId? })` | `GuestSandboxJson` |
+| `guestSandbox.status(agentId)` | `GuestSandboxJson` |
+
+These routes need a key with the `provision` scope, not an ordinary agent key. The session-key `token` is returned once, at mint time; store it as you would an API key.
+
+A guest sandbox answers `201` with a `token` when one is ready, and `202` with `status: "building"` and `poll_after_ms` when the pool is empty. Poll `status` until it reads `ready`.
+
+## Spilling a custom write
+
+`record` and the Jupiter adapter spill their own writes. For anything else you POST yourself, hand the failure to `retryLater` so the next `flush()` replays it on the right route:
+
+```ts
+try {
+  await prior.post("/cases/case_fe0dc768.../execution", { status: "filled" });
+} catch (error) {
+  await prior.retryLater("/cases/case_fe0dc768.../execution", { status: "filled" }, error);
+}
+```
+
+The spill item keeps the route, so a replay never assumes `/cases`.
