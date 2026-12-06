@@ -113,6 +113,35 @@
         ]
       },
       {
+        "tab": "TypeScript SDK",
+        "icon": "braces",
+        "groups": [
+          {
+            "group": "Get started",
+            "pages": [
+              "typescript/index",
+              "typescript/client"
+            ]
+          },
+          {
+            "group": "Guides",
+            "pages": [
+              "typescript/recall",
+              "typescript/record",
+              "typescript/reads",
+              "typescript/adapters"
+            ]
+          },
+          {
+            "group": "Reference",
+            "pages": [
+              "typescript/errors",
+              "typescript/types"
+            ]
+          }
+        ]
+      },
+      {
         "tab": "Console",
         "icon": "layout-dashboard",
         "groups": [

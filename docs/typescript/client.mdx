@@ -1,0 +1,139 @@
+---
+title: "Open a client"
+description: "PriorOptions, timeouts, the record budget, spill retries, close, and the time rules every read follows."
+icon: "settings"
+---
+
+```ts
+import { Prior } from "prior-sdk";
+
+const prior = new Prior({
+  apiKey: process.env.PRIOR_API_KEY ?? "",
+  baseUrl: "http://127.0.0.1:8000/v1",
+});
+```
+
+One client per process is enough. It holds a small queue for records and one retry timer; it opens no file handles beyond the spill file.
+
+## Options
+
+| Option | Type | Default | What it does |
+|---|---|---|---|
+| `apiKey` | `string` | required | Sent as `Authorization: Bearer`. An empty or whitespace-only key throws `TransportError` at construction, before any request |
+| `baseUrl` | `string` | `https://api.prior.dev/v1` | Prefix every path is appended to. The default host does not resolve yet, so pass your own server URL including `/v1` |
+| `timeoutMs` | `number` | `300` | Timeout for `recall` and for reads. Recall degrades to an empty result; reads throw `TransportError` |
+| `recordBudgetMs` | `number` | `50` | How long `record` waits before returning a receipt while the write continues in the background |
+| `strict` | `boolean` | `false` | Throw on failures instead of returning a receipt with an error. `recall` still degrades on a timeout. Use it in tests |
+| `spillPath` | `string` | `.prior/spill.jsonl` | Where retryable failed records wait for `flush()` |
+| `retryIntervalMs` | `number \| null` | `5000` | How often the client retries the spill file. `null` or `0` turns the timer off |
+| `fetch` | `(input, init) => Promise<Response>` | global `fetch` | Inject a fetch for tests, tracing or a proxy |
+
+```ts full options
+const prior = new Prior({
+  apiKey: process.env.PRIOR_API_KEY ?? "",
+  baseUrl: "http://127.0.0.1:8000/v1",
+  timeoutMs: 300,
+  recordBudgetMs: 50,
+  strict: false,
+  spillPath: "./.prior/spill.jsonl",
+  retryIntervalMs: 5_000,
+});
+```
+
+<Note>
+`baseUrl` is used verbatim. The client appends `/cases`, `/recall` and the rest, so `http://127.0.0.1:8000` alone sends requests to the wrong paths. Use `http://127.0.0.1:8000/v1`.
+</Note>
+
+## Lifecycle
+
+`record` writes through an in-process queue. One request is in flight at a time; `flush()` waits for the queue and then retries whatever is in the spill file.
+
+| Call | Does |
+|---|---|
+| `prior.flush()` | Waits for queued writes, retries every spilled write, returns how many were delivered |
+| `prior.close()` | Stops the retry timer. New records fail at once: a receipt with `error: "record queue is closed"`, or `RecordError` under `strict`. It does not flush, and it does not abort a write already in flight |
+
+Drain before you exit:
+
+```ts drain and close
+try {
+  // trading loop
+} finally {
+  await prior.flush();
+  prior.close();
+}
+```
+
+The retry timer is `unref()`'d, so a pending retry never keeps a Node process alive. Set `retryIntervalMs: null` and call `flush()` yourself when you want full control, such as in a test or a short-lived script.
+
+<Note>
+`close()` is final. Create a new client instead of reusing a closed one.
+</Note>
+
+## Time rules
+
+Every read takes a cutoff. The client refuses to guess one, because a cutoff filled with "now" would quietly break the as-of guarantee.
+
+| Rule | Behaviour |
+|---|---|
+| Missing `asOf` | `PriorValidationError` before any request. It is never filled with the current time |
+| `Date` object | Sent as UTC ISO-8601 with milliseconds stripped, such as `2026-12-01T09:30:00Z` |
+| ISO string with a time | Sent as given once it parses. It must be timezone-aware, ending in `Z`, `+02:00` or `-05:00` |
+| Date-only string | Treated as midnight UTC: `2026-12-01` becomes `2026-12-01T00:00:00Z` |
+| `seenAt` in `recall` | Defaults to `asOf`. It may not be later than `asOf` |
+| `seenAt`, `decidedAt`, `recordedAt` in `record` | All required. They must be in that order |
+
+```ts
+await prior.cases.list({ asOf: new Date() });
+await prior.cases.list({ asOf: "2026-12-01" });            // midnight UTC
+await prior.cases.list({ asOf: "2026-12-01T09:30:00+01:00" });
+await prior.cases.list({ asOf: "2026-12-01T08:30:00Z" });
+```
+
+```ts
+await prior.cases.list({});                          // as_of is required
+await prior.cases.list({ asOf: "2026-12-01 09:30" }); // not ISO, not timezone-aware
+await prior.cases.list({ asOf: "now" });              // not a timestamp
+```
+
+## Facts and secrets
+
+`facts` is a plain JSON object of numbers, strings and booleans: prices, holder percentages, pool age, a short note. The same object should go to `recall` and `record`, because rules and replay compare them.
+
+The client refuses secret material before sending anything. It walks the whole `facts` object and `instrument`, and raises `PriorValidationError` on:
+
+- Any key named `private_key`, `secret_key`, `seed`, `seed_phrase`, `mnemonic`, `keypair` or `secret`, at any depth.
+- A list of exactly 64 integers between 0 and 255, the shape of a Solana keypair.
+
+```ts
+await prior.record({ ...input, facts: { private_key: "nope" } });
+// PriorValidationError: refusing to record secret field facts.private_key
+```
+
+## Keys and scopes
+
+The client sends one key. What that key can do is decided by the server:
+
+| Scope | Allows |
+|---|---|
+| `record` | `POST /cases` |
+| `recall` | `POST /recall` |
+| `read` | Cases, memory, check-backs, eval reads and key reads |
+| `admin` | Key creation and revocation, memory promote and revoke, and every other read |
+
+A key only sees its own agent's data. `prior.keys.create` needs an `admin` key, and can only issue scopes that key already holds. Issue the first key with `python -m prior.cli keys create`, or set `PRIOR_BOOTSTRAP_ADMIN_KEY`. See [Keys](/reference/api#keys).
+
+## Verify the connection
+
+`GET /whoami` returns the agent and account behind the key. It is the smallest check that the URL, key and server agree.
+
+```ts
+const me = await prior.get("/whoami", {});
+console.log(me);
+```
+
+<CardGroup cols={3}>
+  <Card title="Recall" icon="search" href="/typescript/recall">The call before a decision.</Card>
+  <Card title="Record" icon="pen-line" href="/typescript/record">The call after one.</Card>
+  <Card title="Errors" icon="alert-triangle" href="/typescript/errors">When each one throws.</Card>
+</CardGroup>

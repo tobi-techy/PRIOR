@@ -1,0 +1,145 @@
+---
+title: "TypeScript SDK"
+description: "Install prior-sdk, open a client against a running Prior API, and record and recall decisions from Node 18+ with typed inputs and responses."
+icon: "braces"
+---
+
+```ts
+import { Prior } from "prior-sdk";
+```
+
+**In short:** `prior-sdk` is a thin, typed ESM client for the Prior HTTP API. It runs on Node 18 or newer, calls your API server with `fetch`, and spills failed writes to disk until they land. It does not open SQLite, run consolidation, sign transactions or hold a wallet key.
+
+It is not a second store. Every call is one request to the API documented in the [REST API reference](/reference/api), and every response is the JSON that server returns, with `snake_case` field names unchanged.
+
+## Requirements
+
+| You need | Why |
+|---|---|
+| Node.js 18 or newer | The client uses global `fetch`, `AbortController`, `crypto.randomUUID` and `node:fs/promises` |
+| A running Prior API | Start one with `python -m prior.api --db ./prior.db --host 127.0.0.1 --port 8000` |
+| An API key with `record`, `recall` and `read` | Every route except `/health` is authenticated. See [Keys](/reference/api#keys) |
+| An ESM project | The package exports `import` only. There is no CommonJS build |
+
+The client has no local mode. `Prior.local()` exists only to tell you where local mode lives, and throws `RouteUnavailable`:
+
+```ts
+Prior.local(); // RouteUnavailable: route_unavailable: local sqlite is not served
+```
+
+Local, offline use is the [Python SDK](/reference/sdk). The TypeScript client is for agents that already talk to a Prior API server.
+
+## Install
+
+```bash
+npm install prior-sdk
+```
+
+The package ships its own TypeScript declarations. It is ESM, so use `import`:
+
+```ts
+import { Prior, PriorValidationError, type RecallResult } from "prior-sdk";
+```
+
+```js ESM only
+// CommonJS: load it dynamically instead of require()
+const { Prior } = await import("prior-sdk");
+```
+
+## Your first record and recall
+
+This is the whole loop in one file. Point `baseUrl` at your own server, and include the `/v1` prefix.
+
+```ts quickstart.ts
+import { Prior } from "prior-sdk";
+
+const prior = new Prior({
+  apiKey: process.env.PRIOR_API_KEY ?? "",
+  baseUrl: "http://127.0.0.1:8000/v1",
+  strict: true,
+});
+
+const instrument = { mint: "<mint>", symbol: "MOODENG", venue: "jupiter" };
+const facts = { price_usd: 0.0412, sol_price_usd: 238.1, top10_holders_pct: 41.2, liquidity_usd: 412_000 };
+
+const asOf = new Date().toISOString();
+const seenAt = new Date().toISOString();
+
+const mem = await prior.recall({ asOf, seenAt, instrument, facts });
+
+const action = mem.decision_hint === "skip" ? "skip" : "buy";
+const receipt = await prior.record({
+  action,
+  synthetic: true,
+  kind: "spot",
+  instrument,
+  facts,
+  seenAt,
+  decidedAt: new Date().toISOString(),
+  recordedAt: new Date().toISOString(),
+  reasoning: `hint=${mem.decision_hint}`,
+  recall: mem,
+});
+
+console.log(receipt.id, receipt.accepted ? "stored" : receipt.error);
+
+const audit = await prior.replay(receipt.id, asOf);
+console.log("replay matched:", audit.replay_match, "passed:", audit.passed);
+
+await prior.flush();
+prior.close();
+```
+
+`strict: true` raises errors while you develop. Leave it off in a trading loop so Prior can never block a decision.
+
+## What the client covers
+
+| You need | Call |
+|---|---|
+| What the agent knew before a decision | [`prior.recall(input)`](/typescript/recall) |
+| Write a decision, skips included | [`prior.record(input)`](/typescript/record) |
+| Prove a case only used the past | [`prior.replay(caseId, asOf)`](/typescript/reads) |
+| List and inspect cases | [`prior.cases.list / show / lineage`](/typescript/reads) |
+| Rules and playbooks | [`prior.memory.list / get / promote / revoke`](/typescript/reads) |
+| Check-back status | [`prior.checkbacks.list`](/typescript/reads) |
+| Keys | [`prior.keys.list / create / revoke`](/typescript/reads) |
+| The latest eval | [`prior.evals.latest(asOf)`](/typescript/reads) |
+| Wrap a swap function | [`prior.adapters.jupiter.wrap(fn)`](/typescript/adapters) |
+| Retry spilled writes now | [`prior.flush()`](/typescript/client#lifecycle) |
+
+## What it deliberately does not do
+
+These methods exist on the client and throw `RouteUnavailable`. They do not call the API and they do not run anything locally, so a typo in your loop cannot silently invent a result.
+
+| Call | Why it is unavailable |
+|---|---|
+| `Prior.local()` | The TypeScript package does not open SQLite |
+| `prior.consolidate()` | `POST /consolidate` is not served by this API |
+| `prior.leakTest()` | `POST /leak-test` is not served by this API |
+| `prior.evals.run()` | `POST /evals` is not served by this API. `evals.latest()` works |
+| `prior.subjects()` | `GET /subjects` is not in this client. Use `prior.get("/subjects", { as_of })` |
+| `prior.trace(traceId)` | `GET /traces/{id}` is not served by this API |
+
+## Coming from Python
+
+The names are the same in camelCase. A few things differ.
+
+| Python | TypeScript |
+|---|---|
+| `Prior.local(path, agent_id=...)` | No local mode. Use the API server |
+| `prior.recall(facts=..., as_of=...)` | `prior.recall({ facts, asOf })`. `asOf` is required, never defaulted to now |
+| `prior.record(action, instrument=..., seen_at=...)` | `prior.record({ action, instrument, seenAt, decidedAt, recordedAt })` |
+| `recall(k=5)` | Not supported. The route does not apply `k`, so passing it raises instead of pretending |
+| `subject="user_4821"` | `subject: "sub_..."`. The API stores `subject_id`, not an external subject |
+| `base_url` | `baseUrl`, and it must include the `/v1` prefix |
+
+<CardGroup cols={2}>
+  <Card title="Open a client" icon="settings" href="/typescript/client">Options, timeouts, spill and close.</Card>
+  <Card title="Recall" icon="search" href="/typescript/recall">Inputs, outputs and degraded results.</Card>
+  <Card title="Record" icon="pen-line" href="/typescript/record">Required fields, receipts and guarantees.</Card>
+  <Card title="Reads" icon="table" href="/typescript/reads">Cases, memory, check-backs and keys.</Card>
+  <Card title="Jupiter adapter" icon="plug" href="/typescript/adapters">Wrap a swap without leaking a signer.</Card>
+  <Card title="Errors" icon="alert-triangle" href="/typescript/errors">What throws, what retries, what spills.</Card>
+  <Card title="Type reference" icon="braces" href="/typescript/types">Every exported interface.</Card>
+  <Card title="REST API" icon="globe" href="/reference/api">The routes behind these calls.</Card>
+</CardGroup>

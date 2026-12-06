@@ -2,12 +2,12 @@
 
 Thin ESM client for the Prior HTTP API. Node 18+. It does not open SQLite, and it does not reimplement consolidation, the eval harness, or the time filter.
 
-`prior` is already an unrelated package on npm. This package is named `prior-sdk` because that name was free on 4 Dec 2026. It is not published.
+`prior` is already an unrelated package on npm. This package is named `prior-sdk` and is published as `prior-sdk` 0.1.0. The full guide is in [docs/typescript](../docs/typescript/index.mdx).
 
 ```ts
 import { Prior } from "prior-sdk";
 
-const prior = new Prior({ apiKey: process.env.PRIOR_API_KEY ?? "", baseUrl: "http://127.0.0.1:8000" });
+const prior = new Prior({ apiKey: process.env.PRIOR_API_KEY ?? "", baseUrl: "http://127.0.0.1:8000/v1" });
 
 const mem = await prior.recall({
   asOf: "2026-11-15T12:00:00Z",
@@ -41,6 +41,6 @@ Reads take `asOf`. A missing `asOf` throws. It is never filled with the current 
 
 `adapters.jupiter.wrap` calls your function and does not sign. A signer in the arguments stays in your function. It is not copied into the request. The wrapper reads only execution fields your function returned. It does not invent a price. Persisting that execution needs `POST /cases/{id}/execution`, which this API does not serve, so `lastRecording.recorded` is false and `lastRecording.error` is `RouteUnavailable`. A thrown swap error is re-raised.
 
-Record does not send `Idempotency-Key`. This API stores a hash of method, route, and body, then compares a retry to a hash of the body alone, so a retry with the header 409s forever. A flush that finds `conflict` on `id` counts as delivered, because the case id was already stored.
+Record does not send `Idempotency-Key`. Each record carries a client-generated case id, so a retry after a lost response comes back as `conflict` on `id`. A flush that sees that conflict counts the case as delivered, because the case id was already stored.
 
 Response fields match the JSON the server returns (`trace_id`, `items`, `next_cursor`). List rows are `items`, not a renamed `cases` array.

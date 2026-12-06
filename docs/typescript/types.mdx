@@ -1,0 +1,274 @@
+---
+title: "Type reference"
+description: "Every type prior-sdk exports: inputs, responses and adapters, with the exact fields the API returns."
+icon: "braces"
+---
+
+```ts
+import type {
+  PriorOptions, RecallInput, RecordInput, ListQuery,
+  Action, MarketKind, Instrument, Snapshot,
+  RecallResult, RuleView, Page, CaseJson, ExecutionJson,
+  RecordedCase, MemoryItem, ReplayAudit, ApiKeyJson,
+  SwapInput, Recording, Wrapped,
+} from "prior-sdk";
+```
+
+Field names in responses stay `snake_case`, exactly as the API returns them. Method names and input fields are `camelCase`.
+
+## Input types
+
+### PriorOptions
+
+| Field | Type | Default |
+|---|---|---|
+| `apiKey` | `string` | required |
+| `baseUrl` | `string?` | `https://api.prior.dev/v1` |
+| `timeoutMs` | `number?` | `300` |
+| `recordBudgetMs` | `number?` | `50` |
+| `strict` | `boolean?` | `false` |
+| `spillPath` | `string?` | `.prior/spill.jsonl` |
+| `retryIntervalMs` | `number \| null?` | `5000` |
+| `fetch` | `(input: string, init: RequestInit) => Promise<Response>?` | global `fetch` |
+
+### RecallInput
+
+| Field | Type |
+|---|---|
+| `asOf` | `Date \| string` |
+| `facts` | `Record<string, unknown>?` |
+| `instrument` | `Instrument?` |
+| `seenAt` | `Date \| string?` |
+| `subject` | `string?`, starts with `sub_` |
+| `timeoutMs` | `number?` |
+| `k` | `number?`. Passing it raises |
+
+### RecordInput
+
+| Field | Type |
+|---|---|
+| `action` | `Action` |
+| `synthetic` | `boolean` |
+| `instrument` | `Instrument` |
+| `seenAt` | `Date \| string` |
+| `decidedAt` | `Date \| string` |
+| `recordedAt` | `Date \| string` |
+| `facts` | `Record<string, unknown>?` |
+| `kind` | `MarketKind?` |
+| `subject` | `string?`, starts with `sub_` |
+| `reasoning` | `string?` |
+| `sizeUsd` | `number?` |
+| `knownAt` | `Date \| string?` |
+| `agentId` | `string?` |
+| `recall` | `RecallResult?` |
+
+### ListQuery
+
+| Field | Type | Sent as |
+|---|---|---|
+| `asOf` | `Date \| string` | `as_of` |
+| `outcome` | `string?` | `outcome` |
+| `label` | `string?` | `label` |
+| `subject` | `string?` | `subject` |
+| `kind` | `string?` | `kind` |
+| `action` | `string?` | `action` |
+| `mint` | `string?` | `mint` |
+| `symbol` | `string?` | `symbol` |
+| `status` | `string?` | `status` |
+| `from` | `Date \| string?` | `from` |
+| `to` | `Date \| string?` | `to` |
+| `needsReview` | `boolean?` | `needs_review` |
+| `scope` | `"agent" \| "subject"?` | `scope` |
+| `cursor` | `string?` | `cursor` |
+| `limit` | `number?` | `limit` |
+
+## Core enums
+
+```ts
+type Action = "buy" | "sell" | "skip" | "bet_yes" | "bet_no" | "open_long" | "open_short" | "close";
+
+type MarketKind = "spot" | "prediction" | "perp";
+```
+
+### Instrument
+
+| Field | Type | Notes |
+|---|---|---|
+| `mint` | `string` | Required at runtime |
+| `symbol` | `string` | Required at runtime |
+| `chain` | `string?` | Defaults to `solana` |
+| `market_id` | `string \| null?` | Defaults to `null` |
+| `venue` | `string \| null?` | Defaults to `null` |
+
+### Snapshot
+
+| Field | Type |
+|---|---|
+| `seen_at` | `string` |
+| `facts` | `Record<string, unknown>` |
+
+## Recall types
+
+### RuleView
+
+| Field | Type |
+|---|---|
+| `id` | `string` |
+| `handle` | `string`, such as `R-14` |
+| `version` | `number` |
+| `kind` | `string` |
+| `effect` | `{ type: string; value?: number \| null }` |
+| `text` | `string` |
+| `matched` | `boolean` |
+| `known_at` | `string` |
+| `subject_id` | `string \| null` |
+
+### RecallResult
+
+| Field | Type |
+|---|---|
+| `trace_id` | `string` |
+| `as_of` | `string` |
+| `decision_hint` | `"skip" \| "proceed" \| null` |
+| `rules` | `RuleView[]` |
+| `playbooks` | `RuleView[]` |
+| `similar_cases` | `unknown[]` |
+| `retrieved` | `{ type: "rule" \| "playbook" \| "case"; id: string; known_at: string; matched: boolean \| null; score: number \| null }[]` |
+| `max_known_at` | `string \| null` |
+| `degraded` | `boolean` |
+| `reason` | `string?`, client-only |
+
+## Response types
+
+### Page
+
+```ts
+interface Page<T> {
+  items: T[];
+  next_cursor: string | null;
+  trace_id: string;
+}
+```
+
+### CaseJson
+
+| Field | Type |
+|---|---|
+| `id` | `string` |
+| `trace_id` | `string` |
+| `agent_id` | `string` |
+| `subject_id` | `string \| null` |
+| `env` | `string` |
+| `kind` | `MarketKind` |
+| `action` | `Action` |
+| `instrument` | `Instrument` |
+| `snapshot` | `Snapshot` |
+| `decided_at` | `string` |
+| `recorded_at` | `string` |
+| `known_at` | `string` |
+| `reasoning` | `string \| null` |
+| `synthetic` | `boolean` |
+| `inputs` | `string[]` |
+| `size` | `{ quote_ccy: string; quote_amount: number; leverage?: number \| null; probability?: number \| null } \| null` |
+| `recalled` | `{ trace_id: string; cutoff: string; retrieved: RecallResult["retrieved"]; max_known_at: string \| null } \| null` |
+| `execution` | `ExecutionJson \| null` |
+| `check_backs` | `unknown[]` |
+| `outcome` | `{ status: string; label?: string; [key: string]: unknown } \| null` |
+
+### ExecutionJson
+
+| Field | Type |
+|---|---|
+| `status` | `string?` |
+| `quote_price` | `number \| null?` |
+| `fill_price` | `number \| null?` |
+| `slippage_pct` | `number \| null?` |
+| `fees_usd` | `number \| null?` |
+| `tx_sig` | `string \| null?` |
+| `filled_pct` | `number \| null?` |
+
+### RecordedCase
+
+The server case, plus the receipt flags.
+
+| Field | Type |
+|---|---|
+| `id` | `string` |
+| `trace_id` | `string` |
+| `action` | `string` |
+| `accepted` | `boolean` |
+| `queued` | `boolean` |
+| `spilled` | `boolean` |
+| `error` | `string \| null` |
+| `agent_id` | `string?` |
+| `synthetic` | `boolean?` |
+| `instrument` | `Instrument?` |
+| `snapshot` | `Snapshot?` |
+| `kind` | `MarketKind?` |
+| `decided_at` | `string?` |
+| `recorded_at` | `string?` |
+| `known_at` | `string?` |
+| `reasoning` | `string \| null?` |
+| `outcome` | `CaseJson["outcome"]?` |
+
+### MemoryItem
+
+| Field | Type |
+|---|---|
+| `id` | `string` |
+| `handle` | `string` |
+| `agent_id` | `string` |
+| `kind` | `"rule" \| "playbook"` |
+| `version` | `number` |
+| `status` | `string` |
+| `text` | `string` |
+| `known_at` | `string` |
+| `valid_from` | `string` |
+| `valid_to` | `string \| null` |
+| `subject_id` | `string \| null` |
+| `evidence` | `string[]` |
+| `synthetic` | `boolean` |
+
+### ReplayAudit
+
+| Field | Type |
+|---|---|
+| `trace_id` | `string` |
+| `case_id` | `string` |
+| `cutoff` | `string` |
+| `replay_match` | `boolean` |
+| `passed` | `boolean` |
+| `violations` | `{ detail: string }[]` |
+| `objects_touched` | `number` |
+| `objects` | `{ type: string; id: string; known_at: string }[]` |
+| `excluded_as_future` | `Record<string, number>` |
+| `max_known_at` | `string \| null` |
+
+### ApiKeyJson
+
+| Field | Type |
+|---|---|
+| `id` | `string` |
+| `name` | `string` |
+| `prefix` | `string` |
+| `env` | `"test" \| "live"` |
+| `scopes` | `string[]` |
+| `agent_id` | `string` |
+| `created_at` | `string` |
+| `known_at` | `string` |
+| `revoked_at` | `string \| null` |
+| `synthetic` | `boolean` |
+| `token` | `string?`, present only at creation |
+
+## Adapter types
+
+| Type | Shape |
+|---|---|
+| `SwapInput` | `{ case?: { id?: string }; caseId?: string; inputMint?: string; outputMint?: string; amount?: number \| string; [key: string]: unknown }` |
+| `Recording` | `{ recorded: boolean; route: string; execution: ExecutionJson \| null; error: RouteUnavailable \| ApiError \| PriorValidationError \| TransportError \| null }` |
+| `Wrapped<T>` | `((input: SwapInput) => Promise<T>) & { lastRecording: Recording \| null }` |
+
+<CardGroup cols={2}>
+  <Card title="Recall" icon="search" href="/typescript/recall">How to read a result.</Card>
+  <Card title="Data model" icon="database" href="/reference/data-model">Cases, outcomes, rules and evidence.</Card>
+</CardGroup>
