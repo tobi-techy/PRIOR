@@ -32,6 +32,7 @@ from prior.core.time import as_utc, format_utc
 from prior.mcp import quota
 from prior.sdk.time import parse_cutoff
 from prior.services.consolidate import promotable
+from prior.services.executions import append_execution
 from prior.store import Store
 
 _LIMIT = 50
@@ -100,6 +101,7 @@ class _Execution(PriorModel):
     fees_usd: float | None = None
     tx_sig: str | None = None
     recorded_by: str | None = None
+    # Accepted and ignored: the store stamps known_at, so a client cannot back-date an execution.
     known_at: UtcDateTime | None = None
 
 
@@ -331,6 +333,7 @@ def prior_log(
     agent_id: str,
     case_id: str,
     execution: dict[str, Any],
+    key: ApiKey | None = None,
 ) -> dict[str, Any]:
     if not case_id:
         raise PriorError("invalid_request", "case_id is required", field="case_id")
@@ -340,32 +343,21 @@ def prior_log(
         args = _Execution.model_validate(execution)
     except ValidationError as exc:
         raise _invalid(exc) from exc
-    now = datetime.now(timezone.utc)
-    known = as_utc(args.known_at) if args.known_at is not None else now
-    case = store.get_case(case_id, known)
-    if case is None or case.agent_id != agent_id:
-        raise PriorError("not_found", f"no case {case_id}", field="case_id")
-    row = Execution(
-        case_id=case.id,
-        version=(case.execution.version if case.execution is not None else 0) + 1,
-        status=args.status,
-        fills=args.fills,
-        filled_pct=args.filled_pct,
-        quote_price=args.quote_price,
-        fill_price=args.fill_price,
-        slippage_pct=args.slippage_pct,
-        fees_usd=args.fees_usd,
-        tx_sig=args.tx_sig,
-        recorded_by=args.recorded_by,
-        known_at=known,
-        synthetic=case.synthetic,
+    record = store.decision_record(case_id)
+    # The server owns the clock: a client-supplied known_at cannot back-date an execution. The
+    # signature check and de-duplication are the REST route's, so both surfaces agree on one row.
+    row, _ = append_execution(
+        store,
+        case_id=case_id,
+        agent_id=agent_id,
+        body=args.model_dump(exclude_none=True),
+        synthetic=key.synthetic if key is not None else record.synthetic,
     )
-    store.record_execution(row)
     return {
         "case_id": row.case_id,
         "version": row.version,
         "status": row.status,
-        "trace_id": case.trace_id,
+        "trace_id": record.trace_id,
     }
 
 
@@ -585,6 +577,7 @@ def call_tool(
             agent_id=arguments["agent_id"],
             case_id=arguments["case_id"],
             execution=arguments["execution"],
+            key=key,
         )
     elif name == "prior_rules":
         result = prior_rules(
@@ -828,7 +821,9 @@ TOOLS: dict[str, dict[str, Any]] = {
         "Log execution",
         (
             "Call after the trade. Appends one execution version to a case this agent owns and never edits the case. "
-            "Read the decision first: prior_check returns the case id."
+            "Read the decision first: prior_check returns the case id. The server stamps known_at. "
+            "A tx_sig must be a base58 Solana signature of 87 or 88 characters, and the same signature twice "
+            "returns the row already stored."
         ),
         {
             "agent_id": _STRING,
@@ -845,7 +840,6 @@ TOOLS: dict[str, dict[str, Any]] = {
                     "fees_usd": {"type": "number"},
                     "tx_sig": _STRING,
                     "recorded_by": _STRING,
-                    "known_at": _STRING,
                 },
                 "required": ["status"],
             },

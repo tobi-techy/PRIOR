@@ -437,6 +437,50 @@ class LogTests(unittest.TestCase):
         self.assertEqual(raised.exception.type, "invalid_request")
         self.assertIsNone(self.store.get_case(self.case_id, T0).execution)
 
+    def test_log_ignores_a_client_supplied_known_at(self) -> None:
+        back_dated = (T0 - timedelta(days=30)).isoformat()
+        prior_log(
+            self.store,
+            agent_id=AGENT,
+            case_id=self.case_id,
+            execution={"status": "filled", "known_at": back_dated, "recorded_by": "fixture"},
+        )
+        stored = self.store.get_case(self.case_id, _now()).execution
+        self.assertIsNotNone(stored)
+        self.assertGreater(stored.known_at, T0)
+        self.assertEqual(len(self.store.executions(self.case_id)), 1)
+
+    def test_log_refuses_a_tx_sig_that_is_not_a_signature(self) -> None:
+        for bad in ("sig-from-caller", "0OIl", "5" * 86):
+            with self.assertRaises(PriorError) as raised:
+                prior_log(
+                    self.store,
+                    agent_id=AGENT,
+                    case_id=self.case_id,
+                    execution={"status": "filled", "tx_sig": bad},
+                )
+            self.assertEqual(raised.exception.type, "invalid_signature", bad)
+            self.assertEqual(raised.exception.field, "tx_sig")
+        self.assertIsNone(self.store.get_case(self.case_id, _now()).execution)
+
+    def test_log_returns_the_row_already_stored_for_a_repeated_signature(self) -> None:
+        signature = "5" * 88
+        first = prior_log(
+            self.store,
+            agent_id=AGENT,
+            case_id=self.case_id,
+            execution={"status": "filled", "tx_sig": signature, "fill_price": 1.0},
+        )
+        repeat = prior_log(
+            self.store,
+            agent_id=AGENT,
+            case_id=self.case_id,
+            execution={"status": "filled", "tx_sig": signature, "fill_price": 999.0},
+        )
+        self.assertEqual(repeat, first)
+        self.assertEqual(len(self.store.executions(self.case_id)), 1)
+        self.assertEqual(self.store.get_case(self.case_id, _now()).execution.fill_price, 1.0)
+
 
 class RuleWriteTests(unittest.TestCase):
     def setUp(self) -> None:
