@@ -94,6 +94,7 @@ export interface CaseJson {
 }
 
 export interface ExecutionJson {
+  version?: number;
   status?: string;
   quote_price?: number | null;
   fill_price?: number | null;
@@ -101,6 +102,7 @@ export interface ExecutionJson {
   fees_usd?: number | null;
   tx_sig?: string | null;
   filled_pct?: number | null;
+  explorer_url?: string | null;
 }
 
 /** Server case plus client flags. accepted is false when the store has not confirmed the write. */
@@ -165,4 +167,221 @@ export interface ApiKeyJson {
   revoked_at: string | null;
   synthetic: boolean;
   token?: string;
+}
+
+export type ExecutionStatus = "filled" | "failed" | "partial" | "not_sent";
+
+export interface Fill {
+  qty: number;
+  price: number;
+  at: string;
+}
+
+/** What POST /cases/{id}/execution accepts. `status` is the one required field. */
+export interface ExecutionInput {
+  status: ExecutionStatus;
+  fills?: Fill[];
+  filledPct?: number;
+  quotePrice?: number;
+  fillPrice?: number;
+  slippagePct?: number;
+  feesUsd?: number;
+  txSig?: string;
+  recordedBy?: string;
+}
+
+/** A stored execution version. `explorer_url` is the server's link for `tx_sig`, null without one. */
+export interface ExecutionRecord {
+  case_id: string;
+  version: number;
+  status: ExecutionStatus;
+  fills: Fill[];
+  filled_pct: number | null;
+  quote_price: number | null;
+  fill_price: number | null;
+  slippage_pct: number | null;
+  fees_usd: number | null;
+  tx_sig: string | null;
+  recorded_by: string | null;
+  known_at: string;
+  synthetic: boolean;
+  explorer_url: string | null;
+}
+
+export interface SimilarCase {
+  case_id: string;
+  symbol: string;
+  similarity: number;
+  action: Action;
+  label: string | null;
+  excess_return_pct: number | null;
+  settled_at: string | null;
+}
+
+export interface RuleStatsJson {
+  fires_7d: number[];
+  fired: number;
+  excess_30d_pct: number | null;
+  [key: string]: unknown;
+}
+
+export interface RuleVersionJson extends MemoryItem {
+  change: { change: string; at: string; known_at: string } | null;
+}
+
+/** A rule row: the newest version plus its lineage, evidence and the gate's own numbers. */
+export interface RuleJson {
+  id: string;
+  rule_id: string;
+  handle: string;
+  agent_id: string;
+  subject_id: string | null;
+  kind: string;
+  status: string;
+  version: number;
+  text: string;
+  condition: unknown;
+  effect: { type: string; value?: number | null };
+  evidence: string[];
+  evidence_count: number;
+  valid_from: string;
+  valid_to: string | null;
+  known_at: string;
+  synthetic: boolean;
+  stats: RuleStatsJson;
+  versions: RuleVersionJson[];
+}
+
+export interface RuleQuery {
+  asOf: Date | string;
+  kind?: string;
+  status?: string;
+  subject?: string;
+  q?: string;
+  scope?: "agent" | "subject";
+  cursor?: string;
+  limit?: number;
+}
+
+export interface MetricJson {
+  value: number;
+  previous: number;
+  delta: number;
+}
+
+/** GET /overview: the console's first screen, every number sliced at as_of. */
+export interface OverviewJson {
+  as_of: string;
+  window: string;
+  metrics: Record<"trades_taken" | "trades_skipped" | "win_rate" | "losses_avoided_usd", MetricJson>;
+  daily_saved: unknown[];
+  memory_health: Record<string, unknown>;
+  needs_input: unknown[];
+  changes: unknown[];
+  recent_decisions: CaseJson[];
+}
+
+export interface UsageRow {
+  id: string;
+  day: string;
+  key_id: string;
+  key_name: string | null;
+  prefix: string | null;
+  calls: number;
+  errors: number;
+}
+
+export interface UsageSummary {
+  period: { start: string; end: string };
+  plan: { id: string; name: string } | null;
+  used: { cases: number; calls_today: number; errors_today: number };
+  [key: string]: unknown;
+}
+
+export interface EvalRow {
+  id: string;
+  dataset: string | null;
+  mode: string | null;
+  known_at: string;
+  cases: number | null;
+  prior_minus_no_memory_pct: number | null;
+  ci_low: number | null;
+  ci_high: number | null;
+}
+
+export interface EvalReport {
+  id: string;
+  dataset: string | null;
+  mode: string | null;
+  arms: unknown[];
+  cases: number | null;
+  series: unknown[] | null;
+  holdout: Record<string, Record<string, number | null>>;
+  deltas: Record<string, Record<string, number | null>>;
+  disagreements: string[];
+  known_at: string;
+  trace_id: string | null;
+  synthetic: boolean;
+}
+
+/** A run that has been claimed: 202 with an id the caller polls through evals.get. */
+export interface EvalRun {
+  id: string;
+  status: "running" | "done" | "failed";
+}
+
+export interface AdapterRow {
+  id: string;
+  name: string;
+  status: string;
+  last_status: string;
+  last_sync: string | null;
+  readings: number;
+  failed: number;
+}
+
+export interface WhoamiJson {
+  key: { id: string; name: string; prefix: string; env: "test" | "live"; scopes: string[] };
+  agent: {
+    id: string;
+    name: string;
+    created_at: string | null;
+    cases: number;
+    first_case_at: string | null;
+    last_case_at: string | null;
+  };
+  owner: { name: string | null; email: string | null };
+  account: { id: string; email: string | null; name: string | null } | null;
+  plan: { id: string; name: string } | null;
+  server: { version: string; as_of: string };
+}
+
+export interface ProvisionedAccount {
+  id: string;
+  external_id: string;
+  email: string | null;
+  name: string | null;
+  created_at: string;
+}
+
+export interface ProvisionedAgent {
+  id: string;
+  name: string;
+  created_at: string;
+  cases?: number;
+}
+
+export interface SessionKeyJson {
+  token: string;
+  key_id: string;
+  expires_at: string;
+}
+
+export interface GuestSandboxJson {
+  agent_id: string;
+  status: "building" | "ready";
+  poll_after_ms?: number;
+  token?: string;
+  key_id?: string;
+  expires_at?: string;
 }

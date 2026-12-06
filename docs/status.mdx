@@ -22,7 +22,7 @@ Prior is being built in the open for the Solana Perps and Prediction hackathon. 
 | Learning gate and kill switch | Merged · #23 |
 | TypeScript client | Merged · #19 |
 | Packaging and publish-from-a-tag | Merged · #20, #80. `prior-sdk` 0.1.0 published to PyPI and npm from `v0.1.0` |
-| Console | API merged · #22, #77, #81, #82, #83, #84. UI wiring next |
+| Console | API merged · #22, #77, #81, #82, #83, #84, #85, #86, #87, #88, #89, #91, #97, #98, #99, #102. UI wiring next |
 | MCP server | Merged · #18 (stdio) and #31 (HTTP) |
 | Replay benchmark, 542 cases | Merged · #45 |
 | Jupiter Predict prediction set, 2363 cases | Merged · #72 |
@@ -34,6 +34,9 @@ Prior is being built in the open for the Solana Perps and Prediction hackathon. 
 <Update label="5 Dec 2026" description="Published to PyPI and npm, console API, Fly.io">
 - `prior-sdk` 0.1.0 published to PyPI and npm from the `v0.1.0` tag (#80). `pip install prior-sdk` and `npm install prior-sdk` now work.
 - Console API: `whoami` and named agents (#83), check-backs joined with their case, prices and judgement (#82), a cases list that sorts, searches and pages on the server (#81), overview replay counts from stored audits (#77), and an indexed store (#84).
+- More console API: similar cases and the stored recall trace for every decision (#85, #97), subject address, excess vs SOL and last trade (#86), a usage summary with plan limits (#87), key creator and last use (#88), rule stats and rejecting a proposal (#89), and eval history with a run that streams progress (#91).
+- Accounts, a service-only `provision` scope and short-lived session keys (#98). Key kinds, `account` on `whoami`, 20 new keys per agent per hour, and evals scoped to their agent (#99).
+- Guest sandboxes: one-hour guest keys on a copy of the demo agent, a ready pool, per-key rate limits, and `prior demo seed`, `warm` and `reap` (#102).
 - A Fly.io config that runs the API and the worker on one volume (#63). `PRIOR_CONSOLE_ORIGIN` takes a comma-separated list (#73).
 - A 2363-case Jupiter Predict prediction set (#72).
 - An accepted playbook now reaches the live decision, and blanket conditions are refused (#74).

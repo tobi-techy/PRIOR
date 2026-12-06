@@ -32,8 +32,12 @@ primary_region = "lhr"
     interval = "30s"
     method = "GET"
     path = "/health"
-    timeout = "5s"
+    # The worker's live tick is a burst of network work on the same 1x CPU; a 5s check
+    # pulled the machine out of rotation mid-tick.
+    timeout = "10s"
 
 [[vm]]
+  # The API and the worker share this machine and its volume. At 512 MB the kernel
+  # killed the worker (anon-rss ~227 MB) while the API held its own share.
   size = "shared-cpu-1x"
-  memory = "512mb"
+  memory = "1gb"

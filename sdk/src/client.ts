@@ -7,16 +7,32 @@ import type {
   Action,
   ApiKeyJson,
   CaseJson,
+  EvalReport,
+  EvalRow,
+  EvalRun,
+  ExecutionInput,
+  ExecutionRecord,
+  GuestSandboxJson,
   Instrument,
   MarketKind,
   MemoryItem,
+  OverviewJson,
   Page,
+  ProvisionedAccount,
+  ProvisionedAgent,
   RecallResult,
   RecordedCase,
   ReplayAudit,
+  RuleJson,
+  RuleQuery,
   RuleView,
+  SessionKeyJson,
+  SimilarCase,
+  UsageRow,
+  UsageSummary,
+  WhoamiJson,
 } from "./types.js";
-import { JupiterAdapter } from "./adapters.js";
+import { Adapters } from "./adapters.js";
 
 const ACTIONS = new Set<Action>([
   "buy",
@@ -30,6 +46,7 @@ const ACTIONS = new Set<Action>([
 ]);
 const KINDS = new Set<MarketKind>(["spot", "prediction", "perp"]);
 const RECORD_TIMEOUT_MS = 10_000;
+const READ_TIMEOUT_MS = 10_000;
 
 export interface PriorOptions {
   apiKey: string;
@@ -106,7 +123,10 @@ export class Prior {
   readonly checkbacks: Checkbacks;
   readonly keys: Keys;
   readonly evals: Evals;
-  readonly adapters: { jupiter: JupiterAdapter };
+  readonly rules: Rules;
+  readonly usage: Usage;
+  readonly provision: Provision;
+  readonly adapters: Adapters;
 
   private readonly http: Http;
   private readonly spillPath: string;
@@ -129,7 +149,10 @@ export class Prior {
     this.checkbacks = new Checkbacks(this);
     this.keys = new Keys(this);
     this.evals = new Evals(this);
-    this.adapters = { jupiter: new JupiterAdapter(this) };
+    this.rules = new Rules(this);
+    this.usage = new Usage(this);
+    this.provision = new Provision(this);
+    this.adapters = new Adapters(this);
     const interval = options.retryIntervalMs === undefined ? 5_000 : options.retryIntervalMs;
     if (interval !== null && interval > 0) {
       this.timer = setInterval(() => {
@@ -164,7 +187,7 @@ export class Prior {
       try {
         await this.http.request({
           method: "POST",
-          path: "/cases",
+          path: item.route,
           body: item.body,
           timeoutMs: RECORD_TIMEOUT_MS,
         });
@@ -271,13 +294,18 @@ export class Prior {
     throw new RouteUnavailable("POST", "/leak-test");
   }
 
-  subjects(): never {
-    throw new RouteUnavailable("GET", "/subjects");
+  /** The key that called, the agent it is scoped to, and the server's clock. No as_of: the route reads now. */
+  async whoami(): Promise<WhoamiJson> {
+    const payload = await this.get("/whoami", {});
+    return payload as unknown as WhoamiJson;
   }
 
-  trace(traceId: string): never {
-    void traceId;
-    throw new RouteUnavailable("GET", "/traces/{id}");
+  async overview(query: { asOf: Date | string; window?: "24h" | "7d" | "30d" }): Promise<OverviewJson> {
+    const payload = await this.get("/overview", {
+      as_of: requireAsOf(query.asOf),
+      window: query.window,
+    });
+    return payload as unknown as OverviewJson;
   }
 
   async get(path: string, query: Record<string, string | number | boolean | undefined>): Promise<Record<string, unknown>> {
@@ -298,6 +326,25 @@ export class Prior {
       timeoutMs: RECORD_TIMEOUT_MS,
     });
     return asObject(result.body, path);
+  }
+
+  async getPage<T>(
+    path: string,
+    query: Record<string, string | number | boolean | undefined>,
+    map: (item: Record<string, unknown>) => T,
+  ): Promise<Page<T>> {
+    const payload = await this.http.request({
+      method: "GET",
+      path,
+      query,
+      timeoutMs: READ_TIMEOUT_MS,
+    });
+    return parsePage(asObject(payload.body, path), map);
+  }
+
+  /** Keep a write that failed for a reason worth retrying, tagged with the route that replays it. */
+  async retryLater(route: string, body: Record<string, unknown>, error: unknown): Promise<void> {
+    await appendSpill(this.spillPath, body, publicError(error), route);
   }
 
   private async recordBody(caseId: string, traceId: string, input: RecordInput): Promise<RecordedCase> {
@@ -429,6 +476,39 @@ export class Cases {
     });
     return parsePage(payload, (item) => item);
   }
+
+  /** The neighbours the recall arm would have compared this case with. */
+  async similar(caseId: string, asOf: Date | string, k?: number): Promise<Page<SimilarCase>> {
+    if (!caseId) throw new PriorValidationError("case_id is required");
+    return this.client.getPage(
+      `/cases/${encodeURIComponent(caseId)}/similar`,
+      { as_of: requireAsOf(asOf), k },
+      (item) => item as unknown as SimilarCase,
+    );
+  }
+
+  /** Append one execution version. A repeated txSig returns the row already stored, not a new version. */
+  async recordExecution(caseId: string, input: ExecutionInput): Promise<ExecutionRecord> {
+    if (!caseId) throw new PriorValidationError("case_id is required");
+    const payload = await this.client.post(
+      `/cases/${encodeURIComponent(caseId)}/execution`,
+      executionFields(input),
+    );
+    return payload as unknown as ExecutionRecord;
+  }
+}
+
+function executionFields(input: ExecutionInput): Record<string, unknown> {
+  const body: Record<string, unknown> = { status: input.status };
+  if (input.fills !== undefined) body.fills = input.fills;
+  if (input.filledPct !== undefined) body.filled_pct = input.filledPct;
+  if (input.quotePrice !== undefined) body.quote_price = input.quotePrice;
+  if (input.fillPrice !== undefined) body.fill_price = input.fillPrice;
+  if (input.slippagePct !== undefined) body.slippage_pct = input.slippagePct;
+  if (input.feesUsd !== undefined) body.fees_usd = input.feesUsd;
+  if (input.txSig !== undefined) body.tx_sig = input.txSig;
+  if (input.recordedBy !== undefined) body.recorded_by = input.recordedBy;
+  return body;
 }
 
 export class Memory {
@@ -488,13 +568,163 @@ export class Keys {
 export class Evals {
   constructor(private readonly client: Prior) {}
 
-  async latest(asOf: Date | string): Promise<Record<string, unknown>> {
-    return this.client.get("/evals/latest", { as_of: requireAsOf(asOf) });
+  async list(query: { asOf: Date | string; limit?: number; cursor?: string }): Promise<Page<EvalRow>> {
+    return this.client.getPage(
+      "/evals",
+      { as_of: requireAsOf(query.asOf), limit: query.limit, cursor: query.cursor },
+      (item) => item as unknown as EvalRow,
+    );
   }
 
-  /** No eval-run route. Does not run the harness in this process. */
-  run(): never {
-    throw new RouteUnavailable("POST", "/evals");
+  async get(evalId: string): Promise<EvalReport | EvalRun> {
+    if (!evalId) throw new PriorValidationError("eval id is required");
+    const payload = await this.client.get(`/evals/${encodeURIComponent(evalId)}`, {});
+    return payload as unknown as EvalReport | EvalRun;
+  }
+
+  async latest(asOf: Date | string): Promise<EvalReport> {
+    const payload = await this.client.get("/evals/latest", { as_of: requireAsOf(asOf) });
+    return payload as unknown as EvalReport;
+  }
+
+  /**
+   * Claim a walk-forward run on the server. It answers 202 with an id; poll it with evals.get.
+   * This client does not run the harness in this process.
+   */
+  async run(query: { asOf: Date | string }): Promise<EvalRun> {
+    const payload = await this.client.post(`/evals/run?as_of=${encodeURIComponent(requireAsOf(query.asOf))}`, {});
+    return payload as unknown as EvalRun;
+  }
+}
+
+export class Rules {
+  constructor(private readonly client: Prior) {}
+
+  async list(query: RuleQuery): Promise<Page<RuleJson>> {
+    return this.client.getPage(
+      "/rules",
+      {
+        as_of: requireAsOf(query.asOf),
+        kind: query.kind,
+        status: query.status,
+        subject: query.subject,
+        q: query.q,
+        scope: query.scope,
+        cursor: query.cursor,
+        limit: query.limit,
+      },
+      (item) => item as unknown as RuleJson,
+    );
+  }
+
+  async get(ruleId: string, asOf: Date | string): Promise<RuleJson> {
+    if (!ruleId) throw new PriorValidationError("rule id is required");
+    const payload = await this.client.get(`/rules/${encodeURIComponent(ruleId)}`, { as_of: requireAsOf(asOf) });
+    return payload as unknown as RuleJson;
+  }
+
+  async approve(ruleId: string): Promise<MemoryItem> {
+    return this.decide(ruleId, "approve");
+  }
+
+  async pause(ruleId: string): Promise<MemoryItem> {
+    return this.decide(ruleId, "pause");
+  }
+
+  async reject(ruleId: string): Promise<MemoryItem> {
+    return this.decide(ruleId, "reject");
+  }
+
+  private async decide(ruleId: string, action: "approve" | "pause" | "reject"): Promise<MemoryItem> {
+    if (!ruleId) throw new PriorValidationError("rule id is required");
+    const payload = await this.client.post(`/rules/${encodeURIComponent(ruleId)}/${action}`, {});
+    return payload as unknown as MemoryItem;
+  }
+}
+
+export class Usage {
+  constructor(private readonly client: Prior) {}
+
+  async get(query: { asOf: Date | string; limit?: number; cursor?: string }): Promise<Page<UsageRow>> {
+    return this.client.getPage(
+      "/usage",
+      { as_of: requireAsOf(query.asOf), limit: query.limit, cursor: query.cursor },
+      (item) => item as unknown as UsageRow,
+    );
+  }
+
+  async summary(asOf: Date | string): Promise<UsageSummary> {
+    const payload = await this.client.get("/usage/summary", { as_of: requireAsOf(asOf) });
+    return payload as unknown as UsageSummary;
+  }
+}
+
+/** Account, agent and session-key provisioning. Only a `provision` key can call these routes. */
+export class Provision {
+  readonly guestSandbox: GuestSandbox;
+
+  constructor(private readonly client: Prior) {
+    this.guestSandbox = new GuestSandbox(client);
+  }
+
+  async createAccount(input: { externalId: string; email?: string; name?: string }): Promise<ProvisionedAccount> {
+    if (!input.externalId) throw new PriorValidationError("external_id is required");
+    const body: Record<string, unknown> = { external_id: input.externalId };
+    if (input.email !== undefined) body.email = input.email;
+    if (input.name !== undefined) body.name = input.name;
+    return (await this.client.post("/provision/accounts", body)) as unknown as ProvisionedAccount;
+  }
+
+  async listAgents(accountId: string): Promise<ProvisionedAgent[]> {
+    if (!accountId) throw new PriorValidationError("account id is required");
+    const payload = await this.client.get(`/provision/accounts/${encodeURIComponent(accountId)}/agents`, {});
+    const items = payload.items;
+    return Array.isArray(items) ? (items as ProvisionedAgent[]) : [];
+  }
+
+  async createAgent(accountId: string, input: { name: string }): Promise<ProvisionedAgent> {
+    if (!accountId) throw new PriorValidationError("account id is required");
+    if (!input.name) throw new PriorValidationError("name is required");
+    const payload = await this.client.post(`/provision/accounts/${encodeURIComponent(accountId)}/agents`, {
+      name: input.name,
+    });
+    return payload as unknown as ProvisionedAgent;
+  }
+
+  async mintSessionKey(input: {
+    accountId: string;
+    agentId: string;
+    ttlSeconds?: number;
+  }): Promise<SessionKeyJson> {
+    if (!input.accountId) throw new PriorValidationError("account id is required");
+    if (!input.agentId) throw new PriorValidationError("agent id is required");
+    const body: Record<string, unknown> = { account_id: input.accountId, agent_id: input.agentId };
+    if (input.ttlSeconds !== undefined) body.ttl_seconds = input.ttlSeconds;
+    return (await this.client.post("/provision/session-keys", body)) as unknown as SessionKeyJson;
+  }
+
+  async revokeSessionKey(keyId: string): Promise<{ id: string; revoked_at: string }> {
+    if (!keyId) throw new PriorValidationError("key id is required");
+    const payload = await this.client.post(`/provision/session-keys/${encodeURIComponent(keyId)}/revoke`, {});
+    return payload as unknown as { id: string; revoked_at: string };
+  }
+}
+
+export class GuestSandbox {
+  constructor(private readonly client: Prior) {}
+
+  /** A ready sandbox answers 201 with a token; an empty pool answers 202 with an id to poll. */
+  async create(input: { agentId?: string } = {}): Promise<GuestSandboxJson> {
+    const body: Record<string, unknown> = {};
+    if (input.agentId !== undefined) body.agent_id = input.agentId;
+    const payload = await this.client.post("/provision/guest-sandbox", body);
+    return payload as unknown as GuestSandboxJson;
+  }
+
+  async status(agentId: string): Promise<GuestSandboxJson> {
+    if (!agentId) throw new PriorValidationError("agent id is required");
+    const payload = await this.client.get(`/provision/guest-sandbox/${encodeURIComponent(agentId)}`, {});
+    return payload as unknown as GuestSandboxJson;
   }
 }
 
