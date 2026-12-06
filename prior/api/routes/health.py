@@ -16,7 +16,7 @@ from datetime import datetime, timezone
 from fastapi.responses import JSONResponse
 
 from prior.api.routes.common import Context
-from prior.core.models import Heartbeat, Outcome
+from prior.core.models import Heartbeat
 from prior.core.time import as_utc, format_utc
 from prior.store.sqlite import Store
 
@@ -70,15 +70,7 @@ def _within(cycle: datetime, now: datetime) -> bool:
 
 
 def _case_counts(store: Store, now: datetime) -> tuple[int, int]:
-    cases = store.cases(now)
-    latest: dict[str, Outcome] = {}
-    for outcome in store.outcomes(now):
-        held = latest.get(outcome.case_id)
-        if held is None or outcome.version > held.version:
-            latest[outcome.case_id] = outcome
-    known = {case.id for case in cases}
-    settled = sum(1 for case_id, outcome in latest.items() if case_id in known and outcome.status == "settled")
-    return len(cases), settled
+    return store.case_totals(now)
 
 
 def _stamp(value: datetime | None) -> str | None:

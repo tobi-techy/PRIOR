@@ -484,6 +484,29 @@ class Store:
             )
         return self._decoded[1]
 
+    def case_totals(self, as_of: datetime) -> tuple[int, int]:
+        """Recorded and settled counts from the tables alone, for a liveness path that must stay cheap.
+
+        `cases()` decodes the whole store and decorates every case; on a large corpus that costs more
+        than a health check is allowed to take, so the counts come from two indexed queries instead.
+        """
+        cutoff = as_utc(as_of).isoformat()
+        recorded = self._conn.execute(
+            "SELECT COUNT(*) AS n FROM cases WHERE known_at <= ?", (cutoff,)
+        ).fetchone()["n"]
+        settled = self._conn.execute(
+            "SELECT COUNT(*) AS n FROM outcomes AS o"
+            " JOIN cases AS c ON c.id = o.case_id"
+            " WHERE o.known_at <= ? AND c.known_at <= ?"
+            " AND o.version = ("
+            "  SELECT MAX(version) FROM outcomes AS newer"
+            "  WHERE newer.case_id = o.case_id AND newer.known_at <= ?"
+            " )"
+            " AND json_extract(o.payload, '$.status') = 'settled'",
+            (cutoff, cutoff, cutoff),
+        ).fetchone()["n"]
+        return recorded, settled
+
     def cases(self, as_of: datetime) -> tuple[Case, ...]:
         return self.visible_at(as_of).cases
 
