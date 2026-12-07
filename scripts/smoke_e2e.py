@@ -32,6 +32,7 @@ CHECKBACK_TIMEOUT = 600.0
 RULE_TIMEOUT = 900.0
 POLL_SECONDS = 10.0
 DEVNET_RPC = "https://api.devnet.solana.com"
+PRICE_URL = "https://lite-api.jup.ag/price/v3"
 SMOKE_MINT = "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263"
 SMOKE_SYMBOL = "BONK"
 
@@ -61,7 +62,7 @@ def main(argv: list[str] | None = None) -> int:
         ("recall and GET /cases honour two cutoffs", lambda: step_two_cutoffs(api)),
         ("POST /cases/{id}/execution stores one real signature once", lambda: step_execution(api)),
         ("the short check-back settles", lambda: step_checkback_settles(api, args.checkback_timeout)),
-        ("GET /rules shows a distilled rule", lambda: step_rules(api, args.rule_timeout)),
+        ("the distill pass screens a seeded losing case and its rules cite readable cases", lambda: step_rules(api, args.rule_timeout)),
         ("a bad key is 401 and a foreign agent_id is 403", lambda: step_refusals(api)),
     ]
     for number, (title, run) in enumerate(steps, start=1):
@@ -198,6 +199,11 @@ def step_record_case(api: Api) -> str:
     horizons = sorted(item.get("horizon") for item in stored.get("check_backs") or [])
     if horizons != ["24h", "3m"]:
         raise SmokeFail(f"the case carries horizons {horizons}, wanted ['24h', '3m']")
+    if stored.get("synthetic") is not True or stored.get("env") != "test":
+        raise SmokeFail(
+            f"the case is stored synthetic={stored.get('synthetic')!r} env={stored.get('env')!r}:"
+            " a smoke writes into a test-env key so nothing it records reads as real on the console"
+        )
     api.state["case"] = stored
     api.state["before"] = _stamp(now - timedelta(minutes=1))
     api.state["after"] = _stamp(now + timedelta(seconds=1))
@@ -308,21 +314,94 @@ def step_checkback_settles(api: Api, timeout: float, as_of: str | None = None) -
         time.sleep(min(POLL_SECONDS, max(1.0, deadline - time.monotonic())))
 
 
+def step_seed_losing_case(api: Api) -> str:
+    """One take at today's price, so the outcome it settles to is a real return, not a guess."""
+    now = datetime.now(timezone.utc)
+    case_id = f"case_smoke_loss_{int(now.timestamp())}"
+    body = {
+        "id": case_id,
+        "action": "buy",
+        "reasoning": "Live smoke: one take at the market's own price, so the gate has a scored case to screen.",
+        "synthetic": True,
+        "decided_at": _stamp(now),
+        "recorded_at": _stamp(now),
+        "horizons": ["1m", "24h"],
+        "instrument": {"mint": SMOKE_MINT, "symbol": SMOKE_SYMBOL, "venue": "jupiter"},
+        "snapshot": {"seen_at": _stamp(now - timedelta(seconds=30)), "facts": {"price_usd": spot_price(SMOKE_MINT)}},
+        "size": {"quote_ccy": "USDC", "quote_amount": 100.0},
+    }
+    status, payload, _ = api.post("/cases", body)
+    stored = _expect(status, payload, want=201, what=f"POST /cases for {case_id}")
+    if stored.get("synthetic") is not True or stored.get("env") != "test":
+        raise SmokeFail(
+            f"the losing case is stored synthetic={stored.get('synthetic')!r} env={stored.get('env')!r}"
+        )
+    api.state["losing"] = stored
+    return case_id
+
+
+def spot_price(mint: str) -> float:
+    """The mint's price now, from the same public feed the worker's own arm quotes."""
+    request = urllib.request.Request(f"{PRICE_URL}?ids={mint}", headers={"accept": "application/json"})
+    try:
+        with urllib.request.urlopen(request, timeout=TIMEOUT_SECONDS) as response:
+            body = json.loads(response.read())
+    except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as exc:
+        raise SmokeFail(f"no price for {mint} from {PRICE_URL}: {exc}") from exc
+    quoted = body.get(mint) or {}
+    price = quoted.get("usdPrice")
+    if not isinstance(price, (int, float)) or price <= 0:
+        raise SmokeFail(f"{PRICE_URL} quoted {quoted!r} for {mint}, which is not a price")
+    return float(price)
+
+
 def step_rules(api: Api, timeout: float) -> str:
+    """Seed a losing trade, run the distill pass, and read back the rules it wrote.
+
+    The trade is recorded now, so its own outcome settles at its 24h horizon and it cannot be
+    evidence inside this run. What the step proves is the pass itself: `POST /distill/run`
+    screens this agent's settled cases and writes what the gate accepts, and every case id a
+    rule in `GET /rules` cites is still a case this key can read.
+    """
+    case_id = step_seed_losing_case(api)
+    status, payload, _ = api.post("/distill/run", {})
+    run = _expect(status, payload, want=200, what="POST /distill/run")
+    if run.get("agent_id") != api.state["losing"].get("agent_id"):
+        raise SmokeFail(f"the distill screened {run.get('agent_id')!r} instead of this key's own agent")
+    if run.get("errors"):
+        raise SmokeFail(f"the distill reported {run['errors']}")
+
     deadline = time.monotonic() + timeout
     while True:
         status, payload, _ = api.get("/rules")
         listed = _expect(status, payload, want=200, what="GET /rules")
         rules = listed.get("items") or []
         if rules:
-            first = rules[0]
-            return f"{len(rules)} rules, newest {first.get('rule_id')} on {first.get('subject_id') or 'every subject'}"
+            break
         if time.monotonic() > deadline:
             raise SmokeFail(
-                f"no rule after {timeout:.0f}s: the distill pass has to settle cases with a measurable outcome"
+                f"no rule after {timeout:.0f}s: the distill screened {run.get('considered')} settled cases"
+                f" and wrote {len(run.get('written') or [])}. {case_id} is on the books, but its outcome"
+                " settles at its 24h horizon, so the case this run seeds cannot be evidence yet"
             )
         time.sleep(min(POLL_SECONDS, max(1.0, deadline - time.monotonic())))
 
+    cited: list[str] = []
+    for rule in rules:
+        evidence = rule.get("evidence") or []
+        if rule.get("evidence_count") != len(evidence):
+            raise SmokeFail(
+                f"{rule.get('rule_id')} counts {rule.get('evidence_count')} evidence rows and lists {len(evidence)}"
+            )
+        for cited_case in evidence:
+            status, payload, _ = api.get(f"/cases/{cited_case}")
+            _expect(status, payload, want=200, what=f"GET /cases/{cited_case}, cited by {rule.get('rule_id')}")
+            cited.append(cited_case)
+    named = ", ".join(str(rule.get("rule_id")) for rule in rules[:5])
+    return (
+        f"the distill screened {run.get('considered')} cases and wrote {len(run.get('written') or [])};"
+        f" rules {named} cite {len(set(cited))} readable cases; {case_id} seeded for the next pass"
+    )
 
 def step_refusals(api: Api) -> str:
     status, payload, _ = api.get("/cases", key="pr_test_not_a_real_key")

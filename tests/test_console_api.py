@@ -16,6 +16,7 @@ from urllib import error, request
 import uvicorn
 
 from prior.api.app import create_app
+from prior.services.consolidate import MIN_EVIDENCE
 from prior.core.models import CheckBackReading, EvalSummary, Heartbeat, RuleVersion
 from prior.store.sqlite import Store
 from prior.services.runner import run_due
@@ -550,6 +551,43 @@ class ConsoleApiTests(unittest.TestCase):
         self.assertEqual(promoted_memory["status"], "current")
         self.assertEqual(promoted_memory["version"], 3)
 
+    def test_the_distill_runs_on_demand_for_an_admin_key(self) -> None:
+        from tests.test_demo_distill import _contested, _record
+
+        _record(self.store, _contested())
+        status, denied = _call(self.base, "/distill/run", token=self.read_secret, method="POST", body={})
+        self.assertEqual(status, 403)
+        self.assertEqual(denied["error"]["type"], "forbidden_scope")
+
+        status, ran = _call(self.base, "/distill/run", token=self.secret, method="POST", body={})
+        self.assertEqual(status, 200, ran)
+        self.assertEqual(
+            sorted(ran),
+            sorted(
+                [
+                    "agent_id",
+                    "candidates_tried",
+                    "considered",
+                    "errors",
+                    "family",
+                    "known_at",
+                    "proposed",
+                    "violations",
+                    "written",
+                ]
+            ),
+        )
+        self.assertEqual(ran["agent_id"], AGENT)
+        self.assertEqual(ran["errors"], [])
+        self.assertEqual(ran["violations"], [])
+        self.assertGreaterEqual(ran["considered"], MIN_EVIDENCE)
+
+        status, listed = _call(self.base, "/rules", token=self.read_secret)
+        self.assertEqual(status, 200, listed)
+        rules = listed["items"]
+        self.assertEqual(len(rules), len(ran["written"]))
+        self.assertTrue(all(rule["evidence"] for rule in rules))
+
     def test_subjects_adapters_usage_and_keys(self) -> None:
         self._seed()
         status, subjects = _call(self.base, f"/subjects?as_of={_iso(NOW)}", token=self.read_secret)
@@ -719,6 +757,20 @@ class ConsoleApiTests(unittest.TestCase):
         )
         self.assertEqual(status, 400)
         self.assertIn("24h", no_primary["error"]["message"])
+
+        status, too_fine = _call(
+            self.base, "/cases", token=self.secret, method="POST", body=self._case_body("case_second", horizons=["1s", "24h"])
+        )
+        self.assertEqual(status, 422)
+        self.assertEqual(too_fine["error"]["type"], "invalid_horizon")
+        self.assertEqual(too_fine["error"]["field"], "horizons")
+
+        eight = ["1m", "2m", "3m", "4m", "5m", "6m", "7m", "24h"]
+        status, capped = _call(
+            self.base, "/cases", token=self.secret, method="POST", body=self._case_body("case_nine", horizons=eight + ["7d"])
+        )
+        self.assertEqual(status, 422)
+        self.assertEqual(capped["error"]["type"], "invalid_horizon")
 
     def test_a_joined_check_back_reads_a_case_whose_outcome_is_still_pending(self) -> None:
         stored = self.store.record_case(

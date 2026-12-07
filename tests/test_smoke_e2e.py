@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import tempfile
 import unittest
+from unittest import mock
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -89,8 +90,9 @@ class SmokeStepTests(unittest.TestCase):
         self.assertIn("settled", detail)
 
     def test_no_rules_reports_the_distill_dependency(self) -> None:
-        with self.assertRaises(smoke_e2e.SmokeFail) as caught:
-            smoke_e2e.step_rules(self.api, timeout=0.0)
+        with mock.patch.object(smoke_e2e, "spot_price", return_value=2.31e-05):
+            with self.assertRaises(smoke_e2e.SmokeFail) as caught:
+                smoke_e2e.step_rules(self.api, timeout=0.0)
         self.assertIn("distill", str(caught.exception))
 
     def test_a_stored_rule_passes_the_rules_step(self) -> None:
@@ -100,7 +102,8 @@ class SmokeStepTests(unittest.TestCase):
         )
         self.store.record_outcome(outcome("case_1", utc(2026, 11, 21)))
         self.store.record_rule(rule("rule_1", utc(2026, 11, 21), ("case_1",), subject_id="sub_1"))
-        detail = smoke_e2e.step_rules(self.api, timeout=0.0)
+        with mock.patch.object(smoke_e2e, "spot_price", return_value=2.31e-05):
+            detail = smoke_e2e.step_rules(self.api, timeout=0.0)
         self.assertIn("rule_1", detail)
 
     def test_a_wrong_key_and_a_foreign_agent_are_refused(self) -> None:
