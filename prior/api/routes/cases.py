@@ -8,6 +8,7 @@ from typing import Any, Mapping
 from fastapi.responses import JSONResponse
 
 from prior.core.errors import PriorError
+from prior.core.secrets import reject_secrets
 from prior.core.models import Case, Instrument, OutcomePending, Size, Snapshot
 from prior.core.time import as_utc, format_utc
 from prior.replay import replay
@@ -243,6 +244,8 @@ def record_case(ctx: Context) -> JSONResponse:
     snapshot = body.get("snapshot")
     if not isinstance(snapshot, dict):
         raise PriorError("invalid_request", "snapshot is required", "snapshot")
+    reject_secrets(snapshot, "snapshot")
+    reject_secrets(instrument, "instrument")
     try:
         case = Case(
             id=str(body.get("id") or new_id("case")),

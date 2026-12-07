@@ -11,6 +11,7 @@ from pydantic import ValidationError
 
 from prior.sdk.errors import PriorError, PriorValidationError, RecordError, retryable
 from prior.sdk.http import HttpPort
+from prior.core.secrets import find_secret, secret_message
 from prior.sdk.models import (
     CasePage,
     CaseSummary,
@@ -34,17 +35,6 @@ _ACTIONS = frozenset(
     {"buy", "sell", "skip", "bet_yes", "bet_no", "open_long", "open_short", "close"}
 )
 _KINDS = frozenset({"spot", "prediction", "perp"})
-_SECRET_KEYS = frozenset(
-    {
-        "private_key",
-        "secret_key",
-        "seed",
-        "seed_phrase",
-        "mnemonic",
-        "keypair",
-        "secret",
-    }
-)
 _RECORD_TIMEOUT_S = 10.0
 
 
@@ -483,17 +473,10 @@ def _instrument(value: Instrument | dict[str, Any]) -> Instrument:
 
 
 def _reject_secrets(value: Any, path: str = "facts") -> None:
-    if isinstance(value, dict):
-        for key, item in value.items():
-            if str(key).lower() in _SECRET_KEYS:
-                raise PriorValidationError(f"refusing to record secret field {path}.{key}")
-            _reject_secrets(item, f"{path}.{key}")
-        return
-    if isinstance(value, list):
-        if len(value) == 64 and all(isinstance(item, int) and not isinstance(item, bool) and 0 <= item <= 255 for item in value):
-            raise PriorValidationError(f"refusing to record keypair-shaped list at {path}")
-        for index, item in enumerate(value):
-            _reject_secrets(item, f"{path}[{index}]")
+    """The same names and shapes the server refuses, raised before any request."""
+    found = find_secret(value, path)
+    if found is not None:
+        raise PriorValidationError(secret_message(found))
 
 
 def _recalled_block(recall: RecallResult) -> dict[str, Any]:
