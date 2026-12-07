@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import os
 
 from fastapi import FastAPI, Request
@@ -9,7 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from prior.api.ratelimit import Clock, KeyRateLimiter
-from prior.api.routes.common import error, include_routes
+from prior.api.routes.common import error, handler_executor, include_routes
 from prior.core.errors import PriorError
 from prior.mcp.http import mount
 from prior.services.bootstrap import bootstrap_admin_key, bootstrap_service_key
@@ -53,18 +54,29 @@ def create_app(store: Store, *, clock: Clock | None = None) -> FastAPI:
         expose_headers=["X-Prior-Trace-Id"],
     )
 
+    # Liveness for the load balancer: no store, no handler thread, so a slow write cannot
+    # make the machine look dead. `/health` stays the read the console and the smoke use.
+    @app.get("/livez")
+    async def livez() -> JSONResponse:
+        return JSONResponse({"status": "ok"})
+
     include_routes(app)
     mount(app, store)
 
     @app.api_route("/{path:path}", methods=["GET", "POST"])
     async def unknown(request: Request, path: str) -> JSONResponse:
-        header = request.headers.get("authorization", "")
-        key = None
-        if header.lower().startswith("bearer "):
-            key = store.authenticate(header.split(" ", 1)[1].strip())
-        if key is None or key.revoked_at is not None:
-            raise PriorError("unauthorized", "missing or revoked key")
-        raise PriorError("not_found", "unknown route")
+        executor = handler_executor(app)
+
+        def work() -> JSONResponse:
+            header = request.headers.get("authorization", "")
+            key = None
+            if header.lower().startswith("bearer "):
+                key = store.authenticate(header.split(" ", 1)[1].strip())
+            if key is None or key.revoked_at is not None:
+                raise PriorError("unauthorized", "missing or revoked key")
+            raise PriorError("not_found", "unknown route")
+
+        return await asyncio.get_running_loop().run_in_executor(executor, work)
 
     return app
 

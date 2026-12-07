@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import hashlib
 import json
 import os
 import time
 from collections.abc import Iterable
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from typing import Any, Callable, Mapping
@@ -17,7 +19,17 @@ from fastapi.responses import JSONResponse, StreamingResponse
 
 from prior.api.ratelimit import RECALL_ROUTE, KeyRateLimiter
 from prior.core.errors import PriorError
-from prior.core.models import ApiKey, Case, Execution, MemoryItem, Outcome, OutcomePending, RuleChange, RuleVersion
+from prior.core.models import (
+    ApiKey,
+    Case,
+    CaseAudit,
+    Execution,
+    MemoryItem,
+    Outcome,
+    OutcomePending,
+    RuleChange,
+    RuleVersion,
+)
 from prior.core.time import as_utc, format_utc
 from prior.sdk.models import new_id
 from prior.sdk.time import parse_cutoff
@@ -102,17 +114,52 @@ def include_routes(app) -> None:
             register(app, path, method, scope, handler, limiter=app.state.limiter)
 
 
+def handler_executor(app) -> ThreadPoolExecutor:
+    """The one thread route handlers run on, made on first use and shut down with the app."""
+    executor = getattr(app.state, "executor", None)
+    if executor is None:
+        # One worker, on purpose: a store is one SQLite connection, and a pool would let two
+        # handlers take a transaction at once. The event loop stays free to answer `/livez`
+        # and to accept the next request while a handler waits on the disk.
+        executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="prior-api")
+        app.state.executor = executor
+        app.router.on_shutdown.append(lambda: executor.shutdown(wait=False, cancel_futures=True))
+    return executor
+
+
 def register(app, path: str, method: str, scope: str, handler: Handler, *, limiter: KeyRateLimiter) -> None:
+    executor = handler_executor(app)
     for prefix in ("", "/v1"):
         for suffix in ("", "/") if path != "/" else ("",):
             full = f"{prefix}{path}{suffix}" or "/"
-            app.add_api_route(full, _endpoint(app.state.store, path, method, scope, handler, limiter), methods=[method])
+            app.add_api_route(
+                full,
+                _endpoint(app.state.store, path, method, scope, handler, limiter, executor),
+                methods=[method],
+            )
 
 
-def _endpoint(store: Store, route: str, method: str, scope: str, handler: Handler, limiter: KeyRateLimiter):
+def _endpoint(
+    store: Store,
+    route: str,
+    method: str,
+    scope: str,
+    handler: Handler,
+    limiter: KeyRateLimiter,
+    executor: ThreadPoolExecutor,
+):
+    """Wrap a sync handler so it runs on the handler thread, never on the event loop.
+
+    The store is synchronous SQLite and a decision is CPU: run in the event loop, one request
+    held every other request — health checks included — until it finished.
+    """
+
+    async def run(work: Callable[[], JSONResponse | StreamingResponse]) -> Any:
+        return await asyncio.get_running_loop().run_in_executor(executor, work)
+
     if scope == "public":
 
-        async def public(request: Request):
+        def public_work(request: Request) -> JSONResponse | StreamingResponse:
             context = Context(
                 store=store,
                 key=None,
@@ -123,12 +170,14 @@ def _endpoint(store: Store, route: str, method: str, scope: str, handler: Handle
             )
             return handler(context, **request.path_params)
 
+        async def public(request: Request):
+            return await run(lambda: public_work(request))
+
         return public
     if method == "POST":
 
-        async def post(request: Request):
+        def post_work(request: Request, body: dict[str, Any]) -> JSONResponse | StreamingResponse:
             started = time.perf_counter()
-            body = _parse_body(await request.body())
             context = _context(store, request, scope, body, started)
             limiter.hit(context.key, recall=route == RECALL_ROUTE)
             idempotency = request.headers.get("idempotency-key")
@@ -137,9 +186,6 @@ def _endpoint(store: Store, route: str, method: str, scope: str, handler: Handle
                 if cached is not None:
                     return cached
             response = handler(context, **request.path_params)
-            if isinstance(response, StreamingResponse):
-                _record_call(context, request, response)
-                return response
             _record_call(context, request, response)
             if idempotency and route != "/keys" and response.status_code < 500:
                 store.remember_idempotency(
@@ -152,15 +198,22 @@ def _endpoint(store: Store, route: str, method: str, scope: str, handler: Handle
                 )
             return response
 
+        async def post(request: Request):
+            body = _parse_body(await request.body())
+            return await run(lambda: post_work(request, body))
+
         return post
 
-    async def get(request: Request):
+    def get_work(request: Request) -> JSONResponse | StreamingResponse:
         started = time.perf_counter()
         context = _context(store, request, scope, {}, started)
         limiter.hit(context.key, recall=route == RECALL_ROUTE)
         response = handler(context, **request.path_params)
         _record_call(context, request, response)
         return response
+
+    async def get(request: Request):
+        return await run(lambda: get_work(request))
 
     return get
 
@@ -378,13 +431,23 @@ def execution_out(execution: Execution) -> dict[str, Any]:
     return dumped
 
 
-def case_out(case: Case) -> dict[str, Any]:
+def case_out(case: Case, audit: CaseAudit | None = None) -> dict[str, Any]:
     dumped = case.model_dump(mode="json")
     if case.execution is not None:
         dumped["execution"] = execution_out(case.execution)
     recalled = dumped.get("recalled") or {}
     dumped["trace_id"] = recalled.get("trace_id") or f"tr_{case.id}"
+    if audit is not None:
+        dumped["audit"] = audit.model_dump(mode="json")
     return dumped
+
+
+def audit_out(store: Store, case_id: str) -> CaseAudit:
+    """The stored replay audit for one case: pending until the worker reads it, or on demand."""
+    audit = store.replay_audit(case_id)
+    if audit is None:
+        return CaseAudit(state="pending")
+    return CaseAudit(state="passed" if audit.passed else "failed", passed=audit.passed, violations=audit.violations)
 
 
 def case_summary(case: Case) -> dict[str, Any]:

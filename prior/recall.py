@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import time
+from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 from uuid import uuid4
@@ -13,6 +15,22 @@ from prior.core.retrieval import retrieval_items
 from prior.core.time import VisibleAt, as_utc
 from prior.services import similar
 from prior.services.policy import decide
+from prior.services.similar import Neighbour
+
+
+@dataclass(frozen=True)
+class Retrieval:
+    """One recall, and what each of its steps cost.
+
+    The decision path needs the neighbours it scored and the time each stage took for its
+    trace; handing them back here is what keeps a decision from running the retrieval twice.
+    """
+
+    result: RecallResult
+    neighbours: tuple[Neighbour, ...]
+    rules_ms: float
+    similar_ms: float
+    decide_ms: float
 
 
 def recall(
@@ -25,6 +43,29 @@ def recall(
     trace_id: str | None = None,
     exclude_case_ids: tuple[str, ...] = (),
 ) -> RecallResult:
+    return retrieve(
+        visible,
+        snapshot,
+        as_of,
+        agent_id=agent_id,
+        subject_id=subject_id,
+        trace_id=trace_id,
+        exclude_case_ids=exclude_case_ids,
+    ).result
+
+
+def retrieve(
+    visible: VisibleAt,
+    snapshot: Snapshot,
+    as_of: datetime,
+    *,
+    agent_id: str,
+    subject_id: str | None = None,
+    trace_id: str | None = None,
+    exclude_case_ids: tuple[str, ...] = (),
+) -> Retrieval:
+    """Recall once, timing the rule match, the neighbour search and the decision separately."""
+    started = time.perf_counter()
     cutoff = as_utc(as_of)
     if snapshot.seen_at > cutoff:
         raise PriorError(
@@ -50,6 +91,7 @@ def recall(
         else:
             rules.append(view)
     mint = snapshot.facts.get("mint")
+    rules_done = time.perf_counter()
     neighbours = similar.nearest(
         snapshot.facts,
         visible.cases,
@@ -58,16 +100,18 @@ def recall(
         subject_id=subject_id,
         exclude_ids=exclude_case_ids,
     )
-    similar_cases = similar.summaries(neighbours)
+    similar_done = time.perf_counter()
     hint, multiplier = decide(
         snapshot.facts,
         rules=scoped,
         neighbours=neighbours,
         cutoff=cutoff,
     )
+    decide_done = time.perf_counter()
+    similar_cases = similar.summaries(neighbours)
     retrieved = retrieval_items(rules=rules, playbooks=playbooks, similar_cases=similar_cases)
     known = [item.known_at for item in retrieved]
-    return RecallResult(
+    result = RecallResult(
         trace_id=trace_id or f"tr_{uuid4().hex}",
         as_of=cutoff,
         decision_hint=hint,
@@ -77,6 +121,18 @@ def recall(
         similar_cases=similar_cases,
         retrieved=tuple(retrieved),
         max_known_at=max(known) if known else None,
+    )
+    similar_ms = (similar_done - rules_done) * 1000
+    decide_ms = (decide_done - similar_done) * 1000
+    # `rules` keeps the rest of the retrieval, as the trace has always reported it: what is left
+    # once the neighbour search and the decision are taken out of the call.
+    rules_ms = (decide_done - started) * 1000 - similar_ms - decide_ms
+    return Retrieval(
+        result=result,
+        neighbours=neighbours,
+        rules_ms=max(rules_ms, 0.0),
+        similar_ms=max(similar_ms, 0.0),
+        decide_ms=max(decide_ms, 0.0),
     )
 
 

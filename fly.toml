@@ -35,10 +35,10 @@ primary_region = "lhr"
     grace_period = "20s"
     interval = "30s"
     method = "GET"
-    path = "/health"
-    # The worker's live tick is a burst of network work on the same 1x CPU; a 5s check
-    # pulled the machine out of rotation mid-tick.
-    timeout = "10s"
+    path = "/livez"
+    # Liveness only: `/livez` reads nothing, so a slow case write or a worker tick cannot
+    # take the machine out of rotation. `/health` remains the full read for the console.
+    timeout = "5s"
 
 [[vm]]
   # The API and the worker share this machine and its volume. At 512 MB the kernel

@@ -28,6 +28,7 @@ from prior.adapters.jupiter_predict import (
     BASELINE_AGENT,
     RECALL_AGENT,
     WINDOW_END,
+    WINDOW_END_ENV,
     COINGECKO_KEY_ENV,
     COINGECKO_SPOT,
     COINGECKO_TIER_ENV,
@@ -701,14 +702,21 @@ class LiveCycleTests(unittest.TestCase):
         self.assertFalse(self.db.parent.exists())
 
     def test_one_tick_records_both_arms_and_reexplains_them(self) -> None:
-        close = int(parse_utc("2026-12-07T18:00:00Z").timestamp())
+        # The default window is the fixture's own deadline, so this tick states its own and puts
+        # the market's close inside it: a test that outlives the hackathon still means a tick.
+        opened = datetime.now(timezone.utc)
+        close = int((opened + timedelta(hours=6)).timestamp())
+        window = {
+            WINDOW_END_ENV: (opened + timedelta(hours=12)).isoformat().replace("+00:00", "Z"),
+        }
         routes = {
             EVENTS.format("crypto"): _event(_market(closeTime=close)),
             EVENTS.format("sports"): {"data": []},
             EVENTS.format("esports"): {"data": []},
             SPOT: {"solana": {"usd": 70.48}},
         }
-        summary = live_cycle(self.db, transport=MapTransport(routes), api_key="")
+        with patch.dict(os.environ, window):
+            summary = live_cycle(self.db, transport=MapTransport(routes), api_key="")
         self.assertEqual(summary["errors"], [])
         self.assertEqual(summary["recorded_cases"], 2)
         self.assertGreaterEqual(summary["markets_open_in_window"], 1)

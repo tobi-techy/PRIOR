@@ -9,9 +9,7 @@ from typing import Any
 
 from prior.core.models import Case, Recalled
 from prior.core.time import as_utc, format_utc
-from prior.recall import recall
-from prior.services import similar
-from prior.services.policy import decide
+from prior.recall import retrieve
 from prior.store.sqlite import Store
 
 
@@ -35,7 +33,9 @@ def traced_recall(store: Store, case: Case) -> tuple[Case, dict[str, Any]]:
     events: list[dict[str, Any]] = []
 
     started = time.perf_counter()
-    visible = store.visible_at(cutoff)
+    # Undecorated: recall reads decisions, outcomes and rules, never the check-backs,
+    # executions and warnings a decoration copies onto every case in the corpus.
+    visible = store.visible_at(cutoff, decorated=False)
     events.append(
         _event(
             "visible_at",
@@ -44,43 +44,25 @@ def traced_recall(store: Store, case: Case) -> tuple[Case, dict[str, Any]]:
         )
     )
 
-    started = time.perf_counter()
-    result = recall(
+    retrieval = retrieve(
         visible,
         case.snapshot,
         cutoff,
         agent_id=case.agent_id,
         subject_id=case.subject_id,
     )
-    retrieval_ms = _ms(started)
-
-    scoped = tuple(version for version in visible.rule_versions if version.id in {item.id for item in result.retrieved})
-    mint = case.snapshot.facts.get("mint")
-    known_pool = tuple(
-        item for item in visible.cases if item.id not in visible.pending_outcome_case_ids
-    )
-
-    started = time.perf_counter()
-    neighbours = similar.nearest(
-        case.snapshot.facts,
-        known_pool,
-        as_of=cutoff,
-        mint=mint if isinstance(mint, str) else None,
-        subject_id=case.subject_id,
-    )
-    similar_ms = _ms(started)
-
-    started = time.perf_counter()
-    decide(case.snapshot.facts, rules=scoped, neighbours=neighbours, cutoff=cutoff)
-    decide_ms = _ms(started)
-
+    result = retrieval.result
     matched = sum(1 for item in result.retrieved if item.matched)
     size = result.size_multiplier if result.size_multiplier is not None else 1.0
-    events.append(_event("rules", retrieval_ms - similar_ms - decide_ms, f"{len(result.retrieved)} checked, {matched} matched"))
-    kept = {neighbour.case.id for neighbour in neighbours}
+    events.append(_event("rules", retrieval.rules_ms, f"{len(result.retrieved)} checked, {matched} matched"))
+    kept = {
+        neighbour.case.id
+        for neighbour in retrieval.neighbours
+        if neighbour.case.id not in visible.pending_outcome_case_ids
+    }
     dropped = sum(1 for item in result.similar_cases if item["id"] not in kept)
-    events.append(_event("similar", similar_ms, _similar_detail(len(neighbours), dropped)))
-    events.append(_event("decide", decide_ms, f"hint {result.decision_hint}, size x{size:g}"))
+    events.append(_event("similar", retrieval.similar_ms, _similar_detail(len(kept), dropped)))
+    events.append(_event("decide", retrieval.decide_ms, f"hint {result.decision_hint}, size x{size:g}"))
 
     recalled = Recalled(
         trace_id=result.trace_id,
