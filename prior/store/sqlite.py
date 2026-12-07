@@ -438,15 +438,15 @@ class Store:
         if logged:
             return
         self._content += 1
-        self._decoded = None
         self._view = None
 
     def _version(self) -> tuple[int, int]:
         """What the cached rows were decoded from: this store's own writes and outside commits.
 
         `PRAGMA data_version` moves when another connection commits and stays put for this
-        connection's own, so a logged API call keeps the caches while the worker's writes through
-        its own Store, over the same file, refresh them.
+        connection's own, so a record through this store moves the version through `_content`
+        while the worker's writes through its own Store, over the same file, move it through the
+        pragma. Either way the new rows are folded into the cache, never decoded over.
         """
         return (self._content, self._conn.execute("PRAGMA data_version").fetchone()[0])
 
