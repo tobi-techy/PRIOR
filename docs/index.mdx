@@ -127,7 +127,7 @@ prior = Prior.local("prior.db", agent_id="launch-scout")
 mem = prior.recall(instrument=token, facts=facts)
 action = "skip" if mem.decision_hint == "skip" else "buy"
 
-# after: record the call, skips too
+# after: record the call, skips too. decided_at defaults to the recall cutoff
 case = prior.record(action, instrument=token, facts=facts,
                     recall=mem, kind="spot", size_usd=50,
                     synthetic=True)

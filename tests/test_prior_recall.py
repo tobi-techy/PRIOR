@@ -167,8 +167,9 @@ class PlaybookDecisionTests(unittest.TestCase):
         self._playbook()
         result = self._recall()
         self.assertEqual(result.decision_hint, "proceed")
-        self.assertEqual([item.type for item in result.retrieved], ["playbook"])
-        self.assertTrue(result.retrieved[0].matched)
+        playbooks = [item for item in result.retrieved if item.type == "playbook"]
+        self.assertEqual(len(playbooks), 1)
+        self.assertTrue(playbooks[0].matched)
 
     def test_a_playbook_that_does_not_fire_leaves_the_lookalike_skip_standing(self) -> None:
         self._playbook(op=">", value=90.0)

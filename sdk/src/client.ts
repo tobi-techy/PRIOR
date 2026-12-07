@@ -75,9 +75,12 @@ export interface RecordInput {
   synthetic: boolean;
   instrument: Instrument;
   facts?: Record<string, unknown>;
-  seenAt: Date | string;
-  decidedAt: Date | string;
-  recordedAt: Date | string;
+  /** Defaults to the recall cutoff when `recall` is attached, otherwise required. */
+  seenAt?: Date | string;
+  /** Defaults to the recall cutoff when `recall` is attached, otherwise required. At or after `seenAt`. */
+  decidedAt?: Date | string;
+  /** Defaults to now. At or after `decidedAt`. */
+  recordedAt?: Date | string;
   subject?: string;
   reasoning?: string;
   sizeUsd?: number;
@@ -356,9 +359,17 @@ export class Prior {
     if (typeof input.synthetic !== "boolean") {
       throw new PriorValidationError("synthetic is required");
     }
-    const seen = formatCutoff(input.seenAt);
-    const decided = formatCutoff(input.decidedAt);
-    const recorded = formatCutoff(input.recordedAt);
+    const cutoff = input.recall === undefined ? undefined : formatCutoff(input.recall.as_of);
+    const decided =
+      input.decidedAt === undefined ? cutoff : formatCutoff(input.decidedAt);
+    if (decided === undefined) {
+      throw new PriorValidationError("decidedAt is required unless recall is attached");
+    }
+    if (cutoff !== undefined && decided !== cutoff) {
+      throw new PriorValidationError("decided_at must equal the recall cutoff when recall is attached");
+    }
+    const seen = input.seenAt === undefined ? decided : formatCutoff(input.seenAt);
+    const recorded = input.recordedAt === undefined ? latest(decided, formatCutoff(new Date())) : formatCutoff(input.recordedAt);
     if (new Date(seen) > new Date(decided) || new Date(decided) > new Date(recorded)) {
       throw new PriorValidationError("time_order_violation: snapshot.seen_at <= decided_at <= recorded_at");
     }
@@ -765,6 +776,7 @@ function recalledBlock(recall: RecallResult): Record<string, unknown> {
   const retrieved = recall.retrieved.map((item) => ({
     type: item.type,
     id: item.id,
+    handle: item.handle ?? undefined,
     known_at: item.known_at,
     matched: item.matched,
     score: item.score,
@@ -878,4 +890,9 @@ function wait(slot: { done: Promise<void>; abandoned: boolean }, budgetMs: numbe
       },
     );
   });
+}
+
+/** The later of two formatted cutoffs, so a default never lands before the decision. */
+function latest(left: string, right: string): string {
+  return new Date(left) > new Date(right) ? left : right;
 }
