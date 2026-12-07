@@ -36,6 +36,8 @@ CHECKBACK_ENV = "COINGECKO_API_KEY"
 TIER_ENV = "COINGECKO_TIER"
 TIERS = ("pro", "demo")
 
+Ping = Callable[[str, str], int]
+
 CheckbackStage = Callable[[Store, datetime], RunResult]
 DistillStage = Callable[[Store, datetime, str], Any]
 
@@ -167,10 +169,14 @@ def watch(
     return tuple(ticks)
 
 
-def coingecko_stage(*, environ: Mapping[str, str] | None = None) -> CheckbackStage:
-    """Read due check-backs against the live CoinGecko onchain price and Jupiter Predict resolutions."""
-    from prior.adapters.jupiter_predict import JupiterClient, UrlTransport, parse_market
-    from prior.adapters.prices.coingecko import CoinGeckoOnchainPrice
+def price_tier(*, environ: Mapping[str, str] | None = None, ping: Ping | None = None) -> str:
+    """The CoinGecko tier to run at, checked against the key once at start.
+
+    The tier lives in the environment, never in the image: a key is refused with a 401 by the
+    host of the other tier, and that refusal is indistinguishable in a pass from a feed that
+    answered nothing. So this pings both hosts once, prints the tier that answered, and raises
+    when the configured tier is not the one the key belongs to.
+    """
 
     source = os.environ if environ is None else environ
     api_key = (source.get(CHECKBACK_ENV) or "").strip()
@@ -180,14 +186,56 @@ def coingecko_stage(*, environ: Mapping[str, str] | None = None) -> CheckbackSta
             f"{CHECKBACK_ENV} is not set; this worker does not invent a price",
             field=CHECKBACK_ENV,
         )
-    tier = (source.get(TIER_ENV) or "").strip()
-    if tier not in TIERS:
+    configured = (source.get(TIER_ENV) or "").strip()
+    if configured not in TIERS:
         raise PriorError(
             "invalid_request",
             f"set {TIER_ENV} to pro or demo; a Pro key against the demo base answers 400 (error_code 10010)"
             " and the read would report no price",
             field=TIER_ENV,
         )
+    probe = ping or _coingecko_ping
+    working = _tier_that_answers(api_key, configured, probe)
+    if working is None:
+        # The host refused both, or neither one answered. A pass will say so in its own line;
+        # the worker still starts, because a network that is not up yet is not a tier mistake.
+        print(json.dumps({"price_tier": configured, "tier_probe": "unanswered"}), flush=True)
+        return configured
+    if working != configured:
+        raise PriorError(
+            "invalid_request",
+            f"{TIER_ENV}={configured} is refused by CoinGecko with this key, which answers on {working}."
+            f" Set {TIER_ENV}={working}",
+            field=TIER_ENV,
+        )
+    print(json.dumps({"price_tier": working, "tier_probe": "ok"}), flush=True)
+    return working
+
+
+def _tier_that_answers(api_key: str, configured: str, probe: Ping) -> str | None:
+    for candidate in (configured, *(tier for tier in TIERS if tier != configured)):
+        try:
+            if probe(api_key, candidate) == 200:
+                return candidate
+        except Exception:
+            return None
+    return None
+
+
+def _coingecko_ping(api_key: str, tier: str) -> int:
+    from prior.adapters.prices.coingecko import ping
+
+    return ping(api_key, tier)
+
+
+def coingecko_stage(*, environ: Mapping[str, str] | None = None, ping: Ping | None = None) -> CheckbackStage:
+    """Read due check-backs against the live CoinGecko onchain price and Jupiter Predict resolutions."""
+    from prior.adapters.jupiter_predict import JupiterClient, UrlTransport, parse_market
+    from prior.adapters.prices.coingecko import CoinGeckoOnchainPrice
+
+    source = os.environ if environ is None else environ
+    tier = price_tier(environ=source, ping=ping)
+    api_key = (source.get(CHECKBACK_ENV) or "").strip()
     spot = CoinGeckoOnchainPrice(api_key, tier=tier)
     jupiter = JupiterClient(UrlTransport(), lambda: datetime.now(timezone.utc))
 

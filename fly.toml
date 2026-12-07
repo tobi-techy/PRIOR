@@ -9,9 +9,9 @@ primary_region = "lhr"
 [env]
   PRIOR_DB = "/data/prior.db"
   PORT = "8080"
-  # Must match the key: a pro key is refused by api.coingecko.com and a demo key by
-  # pro-api.coingecko.com, which shows up only as a 401 on every check-back.
-  COINGECKO_TIER = "pro"
+  # COINGECKO_TIER is not set here on purpose: it belongs to the key, so it is a secret
+  # (`fly secrets set COINGECKO_TIER=pro`) and the worker checks it against CoinGecko at
+  # start, naming the tier the key actually answers on.
   PRIOR_WORKER = "1"
   PRIOR_WORKER_LIVE = "1"
   PRIOR_CONSOLE_ORIGIN = "http://localhost:3000"

@@ -25,6 +25,7 @@ from prior.services.worker import (
     coingecko_stage,
     demo_live_stage,
     distill_stage,
+    price_tier,
     shipped_cohort,
     run_once,
     watch,
@@ -258,6 +259,94 @@ class StageTests(unittest.TestCase):
         self.assertEqual(caught.exception.field, "COINGECKO_TIER")
         self.assertIn("pro", str(caught.exception))
         self.assertIn("demo", str(caught.exception))
+
+
+class PriceTierTests(unittest.TestCase):
+    """The tier is the key's, not the image's: one ping per host at start, and a loud mismatch."""
+
+    def test_the_tier_the_key_answers_on_is_the_tier_the_worker_runs(self) -> None:
+        asked: list[str] = []
+
+        def ping(api_key: str, tier: str) -> int:
+            asked.append(tier)
+            return 401 if tier == "demo" else 200
+
+        with patch("sys.stdout", new_callable=io.StringIO) as out:
+            tier = price_tier(environ={"COINGECKO_API_KEY": "cg-key", "COINGECKO_TIER": "pro"}, ping=ping)
+
+        self.assertEqual(tier, "pro")
+        self.assertEqual(asked, ["pro"])
+        line = json.loads(out.getvalue())
+        self.assertEqual(line, {"price_tier": "pro", "tier_probe": "ok"})
+
+    def test_a_tier_the_key_is_refused_by_fails_the_worker_start(self) -> None:
+        def ping(api_key: str, tier: str) -> int:
+            return 200 if tier == "demo" else 401
+
+        with self.assertRaises(PriorError) as caught:
+            price_tier(environ={"COINGECKO_API_KEY": "cg-key", "COINGECKO_TIER": "pro"}, ping=ping)
+
+        self.assertEqual(caught.exception.field, "COINGECKO_TIER")
+        message = str(caught.exception)
+        self.assertIn("demo", message)
+        self.assertIn("COINGECKO_TIER=demo", message)
+
+    def test_a_host_that_never_answered_does_not_stop_the_worker(self) -> None:
+        def ping(api_key: str, tier: str) -> int:
+            raise OSError("connection refused")
+
+        with patch("sys.stdout", new_callable=io.StringIO) as out:
+            tier = price_tier(environ={"COINGECKO_API_KEY": "cg-key", "COINGECKO_TIER": "demo"}, ping=ping)
+
+        self.assertEqual(tier, "demo")
+        self.assertEqual(json.loads(out.getvalue()), {"price_tier": "demo", "tier_probe": "unanswered"})
+
+    def test_both_hosts_refusing_is_not_a_tier_mismatch(self) -> None:
+        with patch("sys.stdout", new_callable=io.StringIO) as out:
+            tier = price_tier(
+                environ={"COINGECKO_API_KEY": "cg-key", "COINGECKO_TIER": "pro"},
+                ping=lambda api_key, host: 401,
+            )
+
+        self.assertEqual(tier, "pro")
+        self.assertEqual(json.loads(out.getvalue())["tier_probe"], "unanswered")
+
+    def test_the_price_stage_probes_the_tier_before_it_settles_anything(self) -> None:
+        stage = coingecko_stage(
+            environ={"COINGECKO_API_KEY": "cg-key", "COINGECKO_TIER": "demo"},
+            ping=lambda api_key, tier: 200,
+        )
+
+        self.assertTrue(callable(stage))
+
+
+class TierPingTests(unittest.TestCase):
+    """One /ping per host asks exactly what the pass will ask: this key, this base."""
+
+    def test_a_ping_carries_the_tier_host_and_header(self) -> None:
+        from prior.adapters.prices.coingecko import HttpRequest, HttpResponse, DEMO_BASE, PRO_BASE, ping
+
+        seen: list[HttpRequest] = []
+
+        def transport(outgoing: HttpRequest) -> HttpResponse:
+            seen.append(outgoing)
+            return HttpResponse(status=200, body='{"gecko_says": "(V3) To the Moon!"}')
+
+        self.assertEqual(ping("cg-key", "pro", transport=transport), 200)
+        self.assertEqual(ping("cg-key", "demo", transport=transport), 200)
+        self.assertEqual(
+            seen,
+            [
+                HttpRequest(url=f"{PRO_BASE}/ping", headers={"accept": "application/json", "x-cg-pro-api-key": "cg-key"}),
+                HttpRequest(url=f"{DEMO_BASE}/ping", headers={"accept": "application/json", "x-cg-demo-api-key": "cg-key"}),
+            ],
+        )
+
+    def test_a_ping_needs_a_key(self) -> None:
+        from prior.adapters.prices.coingecko import ping
+
+        with self.assertRaises(ValueError):
+            ping("  ", "pro")
 
 
 if __name__ == "__main__":
