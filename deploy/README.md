@@ -13,7 +13,7 @@ fly secrets set \
   COINGECKO_API_KEY=... \
   COINGECKO_TIER=demo \
   PRIOR_BOOTSTRAP_ADMIN_KEY=pr_live_$(openssl rand -hex 24) \
-  PRIOR_CONSOLE_ORIGIN=http://localhost:3000,https://app.prior.dev
+  PRIOR_CONSOLE_ORIGIN=http://localhost:3000,https://prior-console.omotadetobiloba.workers.dev
 
 fly deploy
 ```
