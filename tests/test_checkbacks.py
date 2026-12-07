@@ -5,6 +5,7 @@ from __future__ import annotations
 import tempfile
 import unittest
 from datetime import datetime, timedelta
+from unittest import mock
 from pathlib import Path
 
 from prior.adapters.prices.coingecko import SpotPrice
@@ -243,6 +244,16 @@ class ReadTests(unittest.TestCase):
         self.assertEqual(reading.known_at, read_at)
         self.assertNotEqual(reading.known_at, reading.due_at)
         self.assertTrue(reading.late)
+
+    def test_a_pass_checks_the_killswitch_once_not_once_per_settle(self) -> None:
+        store = self._store()
+        store.record_case(case("case_pause_one", T0, facts={"price_usd": 1}))
+        store.record_case(case("case_pause_two", T0, facts={"price_usd": 1}))
+        day = T0 + timedelta(hours=24)
+        with mock.patch("prior.services.runner.pause_failing") as pause:
+            result = run_due(store, now=day, spot=Spot(price=2))
+        self.assertEqual(result.settled, 2)
+        self.assertEqual(pause.call_count, 1)
 
     def test_not_due_does_not_read(self) -> None:
         store = self._store()

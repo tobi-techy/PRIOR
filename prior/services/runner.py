@@ -108,6 +108,8 @@ def run_due(
             deferred += 1
         else:
             failed += 1
+    if settled:
+        pause_failing(store, now=read_clock())
     return RunResult(ran=ran, settled=settled, deferred=deferred, failed=failed, skipped=skipped)
 
 
@@ -316,4 +318,3 @@ def _append_outcome(store: CaseStore, case_id: str, read_at: datetime | None = N
     if previous is not None and previous.version == outcome.version:
         return
     store.record_outcome(outcome)
-    pause_failing(store, now=as_utc(outcome.known_at))
