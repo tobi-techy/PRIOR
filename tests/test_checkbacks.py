@@ -472,9 +472,11 @@ class ReadTests(unittest.TestCase):
         for index in range(4):
             store.record_case(case(f"case_seconds_{index}", T0, facts={"price_usd": 1}))
         day = T0 + timedelta(hours=24)
-        clock = iter([0.0, 0.0, 0.0, 500.0, 500.0, 500.0, 500.0, 500.0])
-        with mock.patch("prior.services.runner.time.monotonic", lambda: next(clock)):
-            result = run_due(store, now=day, spot=Spot(price=2), limit=None, seconds=120)
+        spot = Spot(price=2)
+        # Two spot calls per read, so the pass is out of time once two reads have happened —
+        # measured off the feed's own count rather than how many times the clock is asked.
+        with mock.patch("prior.services.runner.time.monotonic", lambda: 0.0 if spot.calls < 4 else 500.0):
+            result = run_due(store, now=day, spot=spot, limit=None, seconds=120)
         self.assertEqual(result.ran, 2)
         self.assertGreater(len(store.due_checkbacks(day)), 0)
 
