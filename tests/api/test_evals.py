@@ -111,6 +111,24 @@ class EvalsApiTest(unittest.TestCase):
                 )
             )
 
+    def test_run_without_decided_cases_is_409(self) -> None:
+        _, secret = self.store.issue_key(
+            name="empty admin",
+            env="test",
+            scopes=SCOPES,
+            agent_id="ag_empty",
+            synthetic=True,
+            now=NOW,
+        )
+        response = self.client.post(
+            "/v1/evals/run",
+            headers={"Authorization": f"Bearer {secret}"},
+            json={"mode": "walk_forward"},
+        )
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json()["error"]["type"], "conflict")
+        self.assertIn("no decided cases", response.json()["error"]["message"])
+
     def test_eval_list_newest_first(self) -> None:
         for report_id, known_at in (
             ("eval_old", NOW - timedelta(days=2)),
