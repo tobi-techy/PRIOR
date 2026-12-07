@@ -162,6 +162,26 @@ def parse_token_price(body: str, mint: str) -> SpotPrice:
     )
 
 
+PING_PATH = "/ping"
+
+
+def ping(api_key: str, tier: str, *, transport: Transport | None = None) -> int:
+    """One `/ping` against `tier`'s host: 200 when the key belongs to that tier, 401/403 when it does not.
+
+    Cheap enough to run once at worker start, which is the only place a tier and a key are
+    checked against the host they will actually be sent to.
+    """
+
+    key = api_key.strip()
+    if not key:
+        raise ValueError("api_key is required")
+    if tier not in {"pro", "demo"}:
+        raise ValueError("tier must be pro or demo")
+    send = transport or _urllib_transport
+    response = send(HttpRequest(url=_base(tier) + PING_PATH, headers=_headers(tier, key)))
+    return response.status
+
+
 def _base(tier: str) -> str:
     return PRO_BASE if tier == "pro" else DEMO_BASE
 

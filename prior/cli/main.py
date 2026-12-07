@@ -413,6 +413,7 @@ def _worker(args: argparse.Namespace) -> int:
         coingecko_stage,
         demo_live_stage,
         distill_stage,
+        price_tier,
         run_once,
         watch,
     )
@@ -421,6 +422,10 @@ def _worker(args: argparse.Namespace) -> int:
         print("pass --db; the worker owns a local store", file=sys.stderr)
         return 2
     try:
+        # The live arm reads its own price source, so the tier is checked here once for
+        # both modes: coingecko_stage checks it itself when the pass settles with it.
+        if args.live:
+            price_tier()
         checkbacks = demo_live_stage(db_path=args.db) if args.live else coingecko_stage()
     except StoreError as exc:
         print(exc, file=sys.stderr)
