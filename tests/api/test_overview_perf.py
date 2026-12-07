@@ -86,7 +86,9 @@ class OverviewReplayCostTest(unittest.TestCase):
         elapsed = time.perf_counter() - started
         self.assertEqual(status, 200)
         self.assertEqual(body["memory_health"]["replay"], {"passed": 1000, "total": 1000})
-        self.assertLess(elapsed, 0.3, f"overview took {elapsed * 1000:.0f} ms at 1,000 cases")
+        # A shared CI runner is several times slower than the laptop this was written on.
+        # The guard is for a regression that reads per case, which costs seconds, not milliseconds.
+        self.assertLess(elapsed, 2.0, f"overview took {elapsed * 1000:.0f} ms at 1,000 cases")
 
     def test_replay_endpoint_updates_audit_row(self) -> None:
         ids = _seed(self.store, 5)
