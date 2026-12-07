@@ -32,7 +32,7 @@ from prior.services.worker import (
     watch,
 )
 from prior.store.sqlite import Store
-from tests.prior_factory import AGENT, case, utc
+from tests.prior_factory import AGENT, case, outcome, utc
 from tests.test_demo_distill import CUTOFF, _contested, _record
 
 T0 = utc(2026, 12, 4, 9, 0, 0)
@@ -140,6 +140,30 @@ class WorkerTests(unittest.TestCase):
         self.assertEqual(outcome.distilled, (AGENT,))
         self.assertEqual(distiller.calls, [(T0, AGENT)])
 
+    def test_a_pass_distills_only_the_agents_with_evidence_settled_since_the_last_one(self) -> None:
+        self.store.record_case(case("case_a", T0 - timedelta(hours=2)))
+        self.store.record_outcome(outcome("case_a", T0 - timedelta(hours=1)))
+        distiller = Distiller()
+        first = run_once(self.store, now=T0, stages=Stages(distill=distiller))
+        self.assertEqual(first.distilled, (AGENT,))
+
+        quiet = T0 + timedelta(minutes=10)
+        self.assertEqual(run_once(self.store, now=quiet, stages=Stages(distill=distiller)).distilled, ())
+
+        self.store.record_case(case("case_b", quiet + timedelta(minutes=1)))
+        self.store.record_outcome(outcome("case_b", quiet + timedelta(minutes=2)))
+        later = quiet + timedelta(minutes=10)
+        self.assertEqual(run_once(self.store, now=later, stages=Stages(distill=distiller)).distilled, (AGENT,))
+
+    def test_a_pass_leaves_guest_sandboxes_undistilled(self) -> None:
+        guest = case("case_guest", T0 - timedelta(hours=2)).model_copy(update={"agent_id": "guest_abc123"})
+        self.store.record_case(guest)
+        self.store.record_outcome(outcome("case_guest", T0 - timedelta(hours=1)))
+        distiller = Distiller()
+        outcome_run = run_once(self.store, now=T0, stages=Stages(distill=distiller))
+        self.assertEqual(outcome_run.distilled, ())
+        self.assertEqual(distiller.calls, [])
+
     def test_the_real_distill_stage_writes_what_the_gate_accepts_and_a_repeat_writes_nothing(self) -> None:
         """A contested book clears its holdout: the pass promotes one rule, the next pass adds none.
 
@@ -162,7 +186,8 @@ class WorkerTests(unittest.TestCase):
 
         later = CUTOFF + timedelta(hours=6)
         second = run_once(self.store, now=later, stages=Stages(distill=distill_stage()))
-        self.assertEqual(second.distilled, (AGENT,))
+        # Nothing settled since the first pass, so the second has nothing to screen.
+        self.assertEqual(second.distilled, ())
         self.assertEqual(self.store.rule_versions(later), written)
         self.assertEqual(second.heartbeat.last_distill_at, later)
 
