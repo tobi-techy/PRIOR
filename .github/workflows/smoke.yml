@@ -26,6 +26,9 @@ jobs:
           python-version: "3.12"
       - run: python -m pip install --upgrade pip
       - run: python -m pip install -e .
+      # The MCP smoke drives httpx2, which sits in the dev extra: without it McpClient raises
+      # mcp_unavailable before step 1 and the step can never pass.
+      - run: python -m pip install -e '.[dev]'
       - name: seven steps against the deployed API
         env:
           PRIOR_SMOKE_KEY: ${{ secrets.PRIOR_SMOKE_KEY }}
@@ -34,3 +37,9 @@ jobs:
           --base "${{ inputs.base }}"
           --checkback-timeout "${{ inputs.checkback_timeout }}"
           --rule-timeout "${{ inputs.rule_timeout }}"
+      - name: the hosted MCP endpoint end to end
+        env:
+          PRIOR_MCP_KEY: ${{ secrets.PRIOR_SMOKE_KEY }}
+        run: >-
+          python -m scripts.demo.mcp
+          --base "${{ inputs.base }}"

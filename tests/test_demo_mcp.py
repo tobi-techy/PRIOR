@@ -9,13 +9,15 @@ source, and the SOL price, so nothing here invents a price, a fill, or an outcom
 from __future__ import annotations
 
 import contextlib
+import io
 import json
+import re
 import socket
 import tempfile
 import threading
 import time
 import unittest
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Iterator
 
@@ -34,7 +36,7 @@ from scripts.demo.loop import (
     mcp_key_env,
     tick,
 )
-from scripts.demo.mcp import TRACE_HEADER, McpClient
+from scripts.demo.mcp import TRACE_HEADER, McpClient, main as mcp_smoke, probe
 
 from tests.test_demo_loop import MINT, T0, FakeJupiter, FakeSol, FakeSpotSource, memecoin
 
@@ -205,6 +207,136 @@ class McpClientTests(unittest.TestCase):
 
         self.assertEqual(caught.exception.type, "mcp_unreachable")
         self.assertEqual(caught.exception.field, "url")
+
+
+class RpcTests(unittest.TestCase):
+    """The handshake and the refusals the smoke drives, pinned one request at a time."""
+
+    def test_initialize_posts_one_json_rpc_body_and_keeps_the_result(self):
+        seen: list[httpx2.Request] = []
+
+        def handler(request: httpx2.Request) -> httpx2.Response:
+            seen.append(request)
+            return httpx2.Response(
+                200,
+                json={
+                    "jsonrpc": "2.0",
+                    "id": 1,
+                    "result": {"protocolVersion": "2025-06-18", "serverInfo": {"name": "prior-mcp"}},
+                },
+                headers={TRACE_HEADER: TRACE},
+            )
+
+        client = client_for(handler)
+        self.addCleanup(client.close)
+
+        reply = client.request("initialize", {"protocolVersion": "2025-06-18"})
+
+        self.assertEqual(
+            json.loads(seen[0].content),
+            {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18"}},
+        )
+        self.assertEqual(reply.result["serverInfo"]["name"], "prior-mcp")
+        self.assertEqual(reply.trace_id, TRACE)
+
+    def test_a_probe_reports_the_status_and_headers_of_a_refusal(self):
+        def handler(request: httpx2.Request) -> httpx2.Response:
+            self.assertNotIn("authorization", request.headers)
+            return httpx2.Response(401, json={"error": {"type": "unauthorized"}}, headers={"WWW-Authenticate": "Bearer"})
+
+        status, headers, payload = probe(
+            URL, method="POST", key=None, client=httpx2.Client(transport=httpx2.MockTransport(handler))
+        )
+
+        self.assertEqual(status, 401)
+        self.assertEqual(headers["www-authenticate"], "Bearer")
+        self.assertEqual(payload, {"error": {"type": "unauthorized"}})
+
+    def test_a_probe_leaves_out_the_body_on_a_get(self):
+        seen: list[httpx2.Request] = []
+
+        def handler(request: httpx2.Request) -> httpx2.Response:
+            seen.append(request)
+            return httpx2.Response(405, json={"error": {"type": "invalid_request"}}, headers={"Allow": "POST"})
+
+        status, headers, _ = probe(
+            URL, method="GET", key=KEY, client=httpx2.Client(transport=httpx2.MockTransport(handler))
+        )
+
+        self.assertEqual(status, 405)
+        self.assertEqual(headers["allow"], "POST")
+        self.assertEqual(seen[0].content, b"")
+        self.assertEqual(seen[0].headers["authorization"], f"Bearer {KEY}")
+
+
+class SmokeTests(unittest.TestCase):
+    """The whole smoke against the real app: one key, seven steps, every one passing."""
+
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory(prefix="prior-mcp-smoke-")
+        self.addCleanup(self.tmp.cleanup)
+        self.store = Store(Path(self.tmp.name) / "prior.db")
+        self.addCleanup(self.store.close)
+        self.key = self.store.issue_key(
+            name="mcp-smoke",
+            env="test",
+            scopes=("record", "recall", "read"),
+            agent_id="ag_mcp_smoke",
+            synthetic=False,
+            now=T0,
+        )[1]
+
+    def run_smoke(self, base: str, *extra: str, key: str | None = None) -> tuple[int, list[str]]:
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = mcp_smoke(["--base", base, "--key", self.key if key is None else key, *extra])
+        return code, [line for line in out.getvalue().splitlines() if line.strip()]
+
+    def test_the_smoke_passes_every_step_against_the_served_endpoint(self):
+        with served(self.store) as url:
+            code, lines = self.run_smoke(url.removesuffix("/mcp"))
+
+        self.assertEqual(code, 0, "\n".join(lines))
+        self.assertEqual([line for line in lines if line.startswith("FAIL")], [])
+        self.assertEqual(len([line for line in lines if re.match(r"PASS \d ", line)]), 7)
+        self.assertIn("PASS all 7 steps", lines[-1])
+
+    def test_the_smoke_records_a_case_and_its_execution_in_the_store(self):
+        with served(self.store) as url:
+            code, lines = self.run_smoke(url.removesuffix("/mcp"))
+
+        self.assertEqual(code, 0, "\n".join(lines))
+        written = self.store.visible_at(datetime.now(timezone.utc) + timedelta(days=1)).cases
+        checked = [case for case in written if case.action == "buy" and case.agent_id == "ag_mcp_smoke"]
+        recorded = [case for case in written if case.id.startswith("case_mcp_smoke_")]
+        self.assertEqual(len(checked), 1)
+        self.assertIsNotNone(checked[0].recalled)
+        self.assertEqual([execution.version for execution in self.store.executions(checked[0].id)], [1])
+        self.assertEqual(len(recorded), 1)
+        self.assertEqual(recorded[0].action, "skip")
+
+    def test_a_key_the_store_never_issued_fails_the_first_step(self):
+        with served(self.store) as url:
+            code, lines = self.run_smoke(url.removesuffix("/mcp"), key=f"pr_test_{'b' * 32}")
+
+        self.assertEqual(code, 1, "\n".join(lines))
+        self.assertTrue(lines[0].startswith("FAIL 1 "), lines[0])
+
+    def test_a_key_that_is_not_a_pr_key_exits_2_without_a_traceback(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+            code = mcp_smoke(["--base", "http://127.0.0.1:9", "--key", "sk_test_" + "a" * 32])
+
+        self.assertEqual(code, 2)
+        self.assertEqual(out.getvalue(), "")
+
+    def test_the_smoke_exits_2_without_a_key_and_prints_no_step(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+            code = mcp_smoke(["--base", "http://127.0.0.1:9", "--key", ""])
+
+        self.assertEqual(code, 2)
+        self.assertEqual(out.getvalue(), "")
 
 
 class HostedTickTests(unittest.TestCase):
