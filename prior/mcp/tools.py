@@ -211,7 +211,8 @@ def prior_get_rule(
     matched = [
         version
         for version in store.memory_versions(_cutoff(as_of))
-        if version.agent_id == agent_id and (version.id == rule_id or version.handle == rule_id)
+        if version.agent_id == agent_id
+        and (version.id == rule_id or version.rule_id == rule_id or version.handle == rule_id)
     ]
     if not matched:
         raise PriorError("not_found", f"no rule {rule_id}", field="rule_id")
@@ -754,7 +755,7 @@ TOOLS: dict[str, dict[str, Any]] = {
     "prior_get_rule": _schema(
         "prior_get_rule",
         "Get rule",
-        "Read rule versions knowable at as_of. A missing as_of is an error. current_id is null when every visible version is still a proposal.",
+        "Read rule versions knowable at as_of. rule_id takes a version id, the logical rule id or the handle. A missing as_of is an error. current_id is null when every visible version is still a proposal.",
         {
             "agent_id": _STRING,
             "rule_id": _STRING,
