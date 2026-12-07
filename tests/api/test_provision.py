@@ -20,11 +20,13 @@ from urllib import error, request
 import uvicorn
 
 from prior.api.app import create_app
+from prior.core.models import Agent, EvalSummary
 from prior.services.bootstrap import SERVICE_ENV, bootstrap_service_key
 from prior.store.sqlite import Store
-from tests.prior_factory import AGENT, case, utc
+from tests.prior_factory import AGENT, case, rule, utc
 
 NOW = utc(2026, 12, 5, 12)
+BASE = "ag_base"
 SCOPES = ("record", "recall", "read", "admin")
 
 
@@ -195,6 +197,60 @@ class ProvisionTests(unittest.TestCase):
             body["items"],
             [{"id": agent["id"], "name": "My agent", "created_at": agent["created_at"], "cases": 1}],
         )
+
+    def _base(self) -> None:
+        """A base agent with one decided case, a rule citing it, and the eval report that left."""
+        self.store.record_agent(Agent(id=BASE, name="Base", created_at=NOW))
+        self.store.record_case(case("case_base", NOW).model_copy(update={"agent_id": BASE}))
+        self.store.record_rule(rule("rule_base", NOW, ("case_base",)).model_copy(update={"agent_id": BASE}))
+        self.store.save_eval(EvalSummary(id="eval_base", known_at=NOW, dataset=BASE, cases=1, synthetic=True))
+
+    def _replay(self, account_id: str, agent_id: str, base_agent_id: str = BASE) -> tuple[int, dict[str, Any]]:
+        return _call(
+            self.base,
+            f"/v1/provision/accounts/{account_id}/agents/{agent_id}/replay",
+            token=self.service,
+            method="POST",
+            body={"base_agent_id": base_agent_id},
+        )
+
+    def test_replay_fills_an_empty_agent_from_a_base_agent(self) -> None:
+        self._base()
+        account_id = self._account()
+        agent = self._agent(account_id)
+        status, body = self._replay(account_id, agent["id"])
+        self.assertEqual(status, 200, body)
+        self.assertEqual(body["id"], agent["id"])
+        self.assertEqual(body["base_agent_id"], BASE)
+        self.assertGreater(body["cases"], 0)
+        self.assertGreater(body["rules"], 0)
+        self.assertGreater(body["evals"], 0)
+
+        _status, listed = _call(self.base, f"/v1/provision/accounts/{account_id}/agents", token=self.service)
+        self.assertEqual(listed["items"][0]["cases"], body["cases"])
+        own = [case for case in self.store.cases(NOW + timedelta(days=1)) if case.agent_id == agent["id"]]
+        self.assertEqual(len(own), body["cases"])
+        self.assertTrue(all(case.id.endswith(f"--{agent['id']}") for case in own))
+
+    def test_replay_into_an_agent_that_holds_cases_is_409(self) -> None:
+        self._base()
+        account_id = self._account()
+        agent = self._agent(account_id)
+        self.store.record_case(case("case_own", NOW).model_copy(update={"agent_id": agent["id"]}))
+        status, body = self._replay(account_id, agent["id"])
+        self.assertEqual(status, 409, body)
+        self.assertEqual(body["error"]["type"], "conflict")
+
+        status, body = self._replay(account_id, agent["id"])
+        self.assertEqual(status, 409, body)
+
+    def test_replay_refuses_another_accounts_agent(self) -> None:
+        self._base()
+        first = self._account("usr_1")
+        other = self._agent(self._account("usr_2"), "Theirs")
+        status, body = self._replay(first, other["id"])
+        self.assertEqual(status, 404, body)
+        self.assertEqual(body["error"]["type"], "not_found")
 
     def test_session_key_for_other_accounts_agent_is_404(self) -> None:
         first = self._account("usr_1")

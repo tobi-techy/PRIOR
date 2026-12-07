@@ -91,8 +91,15 @@ def run_eval(ctx: Context) -> JSONResponse | StreamingResponse:
     if mode != MODE:
         raise PriorError("invalid_request", f"mode must be {MODE}", field="mode")
     now = as_of(ctx.query)
+    pending = _pending(ctx, now)
+    if pending == 0:
+        raise PriorError(
+            "conflict",
+            f"agent {ctx.agent_id} has no decided cases to replay yet; record a case and settle it first",
+            field="agent_id",
+        )
     report_id = new_id("eval")
-    run = _Run(id=report_id, agent_id=ctx.agent_id, total=_pending(ctx, now))
+    run = _Run(id=report_id, agent_id=ctx.agent_id, total=pending)
     RUNS.claim(run)
     threading.Thread(target=_work, args=(ctx.store, run, now), daemon=True).start()
     if "text/event-stream" in ctx.headers.get("accept", "").lower():

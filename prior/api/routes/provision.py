@@ -19,7 +19,7 @@ from prior.sdk.models import new_id
 
 from prior.api.routes.common import Context
 from prior.demo.pool import BUILDING, build_behind, pool_for
-from prior.demo.sandbox import SANDBOX_TTL_SECONDS, guest_agent_id, mint_guest_key
+from prior.demo.sandbox import SANDBOX_TTL_SECONDS, clone_agent, guest_agent_id, mint_guest_key
 from prior.demo.seed import DEMO_AGENT
 
 MAX_AGENTS_PER_ACCOUNT = 5
@@ -225,12 +225,58 @@ def guest_sandbox_status(ctx: Context, agent_id: str) -> JSONResponse:
     return _claim(ctx, agent_id, now)
 
 
+def _replay_base(ctx: Context) -> str:
+    named = _text(ctx.body, "base_agent_id", required=False)
+    base = named or os.environ.get(GUEST_BASE_ENV, "").strip() or GUEST_BASE_AGENT
+    if ctx.store.agent(base) is None:
+        raise PriorError("not_found", f"no agent {base}", field="base_agent_id")
+    return base
+
+
+def load_replay(ctx: Context, account_id: str, agent_id: str) -> JSONResponse:
+    """Copy the demo replay onto one of the account's own agents.
+
+    A new account's agent holds no cases, so every console screen is empty until the account's
+    own agent records something. This fills that agent from the demo replay instead: cases,
+    readings, outcomes, traces, rules and the report each one left.
+    """
+    account = _held_account(ctx, account_id)
+    agent = ctx.store.agent(agent_id)
+    if agent is None or agent.account_id != account.id:
+        raise PriorError("not_found", f"account {account_id} holds no agent {agent_id}", field="agent_id")
+    base_agent_id = _replay_base(ctx)
+    now = datetime.now(timezone.utc)
+    held, _first, _last = ctx.store.agent_case_stats(agent_id)
+    if held:
+        raise PriorError(
+            "conflict",
+            f"agent {agent_id} already holds {held} cases; replay into an agent with none",
+            field="agent_id",
+        )
+    cloned = clone_agent(ctx.store, base_agent_id=base_agent_id, guest_id=agent_id, now=now)
+    return JSONResponse(
+        {
+            "id": agent_id,
+            "base_agent_id": base_agent_id,
+            "cases": cloned.cases,
+            "rules": cloned.rules,
+            "evals": cloned.evals,
+        }
+    )
+
+
 ROUTES = [
     ("/provision/guest-sandbox", "POST", "provision", create_guest_sandbox),
     ("/provision/guest-sandbox/{agent_id}", "GET", "provision", guest_sandbox_status),
     ("/provision/accounts", "POST", "provision", create_account),
     ("/provision/accounts/{account_id}/agents", "GET", "provision", list_agents),
     ("/provision/accounts/{account_id}/agents", "POST", "provision", create_agent),
+    (
+        "/provision/accounts/{account_id}/agents/{agent_id}/replay",
+        "POST",
+        "provision",
+        load_replay,
+    ),
     ("/provision/session-keys", "POST", "provision", mint_session_key),
     ("/provision/session-keys/{key_id}/revoke", "POST", "provision", revoke_session_key),
 ]
