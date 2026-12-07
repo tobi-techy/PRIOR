@@ -34,7 +34,7 @@ Every executed tool call leaves one audit row under `/mcp/{tool}`. A refused or 
 | Tool | Scope | Does | Requires |
 |---|---|---|---|
 | `prior_check` | `recall` `record` | Call before every trade. Decides `proceed`, `skip` or `size_down`, writes the Case with its recall attached | `agent_id`, `trade` |
-| `prior_log` | `record` | Call after the trade. Appends one execution version to the Case | `agent_id`, `case_id`, `execution` |
+| `prior_log` | `record` | Call after the trade. Appends one execution version to the Case. The server stamps `known_at`. A `tx_sig` must be a base58 Solana signature of 87 or 88 characters, and the same signature twice returns the row already stored | `agent_id`, `case_id`, `execution` |
 | `prior_recall` | `recall` | Rules visible at `as_of`, plus whether the settled cases say skip. Reads only | `agent_id`, `snapshot`, `as_of` |
 | `prior_record_case` | `record` | Append a Case you decided yourself | `agent_id`, `action`, `instrument`, `decided_at`, `snapshot`, `recorded_at`, `synthetic` |
 | `prior_list_cases` | `read` | Cases one agent can see at `as_of`, paged. Filters: `kind`, `action`, `symbol`, `mint`, `subject_id`, `from`, `to` | `agent_id`, `as_of` |

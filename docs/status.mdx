@@ -23,13 +23,20 @@ Prior is being built in the open for the Solana Perps and Prediction hackathon. 
 | TypeScript client | Merged · #19, #108 |
 | Packaging and publish-from-a-tag | Merged · #20, #80, #108. `prior-sdk` 0.1.0 published to PyPI and npm from `v0.1.0`. TypeScript `prior-sdk` 0.2.0 published to npm from `sdk-v0.2.0` |
 | Console | API merged · #22, #77, #81, #82, #83, #84, #85, #86, #87, #88, #89, #91, #97, #98, #99, #102. UI wiring next |
-| MCP server | Merged · #18 (stdio) and #31 (HTTP) |
+| MCP server | Merged · #18 (stdio), #31 (HTTP), #113, #114 |
 | Replay benchmark, 542 cases | Merged · #45 |
 | Jupiter Predict prediction set, 2363 cases | Merged · #72 |
 | Runtime: `keys`, `serve` and `worker` commands | Merged · #49 |
 | Fly.io deploy config | Merged · #63. Hosted API next |
 
 ## Changelog
+
+<Update label="7 Dec 2026" description="Distill on demand, stated horizons and a stricter MCP">
+- `POST /distill/run` runs the distillation pass on demand, and `POST /cases` takes `horizons`, capped at eight and one minute with `422 invalid_horizon`. The joined check-backs view no longer answers `500` on a pending case. An end-to-end smoke script (#119).
+- The MCP server refuses unknown, expired and revoked keys, and adopts unissued `pr_test_` keys only behind `PRIOR_MCP_ADOPT` (#113). `prior_log` stamps `known_at` and shares the REST signature check and dedupe (#114).
+- The worker checks `COINGECKO_TIER` against the key at start (#115), survives a bad pass and keeps each pass finite (#112, #122).
+- The API, `/health` and MCP report version 0.2.0 (#117).
+</Update>
 
 <Update label="6 Dec 2026" description="Executions, TypeScript SDK 0.2.0 and a steadier store">
 - `POST /cases/{id}/execution` records a fill on a case and returns `explorer_url`. A bad `tx_sig` is `422 invalid_signature`, and a repeated signature returns the stored row (#108).
