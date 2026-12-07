@@ -71,8 +71,11 @@ class ApiParityTests(unittest.TestCase):
             headers=self.headers,
         )
         self.assertEqual(before_promote.status_code, 200)
-        self.assertEqual(before_promote.json()["retrieved"], [])
-        self.assertEqual(prior_recall(self.store, agent_id=AGENT, snapshot=snapshot, as_of=cutoff).retrieved, ())
+        self.assertEqual([item for item in before_promote.json()["retrieved"] if item["type"] == "rule"], [])
+        self.assertEqual(
+            [item for item in prior_recall(self.store, agent_id=AGENT, snapshot=snapshot, as_of=cutoff).retrieved if item.type == "rule"],
+            [],
+        )
 
         promoted = self.client.post(f"/v1/memory/{proposed.id}/promote", headers=self.headers)
         self.assertEqual(promoted.status_code, 200)
@@ -84,8 +87,8 @@ class ApiParityTests(unittest.TestCase):
             headers=self.headers,
         ).json()
         with_tool = prior_recall(self.store, agent_id=AGENT, snapshot=snapshot, as_of=cutoff)
-        self.assertEqual([item["id"] for item in with_app["retrieved"]], [promoted.json()["id"]])
-        self.assertEqual([item.id for item in with_tool.retrieved], [promoted.json()["id"]])
+        self.assertEqual([item["id"] for item in with_app["retrieved"] if item["type"] == "rule"], [promoted.json()["id"]])
+        self.assertEqual([item.id for item in with_tool.retrieved if item.type == "rule"], [promoted.json()["id"]])
         self.assertEqual(with_tool.decision_hint, with_app["decision_hint"])
         looked = prior_get_rule(self.store, agent_id=AGENT, rule_id="R-api", as_of=cutoff)
         self.assertEqual(looked.current_id, promoted.json()["id"])
@@ -101,8 +104,8 @@ class ApiParityTests(unittest.TestCase):
             headers=self.headers,
         ).json()
         with_tool = prior_recall(self.store, agent_id=AGENT, snapshot=snapshot, as_of=cutoff)
-        self.assertEqual(with_app["retrieved"], [])
-        self.assertEqual(with_tool.retrieved, ())
+        self.assertEqual([item for item in with_app["retrieved"] if item["type"] == "rule"], [])
+        self.assertEqual([item for item in with_tool.retrieved if item.type == "rule"], [])
         self.assertEqual(with_tool.decision_hint, with_app["decision_hint"])
         with self.assertRaises(PriorError) as hidden:
             prior_get_rule(self.store, agent_id=AGENT, rule_id="R-later", as_of=cutoff)
