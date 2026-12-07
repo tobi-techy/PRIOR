@@ -10,7 +10,7 @@
       "id": "ag_prediction",
       "kind": "prediction",
       "present": false,
-      "reason": "no prediction case is recorded on this branch: the Jupiter prediction adapter is unmerged in PR #16 and the store holding those cases is unreachable from here"
+      "reason": "no prediction case is recorded on this branch: the Jupiter prediction adapter is unmerged and the store holding those cases is unreachable from here"
     }
   ],
   "cases": [
