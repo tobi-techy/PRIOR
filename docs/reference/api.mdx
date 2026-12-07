@@ -105,7 +105,7 @@ A guest key lasts one hour and only sees its own sandbox. It holds `read`, `reca
   (`test` or `live`), so a test key never returns a live case of the same agent, and `total` counts what it shows.
 - Lists return `{ "items", "next_cursor", "trace_id" }`. `limit` defaults to `50` and is capped at `200`. Pass `next_cursor` back as `cursor` to get the next page. A cursor that does not belong to the list is a `400`.
 - Send `Idempotency-Key` on a `POST` to make retries safe. The same key with the same body returns the stored response. The same key with a different body returns `409`. `POST /keys` is the one exception: it is never replayed.
-- Errors return `{ "error": { "type", "message", "field" } }`. `field` is present only when the error names one. `not_found` is `404`, `conflict` is `409`, `forbidden_scope` is `403`, `unauthorized` is `401`, `rate_limited` is `429`, and every other error is `400`.
+- Errors return `{ "error": { "type", "message", "field" } }`. `field` is present only when the error names one. `not_found` is `404`, `conflict` is `409`, `forbidden_scope` is `403`, `unauthorized` is `401`, `rate_limited` is `429`, `invalid_signature` and `invalid_horizon` are `422`, `unavailable` is `503`, and every other error is `400`.
 
 ## Endpoints
 
@@ -142,6 +142,7 @@ A guest key lasts one hour and only sees its own sandbox. It holds `read`, `reca
 | `POST` | `/evals/run` | admin |
 | `GET` | `/evals/latest` | read |
 | `GET` | `/evals/{eval_id}` | read |
+| `POST` | `/distill/run` | admin |
 | `GET` | `/keys` | read |
 | `POST` | `/keys` | admin |
 | `POST` | `/keys/{key_id}/revoke` | admin |
@@ -160,6 +161,8 @@ A guest key lasts one hour and only sees its own sandbox. It holds `read`, `reca
 
 `GET /usage/summary` returns the current calendar month as `period`, the `plan` with its `cases_per_month` and `calls_per_day` limits (`null` means unlimited), `used` (`cases` this month, `calls_today`, `errors_today`) and `resets_at`. `PRIOR_PLAN` names the plan: `dev` (the default) or `self-hosted`.
 
+`POST /cases` takes optional `horizons`, the check-backs to schedule for this case. Without it, the case gets its kind's defaults: `1h`, `6h`, `24h` and `7d` for spot, `1h`, `6h`, `24h` and `close` for perps, and `resolution` for predictions. Timed names read like `90m`, `72h` or `7d`. The list must keep the kind's primary horizon (`24h`, `close` or `resolution`). More than eight horizons, or one shorter than a minute, returns `422 invalid_horizon` with `field: "horizons"`.
+
 `GET /cases/{id}/similar` returns the agent's cases most similar to this one, as known when it was decided. Each item carries `case_id`, `symbol`, `similarity`, `action`, and for a settled case its `label`, `excess_return_pct` and `settled_at`. `k` sets how many come back: default `5`, at most `20`.
 
 `GET /cases/{id}/trace` returns the recall trace Prior stored when the case was recorded: its `trace_id` and four timed `steps` (`visible_at`, `rules`, `similar`, `decide`), each with `at`, `ms` and `detail`. A case with no stored trace returns `404`.
@@ -171,6 +174,8 @@ A guest key lasts one hour and only sees its own sandbox. It holds `read`, `reca
 `GET /evals` lists the agent's eval reports, each with its `prior_minus_no_memory_pct` and `ci_low` and `ci_high`. `/evals/latest` returns the newest eval report visible at `as_of`, or `404` when none is. `GET /evals/{eval_id}` returns one report. It returns `202` with `status: "running"` while that run is still going.
 
 `POST /evals/run` starts a walk-forward eval over the agent's cases and returns `202` with its `id`. Send `Accept: text/event-stream` to stream `progress` events (`done`, `total`) followed by a `done` or `error` event instead. An agent runs one eval at a time. A second run while one is going returns `409`.
+
+`POST /distill/run` runs the distillation gate now over the agent's settled cases, the same pass the worker runs every `--distill-interval`. It returns `agent_id`, `known_at`, `considered`, `candidates_tried`, `family`, the rule versions it `written` and `proposed`, and any `errors` and `violations`.
 
 `POST /mcp` is the hosted MCP transport, described in [Prior MCP server](/agents/mcp). It takes a `pr_` key and checks each tool's own scopes.
 
