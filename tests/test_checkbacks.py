@@ -453,7 +453,7 @@ class ReadTests(unittest.TestCase):
         self.assertEqual(third.ran, 1)
         self.assertEqual(len(store.due_checkbacks(day)), 0)
 
-    def test_a_pass_reads_the_oldest_check_back_first(self) -> None:
+    def test_a_pass_reads_the_freshest_due_check_back_first(self) -> None:
         store = self._store()
         late = case("case_budget_late", T0 + timedelta(hours=2), facts={"price_usd": 1})
         early = case("case_budget_early", T0, facts={"price_usd": 1})
@@ -463,8 +463,8 @@ class ReadTests(unittest.TestCase):
         day = T0 + timedelta(hours=26)
         first = run_due(store, now=day, spot=Spot(price=2, candle=2), limit=1)
         self.assertEqual(first.ran, 1)
-        self.assertEqual(self._read_horizons(store, early), ["24h"])
-        self.assertEqual(self._read_horizons(store, late), [])
+        self.assertEqual(self._read_horizons(store, late), ["24h"])
+        self.assertEqual(self._read_horizons(store, early), [])
 
 
     def test_a_slow_feed_stops_the_pass_at_its_time_budget(self) -> None:

@@ -47,12 +47,15 @@ Outcome = Literal["settled", "deferred", "failed"]
 
 DEFERRED = "market is not resolved"
 
-BUDGET = 25
-"""Check-backs one pass reads, oldest first.
+BUDGET = 50
+"""Check-backs one pass reads, freshest due first.
 
 A pass that read every due check-back stayed open for hours on a backlog and was killed
 before it could write a heartbeat, so nothing it read was ever reported. What a pass does
 not reach stays due for the next one.
+
+The demo feed makes about 46 check-backs due per ten-minute pass, so a smaller budget lost
+ground every pass and the live edge slid behind the backlog.
 """
 
 BUDGET_SECONDS = 120.0
@@ -108,9 +111,12 @@ def run_due(
             terminal=True,
         )
         failed += 1
-    # Oldest first, so a backlog drains in the order it came due rather than in whatever
-    # order the store hands the rows out.
-    for checkback in sorted(selected, key=lambda item: (item.due_at, item.id)):
+    # Freshest due first: a check-back is a measurement taken at its own instant, so one read
+    # after a long backlog is no longer that measurement. A pass covers the live edge first and
+    # spends whatever budget is left on the backlog behind it.
+    ordered = sorted(selected, key=lambda item: item.id)
+    ordered.sort(key=lambda item: item.due_at, reverse=True)
+    for checkback in ordered:
         if limit is not None and ran + skipped >= limit:
             break
         if deadline is not None and time.monotonic() >= deadline:
