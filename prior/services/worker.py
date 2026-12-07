@@ -5,8 +5,12 @@ and run the consolidation gate over what settled, writing the rule versions it
 accepted (`distill`). The cadence is a 15-minute poll, not a model wake every
 minute, so the worker is a plain loop.
 
-Every pass writes one heartbeat row. A field the pass did not measure keeps the
-last value it did measure, and a store that has never been ticked reads null.
+Every pass leaves one heartbeat row, refreshed as soon as the check-backs are
+read and again when the pass ends: a distill screens the whole book and can
+outlast the staleness window on its own, so the liveness a pass reports cannot
+wait for the stage after the one that just ran. A field the pass did not measure
+keeps the last value it did measure, and a store that has never been ticked
+reads null.
 """
 
 from __future__ import annotations
@@ -86,24 +90,41 @@ class TickOutcome:
         }
 
 
+def _beat(previous: Heartbeat, run: RunResult | None, at: datetime, *, distilled: bool) -> Heartbeat:
+    """What a pass has measured so far, keeping every field it has not reached."""
+
+    return Heartbeat(
+        last_checkback_at=at if run is not None else previous.last_checkback_at,
+        last_distill_at=at if distilled else previous.last_distill_at,
+        due=previous.due if run is None else run.ran + run.skipped,
+        deferred=previous.deferred if run is None else run.deferred,
+        failed=previous.failed if run is None else run.failed,
+    )
+
+
 def run_once(store: Store, *, now: datetime, stages: Stages) -> TickOutcome:
-    """One pass: read due check-backs, distill per agent, write the heartbeat."""
+    """One pass: read due check-backs, distill per agent, write the heartbeat.
+
+    A pass that both stages run writes the heartbeat twice. The first write
+    lands as soon as the check-backs are read, because the distill that follows
+    screens every settled case and takes longer than the staleness window a
+    health check allows: a worker inside that screen is alive, and the beat it
+    leaves is the check-back it just read rather than the pass it has not
+    finished.
+    """
+
     at = as_utc(now)
     previous = store.heartbeat() or Heartbeat()
     run = stages.checkbacks(store, at) if stages.checkbacks is not None else None
+    if run is not None and stages.distill is not None:
+        store.write_heartbeat(_beat(previous, run, at, distilled=False), now=at)
     distilled: list[str] = []
     if stages.distill is not None:
         for agent_id in _agents(store, at):
             stages.distill(store, at, agent_id)
             distilled.append(agent_id)
     audited = audit_missing(store, now=at)
-    beat = Heartbeat(
-        last_checkback_at=at if run is not None else previous.last_checkback_at,
-        last_distill_at=at if stages.distill is not None else previous.last_distill_at,
-        due=previous.due if run is None else run.ran + run.skipped,
-        deferred=previous.deferred if run is None else run.deferred,
-        failed=previous.failed if run is None else run.failed,
-    )
+    beat = _beat(previous, run, at, distilled=stages.distill is not None)
     recorded, settled = store.case_counts(at)
     store.write_counts(StoreCounts(recorded=recorded, settled=settled, known_at=at))
     return TickOutcome(
