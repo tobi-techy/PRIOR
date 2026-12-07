@@ -39,6 +39,8 @@ PRIMARY_HORIZON = {
     "prediction": "resolution",
 }
 RESOLUTION_MAX = timedelta(days=30)
+MIN_HORIZON = timedelta(minutes=1)
+MAX_HORIZONS = 8
 HORIZON_UNITS = {"s": "seconds", "m": "minutes", "h": "hours", "d": "days"}
 EVENT_HORIZONS = {"perp": "close", "prediction": "resolution"}
 _HORIZON_SPEC = re.compile(r"([1-9]\d*)([smhd])")
@@ -83,12 +85,25 @@ def stated_horizons(case: Case, horizons: Sequence[str] | None) -> tuple[str, ..
         raise PriorError("invalid_request", "horizon names have to be unique", "horizons")
     event = EVENT_HORIZONS.get(case.kind)
     for name in names:
-        if horizon_delta(name) is None and name != event:
+        timed = horizon_delta(name)
+        if timed is None and name != event:
             raise PriorError(
                 "invalid_request",
                 f"{name!r} is not a horizon on a {case.kind} case; timed names read like 90m, 72h, 7d",
                 "horizons",
             )
+        if timed is not None and timed < MIN_HORIZON:
+            raise PriorError(
+                "invalid_horizon",
+                f"{name!r} is under the one-minute floor; the shortest horizon a case can state is 1m",
+                "horizons",
+            )
+    if len(names) > MAX_HORIZONS:
+        raise PriorError(
+            "invalid_horizon",
+            f"a case states at most {MAX_HORIZONS} horizons, not {len(names)}",
+            "horizons",
+        )
     primary = PRIMARY_HORIZON[case.kind]
     if primary not in names:
         raise PriorError(

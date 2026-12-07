@@ -66,6 +66,7 @@ def include_routes(app) -> None:
         adapters,
         cases,
         checkbacks,
+        distill,
         evals,
         health,
         keys,
@@ -93,6 +94,7 @@ def include_routes(app) -> None:
         recall,
         keys,
         evals,
+        distill,
         provision,
     )
     for module in modules:
