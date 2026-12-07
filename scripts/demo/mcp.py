@@ -26,6 +26,7 @@ import sys
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Any, Mapping
+from uuid import uuid4
 
 from prior.core.errors import PriorError
 
@@ -220,6 +221,9 @@ def main(argv: list[str] | None = None) -> int:
     if not args.key:
         print("FAIL 0 no key: set PRIOR_MCP_KEY to a pr_live_ or pr_test_ key", file=sys.stderr)
         return 2
+    if not args.key.startswith(KEY_PREFIXES):
+        print("FAIL 0 the key is not a pr_live_ or pr_test_ key: check PRIOR_MCP_KEY", file=sys.stderr)
+        return 2
     url = f"{args.base.rstrip('/')}/mcp"
     client = McpClient(url, args.key)
     smoke = Smoke(url=url, key=args.key, client=client, state={})
@@ -297,8 +301,7 @@ def step_check(smoke: Smoke) -> str:
         raise SmokeFail(f"prior_check answered no case_id: {json.dumps(payload)[:200]}")
     if not isinstance(payload.get("decision"), str):
         raise SmokeFail(f"prior_check answered decision {payload.get('decision')!r}")
-    if result.trace_id != trace:
-        raise SmokeFail(f"the {TRACE_HEADER} header {result.trace_id!r} is not the trace {trace!r} in structuredContent")
+    _same_trace(result, trace)
     smoke.state["case_id"] = case_id
     smoke.state["snapshot"] = snapshot
     return f"decision {payload['decision']} on {case_id}, trace {trace}"
@@ -322,7 +325,8 @@ def step_log(smoke: Smoke) -> str:
 
 def step_record(smoke: Smoke) -> str:
     now = datetime.now(timezone.utc)
-    case_id = f"case_mcp_smoke_{int(now.timestamp())}"
+    # Two runs inside one second would collide on the id, and the store refuses a repeat insert.
+    case_id = f"case_mcp_smoke_{now.strftime('%Y%m%dT%H%M%S')}_{uuid4().hex[:8]}"
     result = smoke.client.call(
         "prior_record_case",
         {
@@ -353,9 +357,19 @@ def step_recall(smoke: Smoke) -> str:
     trace = payload.get("trace_id")
     if not isinstance(payload.get("decision_hint"), str):
         raise SmokeFail(f"prior_recall answered decision_hint {payload.get('decision_hint')!r}")
+    _same_trace(result, trace)
+    return f"{payload['decision_hint']}, {len(payload.get('retrieved') or [])} held cases, trace {trace}"
+
+
+def _same_trace(result: ToolResult, trace: Any) -> None:
+    """The header and the payload must both carry the same trace; two nulls are not a match."""
+
+    if not isinstance(trace, str) or not trace:
+        raise SmokeFail(f"the tool answered no trace_id in structuredContent: {result.payload.get('trace_id')!r}")
+    if not result.trace_id:
+        raise SmokeFail(f"the tool answered no {TRACE_HEADER}")
     if result.trace_id != trace:
         raise SmokeFail(f"the {TRACE_HEADER} header {result.trace_id!r} is not the trace {trace!r} in structuredContent")
-    return f"{payload['decision_hint']}, {len(payload.get('retrieved') or [])} held cases, trace {trace}"
 
 
 def step_refusals(smoke: Smoke) -> str:

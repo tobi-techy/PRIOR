@@ -286,10 +286,10 @@ class SmokeTests(unittest.TestCase):
             now=T0,
         )[1]
 
-    def run_smoke(self, base: str, *extra: str) -> tuple[int, list[str]]:
+    def run_smoke(self, base: str, *extra: str, key: str | None = None) -> tuple[int, list[str]]:
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
-            code = mcp_smoke(["--base", base, "--key", self.key, *extra])
+            code = mcp_smoke(["--base", base, "--key", self.key if key is None else key, *extra])
         return code, [line for line in out.getvalue().splitlines() if line.strip()]
 
     def test_the_smoke_passes_every_step_against_the_served_endpoint(self):
@@ -314,6 +314,21 @@ class SmokeTests(unittest.TestCase):
         self.assertEqual([execution.version for execution in self.store.executions(checked[0].id)], [1])
         self.assertEqual(len(recorded), 1)
         self.assertEqual(recorded[0].action, "skip")
+
+    def test_a_key_the_store_never_issued_fails_the_first_step(self):
+        with served(self.store) as url:
+            code, lines = self.run_smoke(url.removesuffix("/mcp"), key=f"pr_test_{'b' * 32}")
+
+        self.assertEqual(code, 1, "\n".join(lines))
+        self.assertTrue(lines[0].startswith("FAIL 1 "), lines[0])
+
+    def test_a_key_that_is_not_a_pr_key_exits_2_without_a_traceback(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+            code = mcp_smoke(["--base", "http://127.0.0.1:9", "--key", "sk_test_" + "a" * 32])
+
+        self.assertEqual(code, 2)
+        self.assertEqual(out.getvalue(), "")
 
     def test_the_smoke_exits_2_without_a_key_and_prints_no_step(self):
         out = io.StringIO()
