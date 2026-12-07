@@ -14,7 +14,6 @@ from prior.core.models import (
     Action,
     ApiKey,
     Case,
-    Execution,
     Fill,
     Instrument,
     Page,
