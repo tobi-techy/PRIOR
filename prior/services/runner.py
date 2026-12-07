@@ -5,6 +5,7 @@ A check-back that cannot settle yet is `deferred`, never `failed`; `failed` is a
 
 from __future__ import annotations
 
+import time
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Literal, Protocol
@@ -46,6 +47,18 @@ Outcome = Literal["settled", "deferred", "failed"]
 
 DEFERRED = "market is not resolved"
 
+BUDGET = 25
+"""Check-backs one pass reads, oldest first.
+
+A pass that read every due check-back stayed open for hours on a backlog and was killed
+before it could write a heartbeat, so nothing it read was ever reported. What a pass does
+not reach stays due for the next one.
+"""
+
+BUDGET_SECONDS = 120.0
+"""How long one pass may spend reading, whatever the count: a slow feed must not hold a pass
+open either. The check-back it stops before is read by the next pass."""
+
 
 def reading_outcome(reading: CheckBackReading) -> Outcome:
     if reading.status == "settled":
@@ -77,9 +90,12 @@ def run_due(
     spot: SpotPriceSource | None = None,
     resolution: ResolutionSource | None = None,
     clock=None,
+    limit: int | None = BUDGET,
+    seconds: float | None = BUDGET_SECONDS,
 ) -> RunResult:
     started = as_utc(now)
     read_clock = clock or (lambda: started)
+    deadline = None if seconds is None else time.monotonic() + seconds
     ran = settled = deferred = failed = skipped = 0
     due = store.due_checkbacks(started)
     selected, missed = _one_horizon_each(store, due)
@@ -92,7 +108,13 @@ def run_due(
             terminal=True,
         )
         failed += 1
-    for checkback in selected:
+    # Oldest first, so a backlog drains in the order it came due rather than in whatever
+    # order the store hands the rows out.
+    for checkback in sorted(selected, key=lambda item: (item.due_at, item.id)):
+        if limit is not None and ran + skipped >= limit:
+            break
+        if deadline is not None and time.monotonic() >= deadline:
+            break
         case = store.decision_record(checkback.case_id)
         if case.kind == "spot" and spot is not None:
             outcome = _read_spot(store, case_id=case.id, checkback=checkback, spot=spot, clock=read_clock)

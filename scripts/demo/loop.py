@@ -497,7 +497,7 @@ def tick(
         already.extend(existed)
         if failure is not None:
             errors.append(failure)
-    subjects = _spot_window(_as_subjects(spot), store, now=started, before=decided_at)
+    subjects = _spot_window(_as_subjects(spot), store, before=decided_at)
     spot_ids: list[str] = []
     spot_subjects: list[str] = []
     spot_statuses: list[str] = []
@@ -746,7 +746,6 @@ def _spot_window(
     subjects: tuple[SpotMemecoin, ...],
     store: Store,
     *,
-    now: datetime,
     before: datetime,
 ) -> tuple[SpotMemecoin, ...]:
     """The cohort slice this tick decides: one window per spot decision round.
@@ -760,12 +759,8 @@ def _spot_window(
     size = min(len(subjects), COHORT_PER_TICK)
     if len(subjects) <= size:
         return subjects
-    rounds = {
-        case.decided_at
-        for case in store.cases(now)
-        if case.agent_id == MEMECOIN_AGENT and case.arm == BASELINE_ARM and case.decided_at < before
-    }
-    offset = (len(rounds) * size) % len(subjects)
+    rounds = store.decided_rounds(MEMECOIN_AGENT, before=before, arm=BASELINE_ARM)
+    offset = (rounds * size) % len(subjects)
     return tuple(subjects[(offset + step) % len(subjects)] for step in range(size))
 
 

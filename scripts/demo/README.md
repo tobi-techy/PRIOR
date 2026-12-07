@@ -175,7 +175,9 @@ horizons come from `prior/services/checkback.py`:
 A prediction check-back is due at `decided_at` and reads at `event_at`, 30 days
 out, so it defers hourly ("market is not resolved") until the market settles. The
 loop runs whatever `run_due` returns and reports its counts unchanged, deferrals
-included.
+included. One pass reads at most `prior.services.runner.BUDGET` check-backs,
+oldest due first; the rest stay due for the next pass, because a pass that read a
+whole backlog stayed open longer than the worker's watchdog waits.
 
 ## The audit
 

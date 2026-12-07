@@ -11,6 +11,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Any
 from uuid import uuid4
 
 from prior.core.errors import PriorError
@@ -658,6 +659,20 @@ class Store:
 
     def cases(self, as_of: datetime) -> tuple[Case, ...]:
         return self.visible_at(as_of).cases
+
+    def decided_rounds(self, agent_id: str, *, before: datetime, arm: str | None = None) -> int:
+        """How many rounds one agent decided before `before`, without decoding a case.
+
+        Counting them from `cases()` decodes every case in the store, which a demo tick that
+        only needs the number paid once per pass on a corpus of thousands.
+        """
+
+        sql = "SELECT COUNT(DISTINCT decided_at) FROM cases WHERE agent_id = ? AND decided_at < ?"
+        params: list[Any] = [agent_id, as_utc(before).isoformat()]
+        if arm is not None:
+            sql += " AND json_extract(payload, '$.arm') = ?"
+            params.append(arm)
+        return int(self._conn.execute(sql, params).fetchone()[0])
 
     def outcomes(self, as_of: datetime) -> tuple[Outcome, ...]:
         return self.visible_at(as_of).outcomes

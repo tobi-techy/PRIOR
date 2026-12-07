@@ -234,6 +234,13 @@ class ReadTests(unittest.TestCase):
         self.addCleanup(store.close)
         return store
 
+    def _read_horizons(self, store: Store, recorded: Case) -> list[str]:
+        return [
+            checkback.horizon
+            for checkback in store.case_checkbacks(recorded.id)
+            if any(reading.status == "settled" for reading in store.checkback_readings(checkback.id))
+        ]
+
     def test_the_store_records_the_cadence_the_caller_stated(self) -> None:
         store = self._store()
         recorded = case("case_stored_cadence", T0, facts={"price_usd": 1})
@@ -430,6 +437,46 @@ class ReadTests(unittest.TestCase):
         self.assertEqual(outcome.label, "rug")
         self.assertEqual(outcome.settled_by, "checkback:24h")
         self.assertEqual(outcome.price_path, {"24h": 1.5})
+
+    def test_a_pass_reads_only_its_budget_and_leaves_the_rest_due(self) -> None:
+        store = self._store()
+        for index in range(5):
+            store.record_case(case(f"case_budget_{index}", T0, facts={"price_usd": 1}))
+        spot = Spot(price=2)
+        day = T0 + timedelta(hours=24)
+        first = run_due(store, now=day, spot=spot, limit=2)
+        self.assertEqual((first.ran, first.settled), (2, 2))
+        self.assertEqual(spot.calls, 4)
+        second = run_due(store, now=day, spot=spot, limit=2)
+        self.assertEqual((second.ran, second.settled), (2, 2))
+        third = run_due(store, now=day, spot=spot, limit=2)
+        self.assertEqual(third.ran, 1)
+        self.assertEqual(len(store.due_checkbacks(day)), 0)
+
+    def test_a_pass_reads_the_oldest_check_back_first(self) -> None:
+        store = self._store()
+        late = case("case_budget_late", T0 + timedelta(hours=2), facts={"price_usd": 1})
+        early = case("case_budget_early", T0, facts={"price_usd": 1})
+        store.record_case(late)
+        store.record_case(early)
+        store.record_case(case("case_budget_middle", T0 + timedelta(hours=1), facts={"price_usd": 1}))
+        day = T0 + timedelta(hours=26)
+        first = run_due(store, now=day, spot=Spot(price=2, candle=2), limit=1)
+        self.assertEqual(first.ran, 1)
+        self.assertEqual(self._read_horizons(store, early), ["24h"])
+        self.assertEqual(self._read_horizons(store, late), [])
+
+
+    def test_a_slow_feed_stops_the_pass_at_its_time_budget(self) -> None:
+        store = self._store()
+        for index in range(4):
+            store.record_case(case(f"case_seconds_{index}", T0, facts={"price_usd": 1}))
+        day = T0 + timedelta(hours=24)
+        clock = iter([0.0, 0.0, 0.0, 500.0, 500.0, 500.0, 500.0, 500.0])
+        with mock.patch("prior.services.runner.time.monotonic", lambda: next(clock)):
+            result = run_due(store, now=day, spot=Spot(price=2), limit=None, seconds=120)
+        self.assertEqual(result.ran, 2)
+        self.assertGreater(len(store.due_checkbacks(day)), 0)
 
 
 class SettleTests(unittest.TestCase):
