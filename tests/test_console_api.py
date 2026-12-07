@@ -671,6 +671,81 @@ class ConsoleApiTests(unittest.TestCase):
         status, unauthorized = _call(self.base, "/nope")
         self.assertEqual(status, 401)
 
+    def _case_body(self, case_id: str, **extra: Any) -> dict[str, Any]:
+        body = {
+            "id": case_id,
+            "kind": "spot",
+            "action": "skip",
+            "instrument": {"mint": "fixture-mint", "symbol": "FIXTURE"},
+            "snapshot": {"seen_at": _iso(NOW - timedelta(minutes=2)), "facts": {"price_usd": 1.0}},
+            "decided_at": _iso(NOW - timedelta(minutes=1)),
+            "recorded_at": _iso(NOW),
+            "synthetic": True,
+        }
+        body.update(extra)
+        return body
+
+    def test_a_case_states_its_own_horizons(self) -> None:
+        status, created = _call(
+            self.base,
+            "/cases",
+            token=self.secret,
+            method="POST",
+            body=self._case_body("case_horizons", horizons=["3m", "24h"]),
+        )
+        self.assertEqual(status, 201)
+        self.assertEqual(sorted(item["horizon"] for item in created["check_backs"]), ["24h", "3m"])
+
+        status, default = _call(self.base, "/cases", token=self.secret, method="POST", body=self._case_body("case_default"))
+        self.assertEqual(status, 201)
+        self.assertEqual(
+            sorted(item["horizon"] for item in default["check_backs"]), ["1h", "24h", "6h", "7d"]
+        )
+
+        status, bad = _call(
+            self.base, "/cases", token=self.secret, method="POST", body=self._case_body("case_bad", horizons="3m")
+        )
+        self.assertEqual(status, 400)
+        self.assertEqual(bad["error"]["field"], "horizons")
+
+        status, wrong = _call(
+            self.base, "/cases", token=self.secret, method="POST", body=self._case_body("case_wrong", horizons=[3])
+        )
+        self.assertEqual(status, 400)
+        self.assertEqual(wrong["error"]["type"], "invalid_request")
+
+        status, no_primary = _call(
+            self.base, "/cases", token=self.secret, method="POST", body=self._case_body("case_no_primary", horizons=["3m"])
+        )
+        self.assertEqual(status, 400)
+        self.assertIn("24h", no_primary["error"]["message"])
+
+    def test_a_joined_check_back_reads_a_case_whose_outcome_is_still_pending(self) -> None:
+        stored = self.store.record_case(
+            case("case_open", NOW - timedelta(hours=2), action="skip", facts={"price_usd": 1.0})
+        )
+        first = self.store.case_checkbacks("case_open")[0]
+        self.store.append_checkback_reading(
+            CheckBackReading(
+                id=f"cbr_{first.id}",
+                checkback_id=first.id,
+                case_id=first.case_id,
+                horizon=first.horizon,
+                due_at=first.due_at,
+                status="settled",
+                known_at=first.due_at,
+                attempts=1,
+                synthetic=True,
+            )
+        )
+
+        status, body = _call(self.base, f"/checkbacks?view=joined&as_of={_iso(NOW)}", token=self.read_secret)
+
+        self.assertEqual(status, 200)
+        rows = [item for item in body["items"] if item["case_id"] == stored.id]
+        self.assertEqual([row["horizon"] for row in rows if row["deciding"]], ["24h"])
+        self.assertEqual(next(row for row in rows if row["horizon"] == "1h")["status"], "settled")
+
     def test_sse_emits_seven_ordered_steps(self) -> None:
         self._seed()
         expected = ["auth", "resolve_as_of", "load_rules", "match_facts", "apply_rules", "build_trace", "return"]

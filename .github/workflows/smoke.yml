@@ -1,0 +1,36 @@
+name: Smoke
+
+on:
+  workflow_dispatch:
+    inputs:
+      base:
+        description: API base URL to smoke
+        required: false
+        default: https://prior-api.fly.dev
+      checkback_timeout:
+        description: Seconds to wait for the short check-back to settle
+        required: false
+        default: "600"
+      rule_timeout:
+        description: Seconds to wait for a distilled rule on GET /rules
+        required: false
+        default: "900"
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: python -m pip install --upgrade pip
+      - run: python -m pip install -e .
+      - name: seven steps against the deployed API
+        env:
+          PRIOR_SMOKE_KEY: ${{ secrets.PRIOR_SMOKE_KEY }}
+        run: >-
+          python -m scripts.smoke_e2e
+          --base "${{ inputs.base }}"
+          --checkback-timeout "${{ inputs.checkback_timeout }}"
+          --rule-timeout "${{ inputs.rule_timeout }}"

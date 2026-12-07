@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import time
 from datetime import datetime, timezone
+from collections.abc import Sequence
 from typing import Any
 
 from prior.core.models import Case, Recalled
@@ -14,10 +15,10 @@ from prior.services.policy import decide
 from prior.store.sqlite import Store
 
 
-def record_decision(store: Store, case: Case) -> Case:
+def record_decision(store: Store, case: Case, horizons: Sequence[str] | None = None) -> Case:
     """Recall, store the case, store its timeline: one call for every path that decides."""
     recalled, trace = traced_recall(store, case)
-    return store.record_case(recalled, trace=trace)
+    return store.record_case(recalled, horizons=horizons, trace=trace)
 
 
 def traced_recall(store: Store, case: Case) -> tuple[Case, dict[str, Any]]:
