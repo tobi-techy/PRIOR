@@ -59,6 +59,7 @@ class Snapshot(PriorModel):
 class RetrievedItem(PriorModel):
     type: Literal["rule", "playbook", "case"]
     id: str = Field(min_length=1)
+    handle: str | None = None
     known_at: UtcDateTime
     matched: bool | None = None
     score: float | None = None
@@ -510,3 +511,4 @@ class LookaheadAudit(PriorModel):
     violations: tuple[str, ...]
     excluded_as_future: dict[str, int]
     passed: bool
+    notes: tuple[str, ...] = ()

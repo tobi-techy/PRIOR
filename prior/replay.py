@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Any
 
 from prior.core.models import CaseWarning, LookaheadAudit, RetrievedItem, TouchedObject, warning_id
 from prior.core.time import as_utc
@@ -26,29 +27,36 @@ def replay(store: Store, case_id: str, *, now: datetime | None = None) -> Lookah
         agent_id=record.agent_id,
         subject_id=record.subject_id,
         trace_id=record.recalled.trace_id if record.recalled else None,
+        exclude_case_ids=(record.id,),
     )
-    stored = () if record.recalled is None else record.recalled.retrieved
+    stored, notes = _resolve_legacy(visible, () if record.recalled is None else record.recalled.retrieved)
     replay_match = _same(stored, rebuilt.retrieved)
+    notes += _extra_cases(stored, rebuilt.retrieved)
     if not replay_match:
         violations.append("retrieval set does not match the stored decision record")
 
-    touched = [TouchedObject(type="case", id=record.id, known_at=record.known_at)]
+    touched: list[TouchedObject] = []
+    seen: set[tuple[str, str]] = set()
+
+    def add(type: str, object_id: str, known_at: datetime) -> None:
+        if (type, object_id) in seen:
+            return
+        seen.add((type, object_id))
+        touched.append(TouchedObject(type=type, id=object_id, known_at=known_at))
+
+    add("case", record.id, record.known_at)
     for rule in visible.rule_versions:
         if rule.agent_id != record.agent_id or rule.status != "current":
             continue
         if rule.subject_id is not None and rule.subject_id != record.subject_id:
             continue
-        touched.append(TouchedObject(type=rule.kind, id=rule.id, known_at=rule.known_at))
+        add(rule.kind, rule.id, rule.known_at)
+    for item in stored:
+        add(item.type, item.id, item.known_at)
     case_view = store.get_case(record.id, cutoff)
     outcome = None if case_view is None else case_view.outcome
     if outcome is not None and outcome.status != "pending":
-        touched.append(
-            TouchedObject(
-                type="outcome",
-                id=f"{record.id}#v{outcome.version}",
-                known_at=outcome.known_at,
-            )
-        )
+        add("outcome", f"{record.id}#v{outcome.version}", outcome.known_at)
 
     for obj in touched:
         if obj.known_at > cutoff:
@@ -78,6 +86,7 @@ def replay(store: Store, case_id: str, *, now: datetime | None = None) -> Lookah
             "cases": excluded.cases,
         },
         passed=passed,
+        notes=notes,
     )
 
 
@@ -99,11 +108,76 @@ def _warn(store: Store, case_id: str, violations: list[str], now: datetime | Non
     )
 
 
-def _same(stored: tuple[RetrievedItem, ...], rebuilt: tuple[RetrievedItem, ...]) -> bool:
-    def key(items: tuple[RetrievedItem, ...]) -> tuple[tuple[object, ...], ...]:
-        return tuple(sorted((item.type, item.id, item.known_at, item.matched, item.score) for item in items))
+def _resolve_legacy(
+    visible: Any,
+    stored: tuple[RetrievedItem, ...],
+) -> tuple[tuple[RetrievedItem, ...], tuple[str, ...]]:
+    """Point stored handle ids at the version that was current at the cutoff.
 
-    return key(stored) == key(rebuilt)
+    Older clients stored a rule's handle where the audit set now carries the version
+    id. The case is left exactly as it was recorded; replay only resolves the id it
+    reads, and says so, so a decision the client could not otherwise replay still
+    audits against the rules it names.
+    """
+    current: dict[str, Any] = {}
+    for version in visible.rule_versions:
+        if version.status != "current":
+            continue
+        seen = current.get(version.handle)
+        if seen is None or version.version > seen.version:
+            current[version.handle] = version
+    known = {case.id for case in visible.cases} | {version.id for version in visible.rule_versions}
+    resolved: list[RetrievedItem] = []
+    notes: list[str] = []
+    for item in stored:
+        version = current.get(item.id) if item.type != "case" and item.id not in known else None
+        if version is None:
+            resolved.append(item)
+            continue
+        resolved.append(
+            item.model_copy(
+                update={"id": version.id, "handle": item.handle or item.id, "known_at": version.known_at}
+            )
+        )
+        notes.append(f"legacy handle {item.id} resolved to {version.id}")
+    return tuple(resolved), tuple(notes)
+
+
+def _same(stored: tuple[RetrievedItem, ...], rebuilt: tuple[RetrievedItem, ...]) -> bool:
+    """Rules and playbooks must match exactly; a similar case only if the record names it.
+
+    The decision's evidence is the rule set, so a rule the rebuild sees and the record
+    does not is a mismatch. A neighbour case the decision was not shown is not evidence
+    of lookahead, and a record written before the audit set carried cases cannot name
+    one, so the rebuilt set may carry similar cases the record does not. Every case the
+    record does name must still be in the rebuilt set, with the same fields.
+    """
+    if _key(stored, "rule", "playbook") != _key(rebuilt, "rule", "playbook"):
+        return False
+    rebuilt_cases = {item.id: item for item in rebuilt if item.type == "case"}
+    for item in stored:
+        if item.type != "case":
+            continue
+        seen = rebuilt_cases.get(item.id)
+        if seen is None or _item(seen) != _item(item):
+            return False
+    return True
+
+
+def _extra_cases(stored: tuple[RetrievedItem, ...], rebuilt: tuple[RetrievedItem, ...]) -> tuple[str, ...]:
+    named = {item.id for item in stored if item.type == "case"}
+    extra = sorted(item.id for item in rebuilt if item.type == "case" and item.id not in named)
+    if not extra:
+        return ()
+    return (f"rebuilt recall carries {len(extra)} similar case(s) the record does not name: {', '.join(extra)}",)
+
+
+def _key(items: tuple[RetrievedItem, ...], *types: str) -> tuple[tuple[object, ...], ...]:
+    return tuple(sorted(_item(item) for item in items if item.type in types))
+
+
+def _item(item: RetrievedItem) -> tuple[object, ...]:
+    return (item.type, item.id, item.known_at, item.matched, item.score)
 
 
 def _claimed_future(store: Store, stored: tuple[RetrievedItem, ...], cutoff: datetime) -> list[str]:
