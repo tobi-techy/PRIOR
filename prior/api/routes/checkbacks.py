@@ -16,7 +16,7 @@ from prior.api.routes.common import Context, as_of, limit, page
 
 ORDERS = ("due_at_asc", "due_at_desc", "known_at_asc", "known_at_desc")
 PRIMARY_HORIZON = {"spot": "24h", "perp": "close", "prediction": "resolution"}
-STATUSES = ("pending", "settled", "failed")
+STATUSES = ("pending", "settled", "failed", "expired")
 
 
 def list_checkbacks(ctx: Context) -> JSONResponse:

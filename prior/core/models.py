@@ -248,7 +248,7 @@ class CheckBack(PriorModel):
     case_id: str = Field(min_length=1)
     horizon: str = Field(min_length=1)
     due_at: UtcDateTime
-    status: Literal["pending", "settled", "failed"] = "pending"
+    status: Literal["pending", "settled", "failed", "expired"] = "pending"
     known_at: UtcDateTime
     price_usd: float | None = None
     liquidity_usd: float | None = None
@@ -268,7 +268,7 @@ class CheckBackReading(PriorModel):
     case_id: str = Field(min_length=1)
     horizon: str
     due_at: UtcDateTime
-    status: Literal["settled", "failed"]
+    status: Literal["settled", "failed", "expired"]
     known_at: UtcDateTime
     attempts: int = Field(ge=1)
     price_usd: float | None = None
@@ -404,6 +404,7 @@ class Heartbeat(PriorModel):
     due: int | None = None
     deferred: int | None = None
     failed: int | None = None
+    expired: int | None = None
 
 
 class MemoryItem(PriorModel):

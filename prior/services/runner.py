@@ -43,9 +43,24 @@ class ResolutionSource(Protocol):
     def fetch_resolution(self, *, market_id: str) -> ResolutionQuote: ...
 
 
-Outcome = Literal["settled", "deferred", "failed"]
+Outcome = Literal["settled", "deferred", "failed", "expired"]
 
 DEFERRED = "market is not resolved"
+EXPIRED = "expired; the window closed before the worker read it"
+"""A measurement the worker arrived too late for. Terminal, and not a failure: the instant is gone."""
+
+EXPIRY_BATCH = 200
+"""Check-backs one pass may close as expired. The rest wait for the next pass."""
+
+DEFER_BACKOFF = (
+    timedelta(hours=1),
+    timedelta(hours=2),
+    timedelta(hours=4),
+    timedelta(hours=8),
+    timedelta(hours=24),
+)
+"""A deferred row is re-polled on a widening ladder, so a market that never resolves stops
+arriving every hour: a pass re-reads the same prediction check-back once a day at worst."""
 
 BUDGET = 50
 """Check-backs one pass reads, freshest due first.
@@ -68,6 +83,8 @@ open either. The check-back it stops before is read by the next pass."""
 def reading_outcome(reading: CheckBackReading) -> Outcome:
     if reading.status == "settled":
         return "settled"
+    if reading.status == "expired":
+        return "expired"
     if reading.error == DEFERRED:
         return "deferred"
     return "failed"
@@ -80,11 +97,12 @@ class RunResult:
     deferred: int
     failed: int
     skipped: int
+    expired: int = 0
 
     def report(self) -> str:
         return (
             f"ran\t{self.ran}\nsettled\t{self.settled}\ndeferred\t{self.deferred}"
-            f"\nfailed\t{self.failed}\nskipped\t{self.skipped}"
+            f"\nfailed\t{self.failed}\nexpired\t{self.expired}\nskipped\t{self.skipped}"
         )
 
 
@@ -101,18 +119,21 @@ def run_due(
     started = as_utc(now)
     read_clock = clock or (lambda: started)
     deadline = None if seconds is None else time.monotonic() + seconds
-    ran = settled = deferred = failed = skipped = 0
+    ran = settled = deferred = failed = skipped = expired = 0
     due = store.due_checkbacks(started)
     selected, missed = _one_horizon_each(store, due)
+    # The rows a case cannot have measured are closed a batch at a time, not all in one pass: a
+    # backlog of thousands written one row at a time held a pass open for half an hour and starved
+    # the API it shares a box with.
+    spent = 0
     for checkback in missed:
-        _fail(
-            store,
-            checkback,
-            _sample(read_clock, checkback),
-            "missed window; live price is not a historical candle",
-            terminal=True,
-        )
-        failed += 1
+        if spent >= EXPIRY_BATCH:
+            break
+        if deadline is not None and time.monotonic() >= deadline:
+            break
+        _expire(store, checkback, _sample(read_clock, checkback))
+        spent += 1
+        expired += 1
     # Freshest due first: a check-back is a measurement taken at its own instant, so one read
     # after a long backlog is no longer that measurement. A pass covers the live edge first and
     # spends whatever budget is left on the backlog behind it.
@@ -136,11 +157,15 @@ def run_due(
             settled += 1
         elif outcome == "deferred":
             deferred += 1
+        elif outcome == "expired":
+            expired += 1
         else:
             failed += 1
     if settled:
         pause_failing(store, now=read_clock())
-    return RunResult(ran=ran, settled=settled, deferred=deferred, failed=failed, skipped=skipped)
+    return RunResult(
+        ran=ran, settled=settled, deferred=deferred, failed=failed, skipped=skipped, expired=expired
+    )
 
 
 def _one_horizon_each(store: CaseStore, due: tuple[CheckBack, ...]) -> tuple[list[CheckBack], list[CheckBack]]:
@@ -185,8 +210,7 @@ def _read_spot(store: CaseStore, *, case_id: str, checkback: CheckBack, spot: Sp
                 horizon=checkback.horizon,
             )
         if candle is None:
-            _fail(store, checkback, read_at, "late; no candle at due_at", terminal=True)
-            return "failed"
+            return _expire(store, checkback, read_at)
         price = candle
     if price is None:
         _fail(store, checkback, read_at, "price source returned no price")
@@ -293,8 +317,7 @@ def _due_instant(store: CaseStore, checkback: CheckBack) -> datetime:
 
 
 def _defer(store: CaseStore, checkback: CheckBack, read_at: datetime) -> None:
-    from datetime import timedelta
-
+    attempts = len(store.checkback_readings(checkback.id)) + 1
     reading = CheckBackReading(
         id=f"cbr_{uuid4().hex}",
         checkback_id=checkback.id,
@@ -303,12 +326,30 @@ def _defer(store: CaseStore, checkback: CheckBack, read_at: datetime) -> None:
         due_at=checkback.due_at,
         status="failed",
         known_at=read_at,
-        attempts=1,
+        attempts=attempts,
         error=DEFERRED,
-        next_retry_at=read_at + timedelta(hours=1),
+        next_retry_at=read_at + DEFER_BACKOFF[min(attempts - 1, len(DEFER_BACKOFF) - 1)],
         synthetic=checkback.synthetic,
     )
     store.append_checkback_reading(reading)
+
+
+def _expire(store: CaseStore, checkback: CheckBack, read_at: datetime) -> Outcome:
+    """Close a check-back that can no longer be measured, without calling it a failure."""
+    reading = CheckBackReading(
+        id=f"cbr_{uuid4().hex}",
+        checkback_id=checkback.id,
+        case_id=checkback.case_id,
+        horizon=checkback.horizon,
+        due_at=checkback.due_at,
+        status="expired",
+        known_at=read_at,
+        attempts=MAX_ATTEMPTS,
+        error=EXPIRED,
+        synthetic=checkback.synthetic,
+    )
+    store.append_checkback_reading(reading)
+    return "expired"
 
 
 def _fail(store: CaseStore, checkback: CheckBack, read_at: datetime, error: str, *, terminal: bool = False) -> None:

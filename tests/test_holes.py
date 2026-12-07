@@ -150,9 +150,14 @@ class HoleTests(unittest.TestCase):
             if reading.price_usd is not None
         ]
         self.assertEqual(readings, [])
-        self.assertTrue(
-            any(reading.late for checkback in store.case_checkbacks(item.id) for reading in store.checkback_readings(checkback.id))
-        )
+        closed = [
+            reading
+            for checkback in store.case_checkbacks(item.id)
+            for reading in store.checkback_readings(checkback.id)
+        ]
+        self.assertTrue(closed)
+        self.assertEqual({reading.status for reading in closed}, {"expired"})
+        self.assertTrue(all("window closed" in (reading.error or "") for reading in closed))
 
     def test_record_warns_when_prices_are_missing(self) -> None:
         from prior.sdk import Prior
