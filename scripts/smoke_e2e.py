@@ -11,6 +11,10 @@ measured or `FAIL` with why, and the process exits non-zero as soon as one fails
 The case it records is synthetic and short-horizon, so the check-back settles in minutes
 rather than the day a real 24h case takes. `TX_SIG` pins the devnet signature step 4
 records; without it the script asks `https://api.devnet.solana.com` for a fresh one.
+
+`PRIOR_SMOKE_ADMIN_KEY` is a second key for the one admin call: the distill pass runs for the
+whole deployment, so `POST /distill/run` needs `admin` scope and the smoke key keeps only
+record, recall and read. Without it the rules step fails with the scope it needed.
 """
 
 from __future__ import annotations
@@ -31,6 +35,9 @@ TIMEOUT_SECONDS = 30.0
 CHECKBACK_TIMEOUT = 600.0
 RULE_TIMEOUT = 900.0
 POLL_SECONDS = 10.0
+# The distill screens a snapshot before it judges anything, which is minutes of reading on a
+# large store, so this one call waits longer than the rest.
+DISTILL_TIMEOUT = 180.0
 DEVNET_RPC = "https://api.devnet.solana.com"
 PRICE_URL = "https://lite-api.jup.ag/price/v3"
 SMOKE_MINT = "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263"
@@ -91,13 +98,20 @@ class Api:
         self.key = key
         self.state: dict[str, Any] = {}
 
-    def get(self, path: str, *, key: str | None = None) -> tuple[int, dict[str, Any] | None, dict[str, str]]:
-        return self._request("GET", path, key=key)
+    def get(
+        self, path: str, *, key: str | None = None, timeout: float = TIMEOUT_SECONDS
+    ) -> tuple[int, dict[str, Any] | None, dict[str, str]]:
+        return self._request("GET", path, key=key, timeout=timeout)
 
     def post(
-        self, path: str, body: dict[str, Any], *, key: str | None = None
+        self,
+        path: str,
+        body: dict[str, Any],
+        *,
+        key: str | None = None,
+        timeout: float = TIMEOUT_SECONDS,
     ) -> tuple[int, dict[str, Any] | None, dict[str, str]]:
-        return self._request("POST", path, body=body, key=key)
+        return self._request("POST", path, body=body, key=key, timeout=timeout)
 
     def _request(
         self,
@@ -106,6 +120,7 @@ class Api:
         *,
         body: dict[str, Any] | None = None,
         key: str | None = None,
+        timeout: float = TIMEOUT_SECONDS,
     ) -> tuple[int, dict[str, Any] | None, dict[str, str]]:
         url = f"{self.base}{path}"
         data = None if body is None else json.dumps(body).encode()
@@ -117,7 +132,7 @@ class Api:
         if data is not None:
             request.add_header("Content-Type", "application/json")
         try:
-            with urllib.request.urlopen(request, timeout=TIMEOUT_SECONDS) as response:
+            with urllib.request.urlopen(request, timeout=timeout) as response:
                 status, raw, headers = response.status, response.read(), dict(response.headers)
         except urllib.error.HTTPError as exc:
             status, raw, headers = exc.code, exc.read(), dict(exc.headers or {})
@@ -360,29 +375,37 @@ def step_rules(api: Api, timeout: float) -> str:
 
     The trade is recorded now, so its own outcome settles at its 24h horizon and it cannot be
     evidence inside this run. What the step proves is the pass itself: `POST /distill/run`
-    screens this agent's settled cases and writes what the gate accepts, and every case id a
-    rule in `GET /rules` cites is still a case this key can read.
+    screens this agent's settled cases and writes what the gate accepts. A corpus with too
+    little settled evidence legitimately yields no rule, so the step fails only when the pass
+    disagrees with `GET /rules`; when a rule does exist, every case id it cites must still be a
+    case this key can read.
     """
     case_id = step_seed_losing_case(api)
-    status, payload, _ = api.post("/distill/run", {})
+    admin = os.environ.get("PRIOR_SMOKE_ADMIN_KEY") or None
+    status, payload, _ = api.post("/distill/run", {}, key=admin, timeout=DISTILL_TIMEOUT)
+    if status == 403:
+        raise SmokeFail(
+            f"POST /distill/run answered 403 {payload}: the distill needs a key with admin scope,"
+            " so set PRIOR_SMOKE_ADMIN_KEY beside PRIOR_SMOKE_KEY"
+        )
     run = _expect(status, payload, want=200, what="POST /distill/run")
     if run.get("agent_id") != api.state["losing"].get("agent_id"):
         raise SmokeFail(f"the distill screened {run.get('agent_id')!r} instead of this key's own agent")
     if run.get("errors"):
         raise SmokeFail(f"the distill reported {run['errors']}")
 
+    written = run.get("written") or []
+    proposed = run.get("proposed") or []
     deadline = time.monotonic() + timeout
     while True:
         status, payload, _ = api.get("/rules")
         listed = _expect(status, payload, want=200, what="GET /rules")
         rules = listed.get("items") or []
-        if rules:
+        if not written or all(any(rule.get("rule_id") == rule_id for rule in rules) for rule_id in written):
             break
         if time.monotonic() > deadline:
             raise SmokeFail(
-                f"no rule after {timeout:.0f}s: the distill screened {run.get('considered')} settled cases"
-                f" and wrote {len(run.get('written') or [])}. {case_id} is on the books, but its outcome"
-                " settles at its 24h horizon, so the case this run seeds cannot be evidence yet"
+                f"the distill wrote {written}, and after {timeout:.0f}s GET /rules does not list them"
             )
         time.sleep(min(POLL_SECONDS, max(1.0, deadline - time.monotonic())))
 
@@ -397,11 +420,19 @@ def step_rules(api: Api, timeout: float) -> str:
             status, payload, _ = api.get(f"/cases/{cited_case}")
             _expect(status, payload, want=200, what=f"GET /cases/{cited_case}, cited by {rule.get('rule_id')}")
             cited.append(cited_case)
+    screened = run.get("considered")
+    if not written:
+        return (
+            f"the distill screened {screened} cases over {run.get('family')} families, tried"
+            f" {run.get('candidates_tried')} candidate conditions, accepted none, and GET /rules holds"
+            f" {len(rules)} from earlier passes; {case_id} seeded for the next pass"
+        )
     named = ", ".join(str(rule.get("rule_id")) for rule in rules[:5])
     return (
-        f"the distill screened {run.get('considered')} cases and wrote {len(run.get('written') or [])};"
+        f"the distill screened {screened} cases and wrote {len(written)} ({len(proposed)} proposed);"
         f" rules {named} cite {len(set(cited))} readable cases; {case_id} seeded for the next pass"
     )
+
 
 def step_refusals(api: Api) -> str:
     status, payload, _ = api.get("/cases", key="pr_test_not_a_real_key")
