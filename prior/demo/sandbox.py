@@ -149,16 +149,31 @@ def open_sandbox(
     )
 
 
-def clone_agent(store: Store, *, base_agent_id: str, guest_id: str, now: datetime) -> CloneReport:
-    """Copy one agent's cases, readings, outcomes, traces, rules and evals onto `guest_id`."""
+def clone_agent(
+    store: Store,
+    *,
+    base_agent_id: str,
+    guest_id: str,
+    now: datetime,
+    limit: int | None = None,
+) -> CloneReport:
+    """Copy one agent's cases, readings, outcomes, traces, rules and evals onto `guest_id`.
+
+    `limit` copies only the newest that many cases, for a copy that has to land in one request.
+    Cases `guest_id` already holds are skipped, so a copy that was cut short can be asked again.
+    """
     clock = as_utc(now)
     cases = tuple(case for case in store.cases(clock) if case.agent_id == base_agent_id)
+    if limit is not None:
+        cases = tuple(sorted(cases, key=lambda case: (case.decided_at, case.id))[-limit:])
+    held = {case.id for case in store.cases(clock) if case.agent_id == guest_id}
     case_ids = {case.id: _rekey(case.id, guest_id) for case in cases}
-    for case in cases:
+    fresh = tuple(case for case in cases if case_ids[case.id] not in held)
+    for case in fresh:
         _clone_case(store, case, guest_id=guest_id, case_ids=case_ids, now=clock)
     rule_ids = _clone_rules(store, base_agent_id=base_agent_id, guest_id=guest_id, case_ids=case_ids, now=clock)
     evals = _clone_evals(store, base_agent_id=base_agent_id, guest_id=guest_id, case_ids=case_ids, now=clock)
-    return CloneReport(cases=len(cases), rules=len(rule_ids), evals=evals)
+    return CloneReport(cases=len(fresh), rules=len(rule_ids), evals=evals)
 
 
 def reap(store: Store, *, now: datetime) -> tuple[tuple[str, str | None], ...]:
@@ -264,8 +279,9 @@ def _clone_rules(
     now: datetime,
 ) -> tuple[str, ...]:
     cloned: list[str] = []
+    held = {rule.id for rule in store.rule_versions(now) if rule.agent_id == guest_id}
     for rule in store.rule_versions(now):
-        if rule.agent_id != base_agent_id:
+        if rule.agent_id != base_agent_id or f"{rule.id}--{guest_id}" in held:
             continue
         copy = rule.model_copy(
             update={
@@ -293,6 +309,8 @@ def _clone_evals(
     case_ids: dict[str, str],
     now: datetime,
 ) -> int:
+    if store.evals(now, agent_id=guest_id):
+        return 0
     count = 0
     for report in store.evals(now, agent_id=base_agent_id):
         copy: EvalSummary = report.model_copy(
