@@ -51,11 +51,13 @@ BUDGET = 50
 """Check-backs one pass reads, freshest due first.
 
 A pass that read every due check-back stayed open for hours on a backlog and was killed
-before it could write a heartbeat, so nothing it read was ever reported. What a pass does
-not reach stays due for the next one.
+before it could write a heartbeat, so nothing it read was ever reported. Under freshest-first
+the rows a pass does not reach are the oldest ones, and the next pass prefers the fresh edge
+again, so the tail only moves when the budget outruns the feed's own arrival rate.
 
-The demo feed makes about 46 check-backs due per ten-minute pass, so a smaller budget lost
-ground every pass and the live edge slid behind the backlog.
+The deployment runs `PRIOR_WORKER_INTERVAL=600` (against the 60 s default), and the demo feed
+makes about 46 check-backs due in that window, so a budget of 25 lost ground every pass and the
+live edge slid behind the backlog.
 """
 
 BUDGET_SECONDS = 120.0
@@ -115,7 +117,7 @@ def run_due(
     # after a long backlog is no longer that measurement. A pass covers the live edge first and
     # spends whatever budget is left on the backlog behind it.
     ordered = sorted(selected, key=lambda item: item.id)
-    ordered.sort(key=lambda item: item.due_at, reverse=True)
+    ordered.sort(key=lambda item: _due_instant(store, item), reverse=True)
     for checkback in ordered:
         if limit is not None and ran + skipped >= limit:
             break
@@ -275,6 +277,19 @@ def _window_end(checkback: CheckBack) -> datetime:
     if checkback.event_at is not None:
         return as_utc(checkback.event_at)
     return as_utc(checkback.due_at) + timedelta(seconds=60)
+
+
+def _due_instant(store: CaseStore, checkback: CheckBack) -> datetime:
+    """When this row became due for this read: its own instant, or when a deferred one may retry.
+
+    A prediction check-back keeps `due_at` at its decision for life, so sorting on that alone
+    sends every row a pass deferred to the back of the queue behind the fresh edge — and a row
+    that falls behind it is never polled again. The retry instant is what the store gates on.
+    """
+
+    readings = store.checkback_readings(checkback.id)
+    retry = readings[-1].next_retry_at if readings else None
+    return checkback.due_at if retry is None else max(checkback.due_at, retry)
 
 
 def _defer(store: CaseStore, checkback: CheckBack, read_at: datetime) -> None:
