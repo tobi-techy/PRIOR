@@ -34,3 +34,9 @@ jobs:
           --base "${{ inputs.base }}"
           --checkback-timeout "${{ inputs.checkback_timeout }}"
           --rule-timeout "${{ inputs.rule_timeout }}"
+      - name: the hosted MCP endpoint end to end
+        env:
+          PRIOR_MCP_KEY: ${{ secrets.PRIOR_SMOKE_KEY }}
+        run: >-
+          python -m scripts.demo.mcp
+          --base "${{ inputs.base }}"
