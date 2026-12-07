@@ -40,6 +40,7 @@ export type {
   RuleJson,
   RuleQuery,
   RuleStatsJson,
+  RuleStatus,
   RuleVersionJson,
   RuleView,
   SessionKeyJson,

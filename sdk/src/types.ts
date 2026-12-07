@@ -277,10 +277,12 @@ export interface RuleJson {
   versions: RuleVersionJson[];
 }
 
+export type RuleStatus = "proposed" | "current" | "replaced" | "revoked" | "paused";
+
 export interface RuleQuery {
   asOf: Date | string;
   kind?: string;
-  status?: string;
+  status?: RuleStatus;
   subject?: string;
   q?: string;
   scope?: "agent" | "subject";

@@ -15,6 +15,7 @@ from prior.core.models import Attribution, Outcome
 from prior.mcp import quota
 from prior.mcp.server import handle
 from prior.mcp.tools import (
+    call_tool,
     prior_approve_rule,
     prior_check,
     prior_get_rule,
@@ -80,6 +81,31 @@ class ToolTests(unittest.TestCase):
         with self.assertRaises(PriorError) as raised:
             prior_get_rule(self.store, agent_id=AGENT, rule_id="R-mcp", as_of=T0)
         self.assertEqual(raised.exception.type, "not_found")
+
+    def test_the_rule_id_from_prior_rules_opens_the_rule(self) -> None:
+        prior_record_case(self.store, _case_body("case_ev"))
+        visible = T0 + timedelta(hours=1)
+        self.store.record_rule(
+            rule("rv_123", visible, ("case_ev",), handle="R-123").model_copy(update={"rule_id": "rule_123"})
+        )
+        listed = prior_rules(self.store, agent_id=AGENT, as_of=visible + timedelta(hours=1))
+        row = listed["items"][0]
+        self.assertEqual((row["id"], row["rule_id"], row["handle"]), ("rv_123", "rule_123", "R-123"))
+        looked = prior_get_rule(
+            self.store,
+            agent_id=AGENT,
+            rule_id=row["rule_id"],
+            as_of=visible + timedelta(hours=1),
+        )
+        self.assertEqual(looked.current_id, "rv_123")
+        self.assertEqual([version.id for version in looked.versions], ["rv_123"])
+        called = call_tool(
+            self.store,
+            "prior_get_rule",
+            {"agent_id": AGENT, "rule_id": "rule_123", "as_of": (visible + timedelta(hours=1)).isoformat()},
+        )
+        self.assertEqual(called["current_id"], "rv_123")
+        self.assertEqual([item["id"] for item in called["versions"]], ["rv_123"])
 
     def test_status_current_is_refused_and_writes_nothing(self) -> None:
         prior_record_case(self.store, _case_body("case_ev"))

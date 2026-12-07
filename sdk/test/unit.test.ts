@@ -5,9 +5,23 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 
-import { Prior, PriorValidationError, RouteUnavailable, TransportError } from "../src/index.js";
+import {
+  Prior,
+  PriorValidationError,
+  RouteUnavailable,
+  TransportError,
+  type RuleQuery,
+} from "../src/index.js";
 
 const AS_OF = "2026-11-15T12:00:00Z";
+
+test("a rule status outside the five version states is a type error", () => {
+  const current: RuleQuery = { asOf: AS_OF, status: "current" };
+  assert.equal(current.status, "current");
+  // @ts-expect-error the API filters on rule version states, and "active" is not one
+  const unknown: RuleQuery = { asOf: AS_OF, status: "active" };
+  assert.equal(unknown.status, "active");
+});
 
 test("a missing asOf throws and does not call the API", async () => {
   let called = 0;
