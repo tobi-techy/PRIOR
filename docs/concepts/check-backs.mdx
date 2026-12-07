@@ -14,7 +14,7 @@ Check-backs are created the moment a Case is recorded, **including skips**.
 |---|---|---|
 | Spot | 1h · 6h · 24h · 7d | 24h |
 | Perp | 1h · 6h · 24h · close | close (or liquidation) |
-| Prediction | resolution, polled hourly for up to 30 days | resolution |
+| Prediction | resolution, polled for up to 30 days | resolution |
 
 A failed read retries three times (60s, 5m, 15m), then stays `failed` until someone retries it.
 
@@ -42,17 +42,18 @@ python -m prior.cli checkbacks run --db ./prior.db
 python -m prior.cli checkbacks watch --db ./prior.db --interval 60
 ```
 
-`run` does one pass. `watch` repeats every `--interval` seconds. Both print five counters: `ran`, `settled`, `deferred`, `failed` and `skipped`. The command reads spot prices only, so perp and prediction check-backs count as `skipped`.
+`run` does one pass. `watch` repeats every `--interval` seconds. Both print six counters: `ran`, `settled`, `deferred`, `failed`, `expired` and `skipped`. The command reads spot prices only, so perp and prediction check-backs count as `skipped`.
 
 ```text
 ran	12
 settled	9
 deferred	2
 failed	1
+expired	0
 skipped	0
 ```
 
-The three settlement states mean different things. `deferred` is a check-back that is due but cannot settle yet — a prediction market that has not resolved. It records a reading whose error is `market is not resolved` and comes due again an hour later. `failed` is a read that broke, retried at 60s, 5m and 15m, and left alone once the third attempt fails; a horizon whose window has already closed also counts as failed, because a live price is not a historical candle. `skipped` is a check-back the run has no source for.
+The settlement states mean different things. `deferred` is a check-back that is due but cannot settle yet, like a prediction market that has not resolved. It records a reading whose error is `market is not resolved` and comes due again on a widening backoff: 1h, 2h, 4h, 8h, then once a day. `failed` is a read that broke, retried at 60s, 5m and 15m, and left alone once the third attempt fails. `expired` is a horizon whose window closed before the runner read it, because a live price is not a historical candle. It is final, but it is not a failure: the case keeps a gap at that horizon instead of a made-up loss. One pass closes at most 200 check-backs as expired, and the next pass takes the rest. `skipped` is a check-back the run has no source for.
 
 ## Record one by hand
 
