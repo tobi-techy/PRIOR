@@ -101,6 +101,8 @@ A guest key lasts one hour and only sees its own sandbox. It holds `read`, `reca
 
 - Every route works with and without the `/v1` prefix. `/cases` and `/v1/cases` are the same handler.
 - Reads take `as_of`, an ISO-8601 time or a UTC date. When you leave it out, the server uses the current time.
+- A key sees one agent and one environment. `GET /cases` lists the cases recorded in the key's own `env`
+  (`test` or `live`), so a test key never returns a live case of the same agent, and `total` counts what it shows.
 - Lists return `{ "items", "next_cursor", "trace_id" }`. `limit` defaults to `50` and is capped at `200`. Pass `next_cursor` back as `cursor` to get the next page. A cursor that does not belong to the list is a `400`.
 - Send `Idempotency-Key` on a `POST` to make retries safe. The same key with the same body returns the stored response. The same key with a different body returns `409`. `POST /keys` is the one exception: it is never replayed.
 - Errors return `{ "error": { "type", "message", "field" } }`. `field` is present only when the error names one. `not_found` is `404`, `conflict` is `409`, `forbidden_scope` is `403`, `unauthorized` is `401`, `rate_limited` is `429`, and every other error is `400`.

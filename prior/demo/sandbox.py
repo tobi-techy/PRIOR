@@ -23,6 +23,7 @@ GUEST_PREFIX = "guest_"
 SANDBOX_TTL_SECONDS = 3600
 GUEST_SCOPES = ("read", "recall", "record")
 GUEST_KEY_NAME = "guest sandbox"
+GUEST_ENV = "live"
 
 
 @dataclass(frozen=True, slots=True)
@@ -106,7 +107,7 @@ def mint_guest_key(
     expires_at = clock + timedelta(seconds=ttl_seconds)
     key, token = store.issue_key(
         name=GUEST_KEY_NAME,
-        env="live",
+        env=GUEST_ENV,
         scopes=GUEST_SCOPES,
         agent_id=agent_id,
         synthetic=False,
@@ -202,6 +203,7 @@ def _clone_case(
         update={
             "id": new_id_,
             "agent_id": guest_id,
+            "env": GUEST_ENV,
             "recalled": recalled,
             "execution": execution,
             "check_backs": (),
