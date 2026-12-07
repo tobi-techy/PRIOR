@@ -666,7 +666,7 @@ class DefaultRecallTests(unittest.TestCase):
         self.assertEqual(result.as_of, T0)
         self.assertEqual(
             [(item.type, item.id, item.matched) for item in result.retrieved],
-            [("rule", "rv_size_half", True)],
+            [("case", self.evidence.id, True), ("rule", "rv_size_half", True)],
         )
         self.assertIn(self.evidence.id, {item["id"] for item in result.similar_cases})
 

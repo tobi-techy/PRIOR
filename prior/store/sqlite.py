@@ -15,6 +15,7 @@ from typing import Any
 from uuid import uuid4
 
 from prior.core.errors import PriorError
+from prior.core.secrets import reject_secrets
 from prior.core.models import (
     Account,
     Agent,
@@ -770,6 +771,8 @@ class Store:
         self._bound(case.known_at, self._input_times(case.inputs))
         if self._conn.execute("SELECT 1 FROM cases WHERE id = ?", (case.id,)).fetchone():
             raise PriorError("conflict", f"case {case.id} already exists", field="id")
+        reject_secrets(case.snapshot, "snapshot")
+        reject_secrets(case.instrument, "instrument")
         if "arm" in case.snapshot.facts:
             raise PriorError(
                 "invalid_request",
@@ -986,7 +989,11 @@ class Store:
                 latest = readings[-1] if readings else None
                 if latest is not None and latest.status == "settled":
                     continue
-                if latest is not None and latest.status == "failed" and latest.attempts >= MAX_ATTEMPTS:
+                if (
+                    latest is not None
+                    and latest.status in {"failed", "expired"}
+                    and latest.attempts >= MAX_ATTEMPTS
+                ):
                     continue
                 ready = item.due_at <= clock
                 if latest is not None and latest.next_retry_at is not None:

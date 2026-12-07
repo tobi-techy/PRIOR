@@ -83,6 +83,7 @@ class TickOutcome:
             "deferred": None if run is None else run.deferred,
             "failed": None if run is None else run.failed,
             "skipped": None if run is None else run.skipped,
+            "expired": None if run is None else run.expired,
             "distilled": list(self.distilled),
             "last_checkback_at": _stamp(self.heartbeat.last_checkback_at),
             "last_distill_at": _stamp(self.heartbeat.last_distill_at),
@@ -99,6 +100,7 @@ def _beat(previous: Heartbeat, run: RunResult | None, at: datetime, *, distilled
         due=previous.due if run is None else run.ran + run.skipped,
         deferred=previous.deferred if run is None else run.deferred,
         failed=previous.failed if run is None else run.failed,
+        expired=previous.expired if run is None else run.expired,
     )
 
 
@@ -120,7 +122,7 @@ def run_once(store: Store, *, now: datetime, stages: Stages) -> TickOutcome:
         store.write_heartbeat(_beat(previous, run, at, distilled=False), now=at)
     distilled: list[str] = []
     if stages.distill is not None:
-        for agent_id in _agents(store, at):
+        for agent_id in _agents(store, at, since=previous.last_distill_at):
             stages.distill(store, at, agent_id)
             distilled.append(agent_id)
     audited = audit_missing(store, now=at)
@@ -340,8 +342,31 @@ def _demo(module: str) -> Any:
         ) from exc
 
 
-def _agents(store: Store, as_of: datetime) -> tuple[str, ...]:
-    return tuple(sorted({case.agent_id for case in store.visible_at(as_of, decorated=False).cases}))
+# Guest sandboxes are seeded and rebuilt by `prior demo warm`; distilling them every pass buys
+# nothing and each one re-decodes the whole corpus.
+GUEST_PREFIX = "guest_"
+
+
+def _agents(store: Store, as_of: datetime, *, since: datetime | None = None) -> tuple[str, ...]:
+    """The agents a distill pass can change: real agents with settled evidence newer than `since`.
+
+    A dialect pass screens settled cases and writes the rules the gate accepts, so an agent with
+    no outcome settled since the last pass has nothing new to learn. Distilling it anyway rebuilt
+    the corpus view to reach the same answer, which is what made a pass outlast its interval.
+    """
+
+    # as_of is the pass instant, so the visible view is the one the gate would screen.
+    view = store.visible_at(as_of, decorated=False)
+    owners = {case.id: case.agent_id for case in view.cases}
+    agents = {agent_id for agent_id in owners.values() if not agent_id.startswith(GUEST_PREFIX)}
+    if since is None:
+        return tuple(sorted(agents))
+    settled_since = {
+        owners[outcome.case_id]
+        for outcome in store.outcomes(as_of)
+        if outcome.known_at > since and owners.get(outcome.case_id) in agents
+    }
+    return tuple(sorted(settled_since))
 
 
 def _stamp(value: datetime | None) -> str:

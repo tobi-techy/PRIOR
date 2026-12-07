@@ -41,7 +41,9 @@ def create_app(store: Store, *, clock: Clock | None = None) -> FastAPI:
                 "invalid_signature": 422,
                 "invalid_horizon": 422,
             }.get(exc.type, 400)
-            return error(status, exc.type, str(exc), exc.field)
+            if exc.code == "secret_field":
+                status = 422
+            return error(status, exc.type, str(exc), exc.field, exc.code)
 
     app.add_middleware(
         CORSMiddleware,

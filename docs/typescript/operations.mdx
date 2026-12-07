@@ -97,12 +97,12 @@ An agent runs one eval at a time: a second `run` while one is in progress raises
 ## Rules
 
 ```ts
-const page = await prior.rules.list({ asOf: new Date(), status: "active", scope: "agent" });
+const page = await prior.rules.list({ asOf: new Date(), status: "current", scope: "agent" });
 const rule = await prior.rules.get(page.items[0].id, new Date());
 await prior.rules.approve(rule.id);
 ```
 
-`RuleQuery` takes `asOf`, `kind`, `status`, `subject`, `q`, `scope`, `cursor` and `limit`. A `RuleJson` carries the newest version plus `versions`, `condition`, `effect`, `evidence`, `evidence_count` and `stats` (`fires_7d`, `fired`, `excess_30d_pct`).
+`RuleQuery` takes `asOf`, `kind`, `status`, `subject`, `q`, `scope`, `cursor` and `limit`. `status` is one of the five rule version states, `"proposed"`, `"current"`, `"replaced"`, `"revoked"` or `"paused"`. A `RuleJson` carries the newest version plus `versions`, `condition`, `effect`, `evidence`, `evidence_count` and `stats` (`fires_7d`, `fired`, `excess_30d_pct`).
 
 `approve`, `pause` and `reject` post to `/rules/{id}/{action}` and return the updated `MemoryItem`. They are for rules proposed by consolidation, not for edits: the client has no route that rewrites rule text.
 

@@ -89,11 +89,10 @@ class SmokeStepTests(unittest.TestCase):
         )
         self.assertIn("settled", detail)
 
-    def test_no_rules_reports_the_distill_dependency(self) -> None:
+    def test_a_pass_that_accepts_nothing_still_passes(self) -> None:
         with mock.patch.object(smoke_e2e, "spot_price", return_value=2.31e-05):
-            with self.assertRaises(smoke_e2e.SmokeFail) as caught:
-                smoke_e2e.step_rules(self.api, timeout=0.0)
-        self.assertIn("distill", str(caught.exception))
+            detail = smoke_e2e.step_rules(self.api, timeout=0.0)
+        self.assertIn("accepted none", detail)
 
     def test_a_stored_rule_passes_the_rules_step(self) -> None:
         self.store.record_subject(subject("sub_1", utc(2026, 11, 20)))
@@ -104,7 +103,13 @@ class SmokeStepTests(unittest.TestCase):
         self.store.record_rule(rule("rule_1", utc(2026, 11, 21), ("case_1",), subject_id="sub_1"))
         with mock.patch.object(smoke_e2e, "spot_price", return_value=2.31e-05):
             detail = smoke_e2e.step_rules(self.api, timeout=0.0)
-        self.assertIn("rule_1", detail)
+        self.assertIn("holds 1 from earlier passes", detail)
+
+    def test_the_rules_step_matches_written_version_ids_not_lineage_ids(self) -> None:
+        """`written` holds version ids (`rv_…`); a `/rules` row is keyed by its lineage `rule_…`."""
+
+        rules = [{"rule_id": "rule_1", "versions": [{"id": "rv_1"}, {"id": "rv_2"}]}]
+        self.assertEqual(smoke_e2e._version_ids(rules), {"rv_1", "rv_2"})
 
     def test_a_wrong_key_and_a_foreign_agent_are_refused(self) -> None:
         detail = smoke_e2e.step_refusals(self.api)

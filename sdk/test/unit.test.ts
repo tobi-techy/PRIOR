@@ -5,9 +5,23 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 
-import { Prior, PriorValidationError, RouteUnavailable, TransportError } from "../src/index.js";
+import {
+  Prior,
+  PriorValidationError,
+  RouteUnavailable,
+  TransportError,
+  type RuleQuery,
+} from "../src/index.js";
 
 const AS_OF = "2026-11-15T12:00:00Z";
+
+test("a rule status outside the five version states is a type error", () => {
+  const current: RuleQuery = { asOf: AS_OF, status: "current" };
+  assert.equal(current.status, "current");
+  // @ts-expect-error the API filters on rule version states, and "active" is not one
+  const unknown: RuleQuery = { asOf: AS_OF, status: "active" };
+  assert.equal(unknown.status, "active");
+});
 
 test("a missing asOf throws and does not call the API", async () => {
   let called = 0;
@@ -180,6 +194,86 @@ test("a secret in facts is refused before any request", async () => {
   });
   await assert.rejects(
     () => prior.record({ ...recordInput(), facts: { private_key: "nope" } }),
+    PriorValidationError,
+  );
+  assert.equal(called, 0);
+  prior.close();
+});
+
+test("record defaults seen and decided to the recall cutoff", async () => {
+  let sent: Record<string, unknown> = {};
+  const prior = new Prior({
+    apiKey: "pr_test_unused",
+    retryIntervalMs: null,
+    fetch: async (_url, init) => {
+      sent = JSON.parse(String((init as RequestInit).body)) as Record<string, unknown>;
+      return new Response('{"error":{"type":"invalid_request","message":"stop after the body"}}', {
+        status: 400,
+      });
+    },
+  });
+  const input = recordInput();
+  const receipt = await prior.record({
+    action: input.action,
+    synthetic: input.synthetic,
+    instrument: input.instrument,
+    facts: input.facts,
+    recall: recallFixture(),
+  });
+  assert.equal(receipt.accepted, false);
+  assert.equal(sent.decided_at, AS_OF);
+  assert.equal((sent.snapshot as { seen_at: string }).seen_at, AS_OF);
+  assert.deepEqual((sent.recalled as { cutoff: string }).cutoff, AS_OF);
+  assert.ok(new Date(String(sent.recorded_at)) >= new Date(String(sent.decided_at)));
+  prior.close();
+});
+
+test("a decidedAt off the recall cutoff is refused before any request", async () => {
+  let called = 0;
+  const prior = new Prior({
+    apiKey: "pr_test_unused",
+    retryIntervalMs: null,
+    fetch: async () => {
+      called += 1;
+      throw new Error("fetch should not run");
+    },
+  });
+  await assert.rejects(
+    () =>
+      prior.record({
+        action: "skip",
+        synthetic: true,
+        instrument: { mint: "fixture-mint", symbol: "FIXTURE", venue: "fixture" },
+        decidedAt: "2026-11-15T13:00:00Z",
+        recall: recallFixture(),
+      }),
+    (error: unknown) => {
+      assert.ok(error instanceof PriorValidationError);
+      assert.match((error as Error).message, /decided_at must equal the recall cutoff/);
+      return true;
+    },
+  );
+  assert.equal(called, 0);
+  prior.close();
+});
+
+test("record without a recall needs a decidedAt", async () => {
+  let called = 0;
+  const prior = new Prior({
+    apiKey: "pr_test_unused",
+    retryIntervalMs: null,
+    fetch: async () => {
+      called += 1;
+      throw new Error("fetch should not run");
+    },
+  });
+  await assert.rejects(
+    () =>
+      prior.record({
+        action: "skip",
+        synthetic: true,
+        instrument: { mint: "fixture-mint", symbol: "FIXTURE", venue: "fixture" },
+      }),
     PriorValidationError,
   );
   assert.equal(called, 0);
@@ -595,5 +689,28 @@ function recordInput() {
     recordedAt: "2026-11-15T12:00:01Z",
     reasoning: "Synthetic fixture. Not a real token.",
     kind: "spot" as const,
+  };
+}
+
+function recallFixture() {
+  return {
+    trace_id: "tr_fixture",
+    as_of: AS_OF,
+    decision_hint: "skip" as const,
+    rules: [],
+    playbooks: [],
+    similar_cases: [],
+    retrieved: [
+      {
+        type: "rule" as const,
+        id: "rv_1",
+        handle: "R-1",
+        known_at: AS_OF,
+        matched: true,
+        score: 1,
+      },
+    ],
+    max_known_at: AS_OF,
+    degraded: false,
   };
 }

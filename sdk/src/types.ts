@@ -28,6 +28,8 @@ export interface Snapshot {
 export interface RetrievedItem {
   type: "rule" | "playbook" | "case";
   id: string;
+  /** The rule handle as it read at the cutoff, when the server stored one. */
+  handle?: string | null;
   known_at: string;
   matched: boolean | null;
   score: number | null;
@@ -277,10 +279,12 @@ export interface RuleJson {
   versions: RuleVersionJson[];
 }
 
+export type RuleStatus = "proposed" | "current" | "replaced" | "revoked" | "paused";
+
 export interface RuleQuery {
   asOf: Date | string;
   kind?: string;
-  status?: string;
+  status?: RuleStatus;
   subject?: string;
   q?: string;
   scope?: "agent" | "subject";

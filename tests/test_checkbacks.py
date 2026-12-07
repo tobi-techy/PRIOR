@@ -19,6 +19,7 @@ from prior.services.checkback import (
     schedule_checkbacks,
 )
 from prior.services.evals import walk_forward
+from prior.services import runner
 from prior.services.runner import run_due
 from prior.services.settle import settle_from_readings
 from prior.store.sqlite import Store
@@ -406,7 +407,7 @@ class ReadTests(unittest.TestCase):
         self.assertEqual((result.ran, result.settled, result.deferred, result.failed), (1, 0, 1, 0))
         self.assertEqual(reading.status, "failed")
         self.assertEqual(reading.error, "market is not resolved")
-        self.assertEqual(result.report(), "ran\t1\nsettled\t0\ndeferred\t1\nfailed\t0\nskipped\t0")
+        self.assertEqual(result.report(), "ran\t1\nsettled\t0\ndeferred\t1\nfailed\t0\nexpired\t0\nskipped\t0")
 
     def test_a_failed_read_is_still_counted_as_a_failure(self) -> None:
         store = self._store()
@@ -453,7 +454,7 @@ class ReadTests(unittest.TestCase):
         self.assertEqual(third.ran, 1)
         self.assertEqual(len(store.due_checkbacks(day)), 0)
 
-    def test_a_pass_reads_the_oldest_check_back_first(self) -> None:
+    def test_a_pass_reads_the_freshest_due_check_back_first(self) -> None:
         store = self._store()
         late = case("case_budget_late", T0 + timedelta(hours=2), facts={"price_usd": 1})
         early = case("case_budget_early", T0, facts={"price_usd": 1})
@@ -463,18 +464,59 @@ class ReadTests(unittest.TestCase):
         day = T0 + timedelta(hours=26)
         first = run_due(store, now=day, spot=Spot(price=2, candle=2), limit=1)
         self.assertEqual(first.ran, 1)
-        self.assertEqual(self._read_horizons(store, early), ["24h"])
-        self.assertEqual(self._read_horizons(store, late), [])
+        self.assertEqual(self._read_horizons(store, late), ["24h"])
+        self.assertEqual(self._read_horizons(store, early), [])
 
+
+    def test_a_deferred_row_ranks_by_the_instant_it_may_retry(self) -> None:
+        """A deferred row keeps `due_at` at its decision for life; its retry is the real key.
+
+        Sorted on `due_at` alone the deferred row ranks behind the fresher one and, once the fresh
+        edge fills the budget, it is never polled again — the starvation the sort exists to stop.
+        """
+
+        store = self._store()
+        deferred = case("case_retry_deferred", T0, facts={"price_usd": 1})
+        middle = case("case_retry_middle", T0 + timedelta(minutes=10), facts={"price_usd": 1})
+        fresh = case("case_retry_fresh", T0 + timedelta(minutes=20), facts={"price_usd": 1})
+        for recorded in (deferred, middle, fresh):
+            store.record_case(recorded)
+        checkback = next(c for c in store.case_checkbacks(deferred.id) if c.horizon == "24h")
+        store.append_checkback_reading(
+            CheckBackReading(
+                id="cbr_retry_deferred",
+                checkback_id=checkback.id,
+                case_id=deferred.id,
+                horizon=checkback.horizon,
+                due_at=checkback.due_at,
+                status="failed",
+                known_at=checkback.due_at,
+                attempts=1,
+                error="market is not resolved",
+                next_retry_at=checkback.due_at + timedelta(minutes=15),
+                late=False,
+                synthetic=True,
+            )
+        )
+
+        due = store.due_checkbacks(T0 + timedelta(hours=24, minutes=30))
+        selected, _ = runner._one_horizon_each(store, due)
+        ordered = sorted(selected, key=lambda item: item.id)
+        by_due_at = [item.case_id for item in sorted(ordered, key=lambda item: item.due_at, reverse=True)]
+        by_retry = [item.case_id for item in sorted(ordered, key=lambda item: runner._due_instant(store, item), reverse=True)]
+        self.assertEqual(by_due_at, [fresh.id, middle.id, deferred.id])
+        self.assertEqual(by_retry, [fresh.id, deferred.id, middle.id])
 
     def test_a_slow_feed_stops_the_pass_at_its_time_budget(self) -> None:
         store = self._store()
         for index in range(4):
             store.record_case(case(f"case_seconds_{index}", T0, facts={"price_usd": 1}))
         day = T0 + timedelta(hours=24)
-        clock = iter([0.0, 0.0, 0.0, 500.0, 500.0, 500.0, 500.0, 500.0])
-        with mock.patch("prior.services.runner.time.monotonic", lambda: next(clock)):
-            result = run_due(store, now=day, spot=Spot(price=2), limit=None, seconds=120)
+        spot = Spot(price=2)
+        # Two spot calls per read, so the pass is out of time once two reads have happened —
+        # measured off the feed's own count rather than how many times the clock is asked.
+        with mock.patch("prior.services.runner.time.monotonic", lambda: 0.0 if spot.calls < 4 else 500.0):
+            result = run_due(store, now=day, spot=spot, limit=None, seconds=120)
         self.assertEqual(result.ran, 2)
         self.assertGreater(len(store.due_checkbacks(day)), 0)
 

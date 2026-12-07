@@ -136,6 +136,8 @@ def _checkbacks(cases: Iterable[Case]) -> list[tuple[str, str, datetime]]:
 def _checkback_state(item) -> str:
     if item.status == "settled":
         return "settled"
+    if item.status == "expired":
+        return "expired"
     if item.status == "failed":
         return "deferred" if item.error == DEFERRED else "failed"
     return "pending"
@@ -152,6 +154,7 @@ def _memory_health(
     failed = sum(1 for _, state, _ in checkbacks if state == "failed")
     deferred = sum(1 for _, state, _ in checkbacks if state == "deferred")
     overdue = sum(1 for _, state, due in checkbacks if state == "pending" and due < cutoff)
+    expired = sum(1 for _, state, _ in checkbacks if state == "expired")
     return {
         "rules_active": sum(1 for rule in rules if rule.status == "current"),
         "rules_waiting": sum(1 for rule in rules if rule.status == "proposed"),
@@ -159,6 +162,7 @@ def _memory_health(
         "replay": {"passed": passed, "total": total},
         "late_checkbacks": failed + overdue,
         "deferred_checkbacks": deferred,
+        "expired_checkbacks": expired,
     }
 
 
