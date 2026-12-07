@@ -12,9 +12,10 @@ The case it records is synthetic and short-horizon, so the check-back settles in
 rather than the day a real 24h case takes. `TX_SIG` pins the devnet signature step 4
 records; without it the script asks `https://api.devnet.solana.com` for a fresh one.
 
-`PRIOR_SMOKE_ADMIN_KEY` is a second key for the one admin call: the distill pass runs for the
-whole deployment, so `POST /distill/run` needs `admin` scope and the smoke key keeps only
-record, recall and read. Without it the rules step fails with the scope it needed.
+`PRIOR_SMOKE_ADMIN_KEY` is a second key for the one admin call: `POST /distill/run` needs
+`admin` scope, which the smoke key deliberately does not carry, and the pass it runs is scoped
+to the calling key's own agent — so this key must belong to the same agent as `PRIOR_SMOKE_KEY`,
+with `admin` beside record, recall and read. Without it the rules step fails naming the scope.
 """
 
 from __future__ import annotations
@@ -401,7 +402,7 @@ def step_rules(api: Api, timeout: float) -> str:
         status, payload, _ = api.get("/rules")
         listed = _expect(status, payload, want=200, what="GET /rules")
         rules = listed.get("items") or []
-        if not written or all(any(rule.get("rule_id") == rule_id for rule in rules) for rule_id in written):
+        if not written or set(written) <= _version_ids(rules):
             break
         if time.monotonic() > deadline:
             raise SmokeFail(
@@ -410,7 +411,7 @@ def step_rules(api: Api, timeout: float) -> str:
         time.sleep(min(POLL_SECONDS, max(1.0, deadline - time.monotonic())))
 
     cited: list[str] = []
-    for rule in rules:
+    for rule in rules if written else []:
         evidence = rule.get("evidence") or []
         if rule.get("evidence_count") != len(evidence):
             raise SmokeFail(
@@ -427,11 +428,23 @@ def step_rules(api: Api, timeout: float) -> str:
             f" {run.get('candidates_tried')} candidate conditions, accepted none, and GET /rules holds"
             f" {len(rules)} from earlier passes; {case_id} seeded for the next pass"
         )
-    named = ", ".join(str(rule.get("rule_id")) for rule in rules[:5])
+    named = ", ".join(str(version_id) for version_id in written[:5])
     return (
         f"the distill screened {screened} cases and wrote {len(written)} ({len(proposed)} proposed);"
-        f" rules {named} cite {len(set(cited))} readable cases; {case_id} seeded for the next pass"
+        f" versions {named} are listed by GET /rules and cite {len(set(cited))} readable cases;"
+        f" {case_id} seeded for the next pass"
     )
+
+
+def _version_ids(rules: list[dict[str, Any]]) -> set[str]:
+    """The version ids `GET /rules` lists: `written` holds version ids, not lineage `rule_id`s."""
+
+    return {
+        version.get("id")
+        for rule in rules
+        for version in (rule.get("versions") or ())
+        if isinstance(version, dict) and isinstance(version.get("id"), str)
+    }
 
 
 def step_refusals(api: Api) -> str:

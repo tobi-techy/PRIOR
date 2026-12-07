@@ -105,6 +105,12 @@ class SmokeStepTests(unittest.TestCase):
             detail = smoke_e2e.step_rules(self.api, timeout=0.0)
         self.assertIn("holds 1 from earlier passes", detail)
 
+    def test_the_rules_step_matches_written_version_ids_not_lineage_ids(self) -> None:
+        """`written` holds version ids (`rv_…`); a `/rules` row is keyed by its lineage `rule_…`."""
+
+        rules = [{"rule_id": "rule_1", "versions": [{"id": "rv_1"}, {"id": "rv_2"}]}]
+        self.assertEqual(smoke_e2e._version_ids(rules), {"rv_1", "rv_2"})
+
     def test_a_wrong_key_and_a_foreign_agent_are_refused(self) -> None:
         detail = smoke_e2e.step_refusals(self.api)
         self.assertIn("403", detail)
