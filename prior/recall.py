@@ -8,7 +8,8 @@ from uuid import uuid4
 
 from prior.core.conditions import matches
 from prior.core.errors import PriorError
-from prior.core.models import RecallResult, RetrievedItem, RuleVersion, Snapshot
+from prior.core.models import RecallResult, RuleVersion, Snapshot
+from prior.core.retrieval import retrieval_items
 from prior.core.time import VisibleAt, as_utc
 from prior.services import similar
 from prior.services.policy import decide
@@ -22,6 +23,7 @@ def recall(
     agent_id: str,
     subject_id: str | None = None,
     trace_id: str | None = None,
+    exclude_case_ids: tuple[str, ...] = (),
 ) -> RecallResult:
     cutoff = as_utc(as_of)
     if snapshot.seen_at > cutoff:
@@ -40,18 +42,8 @@ def recall(
     )
     rules: list[dict[str, Any]] = []
     playbooks: list[dict[str, Any]] = []
-    retrieved: list[RetrievedItem] = []
     for version in scoped:
         matched = matches(version.condition, snapshot.facts, cutoff)
-        retrieved.append(
-            RetrievedItem(
-                type="playbook" if version.kind == "playbook" else "rule",
-                id=version.id,
-                known_at=version.known_at,
-                matched=matched,
-                score=None,
-            )
-        )
         view = _view(version, matched)
         if version.kind == "playbook":
             playbooks.append(view)
@@ -64,6 +56,7 @@ def recall(
         as_of=cutoff,
         mint=mint if isinstance(mint, str) else None,
         subject_id=subject_id,
+        exclude_ids=exclude_case_ids,
     )
     similar_cases = similar.summaries(neighbours)
     hint, multiplier = decide(
@@ -72,12 +65,8 @@ def recall(
         neighbours=neighbours,
         cutoff=cutoff,
     )
-    retrieved.sort(key=lambda item: (item.type, item.id))
+    retrieved = retrieval_items(rules=rules, playbooks=playbooks, similar_cases=similar_cases)
     known = [item.known_at for item in retrieved]
-    known.extend(
-        as_utc(getattr(neighbour.case.outcome, "known_at", None) or neighbour.case.known_at)
-        for neighbour in neighbours
-    )
     return RecallResult(
         trace_id=trace_id or f"tr_{uuid4().hex}",
         as_of=cutoff,

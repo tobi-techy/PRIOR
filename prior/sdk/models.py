@@ -33,6 +33,7 @@ class RuleHit(SdkModel):
     id: str | None = None
     version: int | None = None
     scope: str | None = None
+    matched: bool | None = None
     effect: dict[str, Any] | None = None
     text: str | None = None
     evidence_count: int | None = None

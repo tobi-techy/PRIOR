@@ -9,6 +9,7 @@ from fastapi.responses import JSONResponse
 
 from prior.core.errors import PriorError
 from prior.core.models import Case, Instrument, OutcomePending, Size, Snapshot
+from prior.core.secrets import reject_secrets
 from prior.core.time import as_utc, format_utc
 from prior.replay import replay
 from prior.sdk.models import new_id
@@ -244,6 +245,9 @@ def record_case(ctx: Context) -> JSONResponse:
     snapshot = body.get("snapshot")
     if not isinstance(snapshot, dict):
         raise PriorError("invalid_request", "snapshot is required", "snapshot")
+    reject_secrets(snapshot, "snapshot")
+    reject_secrets(instrument, "instrument")
+    decided_at = _decided_at(body)
     try:
         case = Case(
             id=str(body.get("id") or new_id("case")),
@@ -253,11 +257,11 @@ def record_case(ctx: Context) -> JSONResponse:
             kind=body.get("kind") or "spot",
             action=body["action"],
             instrument=Instrument.model_validate({k: v for k, v in instrument.items() if v is not None}),
-            decided_at=parse_cutoff(body["decided_at"]),
+            decided_at=decided_at,
             snapshot=Snapshot.model_validate(snapshot),
             reasoning=body.get("reasoning"),
             recorded_at=parse_cutoff(body["recorded_at"]),
-            known_at=parse_cutoff(body["known_at"]) if body.get("known_at") else parse_cutoff(body["decided_at"]),
+            known_at=parse_cutoff(body["known_at"]) if body.get("known_at") else decided_at,
             synthetic=bool(body["synthetic"]),
             size=Size.model_validate(body["size"]) if isinstance(body.get("size"), dict) else None,
         )
@@ -268,6 +272,35 @@ def record_case(ctx: Context) -> JSONResponse:
         raise PriorError("invalid_request", str(exc)) from exc
     audit_case(ctx.store, stored.id)
     return JSONResponse(case_out(stored), status_code=201)
+
+
+def _decided_at(body: dict[str, Any]) -> Any:
+    """The decision time: the body's, or the attached recall's cutoff.
+
+    A decision recorded with the recall it was made from is made at that recall's
+    cutoff. The route defaults decided_at to it and refuses a body that names a
+    different time, so the stored decision and its retrieval cannot disagree.
+    """
+    recalled = body.get("recalled")
+    cutoff = None
+    if isinstance(recalled, dict) and recalled.get("cutoff") is not None:
+        try:
+            cutoff = parse_cutoff(recalled["cutoff"])
+        except (TypeError, ValueError) as exc:
+            raise PriorError("invalid_request", "recalled.cutoff is not a timestamp", "recalled.cutoff") from exc
+    stated = body.get("decided_at")
+    if stated is None:
+        if cutoff is None:
+            raise PriorError("invalid_request", "decided_at is required", "decided_at")
+        return cutoff
+    decided = parse_cutoff(stated)
+    if cutoff is not None and decided != cutoff:
+        raise PriorError(
+            "invalid_request",
+            "decided_at must equal the recall cutoff when recall is attached",
+            "decided_at",
+        )
+    return decided
 
 
 def _horizons(body: dict[str, Any]) -> tuple[str, ...] | None:

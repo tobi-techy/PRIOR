@@ -15,6 +15,7 @@ from typing import Any
 from uuid import uuid4
 
 from prior.core.errors import PriorError
+from prior.core.secrets import reject_secrets
 from prior.core.models import (
     Account,
     Agent,
@@ -770,6 +771,8 @@ class Store:
         self._bound(case.known_at, self._input_times(case.inputs))
         if self._conn.execute("SELECT 1 FROM cases WHERE id = ?", (case.id,)).fetchone():
             raise PriorError("conflict", f"case {case.id} already exists", field="id")
+        reject_secrets(case.snapshot, "snapshot")
+        reject_secrets(case.instrument, "instrument")
         if "arm" in case.snapshot.facts:
             raise PriorError(
                 "invalid_request",

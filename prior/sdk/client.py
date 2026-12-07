@@ -11,6 +11,8 @@ from pydantic import ValidationError
 
 from prior.sdk.errors import PriorError, PriorValidationError, RecordError, retryable
 from prior.sdk.http import HttpPort
+from prior.core.retrieval import retrieval_items
+from prior.core.secrets import find_secret, secret_message
 from prior.sdk.models import (
     CasePage,
     CaseSummary,
@@ -20,6 +22,8 @@ from prior.sdk.models import (
     RecallResult,
     RecordedCase,
     ReplayAudit,
+    RuleHit,
+    SimilarCase,
     Size,
     Snapshot,
     empty_recall,
@@ -34,17 +38,6 @@ _ACTIONS = frozenset(
     {"buy", "sell", "skip", "bet_yes", "bet_no", "open_long", "open_short", "close"}
 )
 _KINDS = frozenset({"spot", "prediction", "perp"})
-_SECRET_KEYS = frozenset(
-    {
-        "private_key",
-        "secret_key",
-        "seed",
-        "seed_phrase",
-        "mnemonic",
-        "keypair",
-        "secret",
-    }
-)
 _RECORD_TIMEOUT_S = 10.0
 
 
@@ -363,8 +356,16 @@ class Prior:
         if self._require_agent and synthetic is None:
             raise PriorValidationError("synthetic is required")
         now = utc_now()
-        seen = parse_cutoff(seen_at) if seen_at is not None else now
-        decided = parse_cutoff(decided_at) if decided_at is not None else seen
+        cutoff = parse_cutoff(recall.cutoff) if recall is not None and recall.cutoff is not None else None
+        seen = parse_cutoff(seen_at) if seen_at is not None else (cutoff if cutoff is not None else now)
+        if decided_at is not None:
+            decided = parse_cutoff(decided_at)
+            if cutoff is not None and decided != cutoff:
+                raise PriorValidationError(
+                    "decided_at must equal the recall cutoff when recall is attached"
+                )
+        else:
+            decided = cutoff if cutoff is not None else seen
         recorded = parse_cutoff(recorded_at) if recorded_at is not None else now
         if seen > decided or decided > recorded:
             raise PriorValidationError(
@@ -483,52 +484,52 @@ def _instrument(value: Instrument | dict[str, Any]) -> Instrument:
 
 
 def _reject_secrets(value: Any, path: str = "facts") -> None:
-    if isinstance(value, dict):
-        for key, item in value.items():
-            if str(key).lower() in _SECRET_KEYS:
-                raise PriorValidationError(f"refusing to record secret field {path}.{key}")
-            _reject_secrets(item, f"{path}.{key}")
-        return
-    if isinstance(value, list):
-        if len(value) == 64 and all(isinstance(item, int) and not isinstance(item, bool) and 0 <= item <= 255 for item in value):
-            raise PriorValidationError(f"refusing to record keypair-shaped list at {path}")
-        for index, item in enumerate(value):
-            _reject_secrets(item, f"{path}[{index}]")
+    """The same names and shapes the server refuses, raised before any request."""
+    found = find_secret(value, path)
+    if found is not None:
+        raise PriorValidationError(secret_message(found))
 
 
 def _recalled_block(recall: RecallResult) -> dict[str, Any]:
-    retrieved: list[dict[str, Any]] = []
-    known: list[datetime] = []
-
-    def add(kind: str, handle: str, known_at: datetime | None) -> None:
-        item: dict[str, Any] = {"type": kind, "id": handle, "matched": True}
-        if known_at is not None:
-            item["known_at"] = format_utc(known_at)
-            known.append(known_at)
-        retrieved.append(item)
-
-    for rule in recall.rules:
-        add("rule", rule.handle, rule.known_at)
-    for playbook in recall.playbooks:
-        add("playbook", playbook.handle, playbook.known_at)
-    for case in recall.similar_cases:
-        item = {"type": "case", "id": case.id, "matched": True}
-        if case.similarity is not None:
-            item["score"] = case.similarity
-        if case.known_at is not None:
-            item["known_at"] = format_utc(case.known_at)
-            known.append(case.known_at)
-        retrieved.append(item)
+    """The stored audit set, built the way the core rebuilds it at replay."""
+    items = retrieval_items(
+        rules=[_hit_view(hit) for hit in recall.rules],
+        playbooks=[_hit_view(hit) for hit in recall.playbooks],
+        similar_cases=[_neighbour_view(case) for case in recall.similar_cases],
+    )
     block: dict[str, Any] = {
         "trace_id": recall.trace_id,
-        "retrieved": retrieved,
+        "retrieved": [item.model_dump(mode="json", exclude_none=True) for item in items],
         "ignored": recall.ignored,
     }
     if recall.cutoff is not None:
         block["cutoff"] = format_utc(recall.cutoff)
-    if known and len(known) == len(retrieved):
-        block["max_known_at"] = format_utc(max(known))
+    if items:
+        block["max_known_at"] = format_utc(max(item.known_at for item in items))
     return block
+
+
+def _hit_view(hit: RuleHit) -> dict[str, Any]:
+    return {
+        "id": hit.id or hit.handle,
+        "handle": hit.handle,
+        "known_at": _known_at(hit.handle, hit.known_at),
+        "matched": hit.matched,
+    }
+
+
+def _neighbour_view(case: SimilarCase) -> dict[str, Any]:
+    return {
+        "id": case.id,
+        "known_at": _known_at(case.id, case.known_at),
+        "similarity": case.similarity,
+    }
+
+
+def _known_at(object_id: str, value: datetime | None) -> datetime:
+    if value is None:
+        raise PriorValidationError(f"recall item {object_id} is missing known_at")
+    return value
 
 
 def _case_items(payload: dict[str, Any]) -> list[Any]:

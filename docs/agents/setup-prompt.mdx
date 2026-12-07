@@ -22,6 +22,7 @@ Add Prior memory to this trading agent. Docs: https://github.com/tobi-techy/PRIO
    prior.record(action, instrument=..., facts=..., recall=mem, size_usd=..., kind="spot",
                 reasoning="<one line>", synthetic=False)
    action is one of buy, sell, skip, bet_yes, bet_no, open_long, open_short, close.
+   Pass no timestamps: seen_at and decided_at default to the recall cutoff.
 5. Never pass private keys, seeds or keypairs in facts. Prior refuses them.
 6. Call prior.close() on shutdown.
 7. Add a test that records one case and asserts prior.replay(case.id).passed is True.
