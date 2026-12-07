@@ -27,19 +27,19 @@ Call it after every decision, including `skip`. A skip you did not record is a l
 | `synthetic` | `boolean` | yes | `true` for test data, `false` for real trades. The two are never mixed |
 | `instrument` | `Instrument` | yes | `mint` and `symbol` are required. `chain` defaults to `solana`; `market_id` and `venue` default to `null` |
 | `facts` | `Record<string, unknown>` | no | The same facts you passed to `recall` |
-| `seenAt` | `Date \| string` | yes | When the facts were observed |
-| `decidedAt` | `Date \| string` | yes | When the decision was made. At or after `seenAt` |
-| `recordedAt` | `Date \| string` | yes | When the case was written. At or after `decidedAt` |
+| `seenAt` | `Date \| string` | no | When the facts were observed. Defaults to `decidedAt` |
+| `decidedAt` | `Date \| string` | no | When the decision was made. Defaults to the recall cutoff when `recall` is attached, required otherwise. At or after `seenAt` |
+| `recordedAt` | `Date \| string` | no | When the case was written. Defaults to now. At or after `decidedAt` |
 | `kind` | `"spot" \| "prediction" \| "perp"` | no | The market kind |
 | `subject` | `string` | no | An internal `subject_id` starting `sub_` |
 | `reasoning` | `string` | no | One line on why. Rules and replay can show it later |
 | `sizeUsd` | `number` | no | Position size. Sent as `size: { quote_ccy: "USDC", quote_amount }` |
 | `knownAt` | `Date \| string` | no | When the server learned the case. Defaults to `decidedAt`, so a case decided at 09:30 and recorded at 09:40 is visible at 09:35 |
 | `agentId` | `string` | no | Sent as `agent_id`. It must equal the key's own agent: `POST /cases` answers `403 forbidden_scope` for any other value, so no key can write for another agent |
-| `recall` | `RecallResult` | no | Accepted for convenience, but `POST /cases` ignores it: the server runs its own recall at `decidedAt`. The stored case shows what that lookup found |
+| `recall` | `RecallResult` | no | The recall that informed this decision. Its `cutoff` fills in `decidedAt` and `seenAt`, and its items are stored as the case's audit set, so `replay` checks the retrieval the agent actually saw |
 
 <Warning>
-The TypeScript client requires `seenAt`, `decidedAt` and `recordedAt`. Python defaults them; this client does not, because a default of "now" can quietly produce a case that claims it knew more than it did.
+With `recall` attached, `seenAt` and `decidedAt` default to the recall cutoff and are never "now", so a case cannot claim it knew more than it did. Without `recall` you must pass `decidedAt`, and a `decidedAt` that disagrees with the attached recall's cutoff is a typed error before any request.
 </Warning>
 
 ## The receipt

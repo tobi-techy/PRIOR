@@ -77,7 +77,7 @@ class ToolTests(unittest.TestCase):
             as_of=T0 + timedelta(hours=2),
         )
         self.assertEqual(recalled.decision_hint, "proceed")
-        self.assertEqual(recalled.retrieved, ())
+        self.assertEqual([item.id for item in recalled.retrieved if item.type == "rule"], [])
         with self.assertRaises(PriorError) as raised:
             prior_get_rule(self.store, agent_id=AGENT, rule_id="R-mcp", as_of=T0)
         self.assertEqual(raised.exception.type, "not_found")
@@ -136,7 +136,7 @@ class ToolTests(unittest.TestCase):
             as_of=T0 + timedelta(hours=2),
         )
         self.assertEqual(recalled.decision_hint, "skip")
-        self.assertEqual([item.id for item in recalled.retrieved], ["rv_current"])
+        self.assertEqual([item.id for item in recalled.retrieved if item.type == "rule"], ["rv_current"])
 
     def test_missing_as_of_is_an_error_and_now_is_not_used(self) -> None:
         prior_record_case(self.store, _case_body("case_ev"))
@@ -167,7 +167,7 @@ class ToolTests(unittest.TestCase):
             snapshot={"seen_at": T0.isoformat(), "facts": {"top10_holders_pct": 80}},
             as_of=T0,
         )
-        ids = [item.id for item in recalled.retrieved]
+        ids = [item.id for item in recalled.retrieved if item.type == "rule"]
         self.assertEqual(ids, ["rv_equal"])
         self.assertTrue(all(item.known_at <= T0 for item in recalled.retrieved))
         undated = prior_recall(

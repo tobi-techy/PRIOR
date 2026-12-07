@@ -136,6 +136,8 @@ print("case:", case.id, "| accepted:", case.accepted)
 
 `synthetic=True` marks test data so it never mixes with real results. Use `False` for real decisions.
 
+No timestamps needed: because you passed `recall=mem`, `seen_at` and `decided_at` default to that recall's cutoff, so the case is dated to the moment memory was read. If you do pass `decided_at`, it must equal the cutoff; a case whose decision time disagrees with the recall it carries is refused with `400 invalid_request` on `decided_at`.
+
 ## 3. Prove it only used the past
 
 ```python quickstart.py

@@ -28,6 +28,8 @@ export interface Snapshot {
 export interface RetrievedItem {
   type: "rule" | "playbook" | "case";
   id: string;
+  /** The rule handle as it read at the cutoff, when the server stored one. */
+  handle?: string | null;
   known_at: string;
   matched: boolean | null;
   score: number | null;

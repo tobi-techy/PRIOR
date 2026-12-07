@@ -348,10 +348,18 @@ def _follows(
     return row_id > cursor_id
 
 
-def error(status: int, error_type: str, message: str, field: str | None = None) -> JSONResponse:
+def error(
+    status: int,
+    error_type: str,
+    message: str,
+    field: str | None = None,
+    code: str | None = None,
+) -> JSONResponse:
     payload: dict[str, Any] = {"type": error_type, "message": message}
     if field:
         payload["field"] = field
+    if code:
+        payload["code"] = code
     return JSONResponse({"error": payload}, status_code=status)
 
 
