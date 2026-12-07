@@ -38,7 +38,7 @@ nothing says which gate held it back.
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from hashlib import sha256
 from dataclasses import dataclass, replace
 from datetime import datetime
@@ -143,15 +143,24 @@ def cluster_key(case: Case) -> tuple[Any, ...]:
     return (case.kind, case.action, tuple(sorted((name, _band(value)) for name, value in facts.items())))
 
 
-def weights(cases: Iterable[Case]) -> tuple[float, ...]:
-    """One shared weight per cluster, halved when the outcome was luck."""
+def weights(
+    cases: Iterable[Case], *, key: Callable[[Case], tuple[Any, ...]] = cluster_key
+) -> tuple[float, ...]:
+    """One shared weight per cluster, halved when the outcome was luck.
+
+    `key` is how a case names its cluster. It defaults to `cluster_key`, and a
+    caller that has already keyed the same cases passes its own lookup so the
+    banding runs once per case rather than once per statistic and per candidate.
+    """
 
     cases = tuple(cases)
+    keys = [key(case) for case in cases]
     sizes: dict[tuple[Any, ...], int] = {}
-    for case in cases:
-        key = cluster_key(case)
-        sizes[key] = sizes.get(key, 0) + 1
-    return tuple((1.0 / sizes[cluster_key(case)]) * (LUCK_WEIGHT if _luck(case) else 1.0) for case in cases)
+    for name in keys:
+        sizes[name] = sizes.get(name, 0) + 1
+    return tuple(
+        (1.0 / sizes[name]) * (LUCK_WEIGHT if _luck(case) else 1.0) for case, name in zip(cases, keys)
+    )
 
 
 def effective(cases: Iterable[Case]) -> float:
@@ -242,6 +251,7 @@ def stats(
     seed: int = 0,
     resamples: int = RESAMPLES,
     confidence: float = CONFIDENCE,
+    key: Callable[[Case], tuple[Any, ...]] = cluster_key,
 ) -> Stats:
     """Weight the fired cases by cluster and by luck, then interval the edge."""
 
@@ -249,13 +259,15 @@ def stats(
         raise ValueError(f"unknown statistic: {statistic}")
     cases = tuple(fired)
     scored = tuple(case for case in cases if _edge(case, statistic) is not None)
-    weighted = weights(scored)
+    weighted = weights(scored, key=key)
     total = sum(weighted)
     edges = tuple(float(_edge(case, statistic)) for case in scored)
     mean_edge = ci_low = ci_high = None
     if total > 0:
         mean_edge = sum(edge * weight for edge, weight in zip(edges, weighted)) / total
-        ci_low, ci_high = _bootstrap(scored, edges, weighted, resamples=resamples, seed=seed, confidence=confidence)
+        ci_low, ci_high = _bootstrap(
+            scored, edges, weighted, resamples=resamples, seed=seed, confidence=confidence, key=key
+        )
     saved = missed = 0
     for case in cases:
         excess = _excess(case)
@@ -371,6 +383,7 @@ class Gate:
         self._screens: tuple[Screen, ...] | None = None
         self._priced: dict[tuple[tuple[str, ...], str], Stats] = {}
         self._observed: dict[str, int] = {}
+        self._keys: dict[str, tuple[Any, ...]] = {}
 
     @property
     def candidates_tried(self) -> int:
@@ -483,6 +496,19 @@ class Gate:
             self._observed[statistic] = count
         return count
 
+    def _key(self, case: Case) -> tuple[Any, ...]:
+        """A case's cluster, banded once for this run and reused by every candidate.
+
+        The same case is priced under many candidates, and banding its facts is
+        the run's whole cost at a few thousand cases, so the key is kept here
+        rather than recomputed for each candidate that fires it.
+        """
+
+        name = self._keys.get(case.id)
+        if name is None:
+            name = self._keys[case.id] = cluster_key(case)
+        return name
+
     def _priced_stats(self, fired: tuple[Case, ...], statistic: str) -> Stats:
         """One statistic over one fired set, priced once however many conditions fire it.
 
@@ -494,7 +520,7 @@ class Gate:
         key = (tuple(sorted(case.id for case in fired)), statistic)
         priced = self._priced.get(key)
         if priced is None:
-            priced = stats(fired, statistic=statistic, seed=self.seed, resamples=self.resamples)
+            priced = stats(fired, statistic=statistic, seed=self.seed, resamples=self.resamples, key=self._key)
             self._priced[key] = priced
         return priced
 
@@ -574,13 +600,15 @@ def _bootstrap(
     resamples: int,
     seed: int,
     confidence: float,
+    key: Callable[[Case], tuple[Any, ...]] = cluster_key,
 ) -> tuple[float | None, float | None]:
     """Resample whole clusters, so one crowded situation cannot fake precision."""
 
     blocks: dict[tuple[Any, ...], tuple[float, float]] = {}
     for case, edge, weight in zip(cases, edges, weighted):
-        total, mass = blocks.get(cluster_key(case), (0.0, 0.0))
-        blocks[cluster_key(case)] = (total + edge * weight, mass + weight)
+        name = key(case)
+        total, mass = blocks.get(name, (0.0, 0.0))
+        blocks[name] = (total + edge * weight, mass + weight)
     keys = sorted(blocks, key=repr)
     if not keys:
         return None, None

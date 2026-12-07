@@ -17,6 +17,7 @@ from unittest.mock import patch
 from prior.api.routes.common import Context
 from prior.api.routes.health import get_health
 from prior.core.errors import PriorError
+from prior.core.models import Heartbeat
 from prior.core.time import format_utc
 from prior.services.runner import RunResult
 from prior.services.worker import (
@@ -113,6 +114,24 @@ class WorkerTests(unittest.TestCase):
         self.assertEqual(beat.last_distill_at, later)
         self.assertEqual(beat.due, 5)
         self.assertEqual(beat.deferred, 1)
+
+    def test_the_heartbeat_lands_before_a_slow_distill_finishes(self) -> None:
+        """A distill that outlasts the staleness window cannot hide check-backs that ran."""
+
+        seen: list[Heartbeat] = []
+
+        def distill(store: Store, now: datetime, agent_id: str) -> object:
+            beat = store.heartbeat()
+            self.assertIsNotNone(beat)
+            seen.append(beat)
+            return object()
+
+        self.store.record_case(case("case_a", T0 - timedelta(hours=1)))
+        run_once(self.store, now=T0, stages=Stages(checkbacks=Counter(), distill=distill))
+        self.assertEqual(len(seen), 1)
+        self.assertEqual(seen[0].last_checkback_at, T0)
+        self.assertEqual(seen[0].due, 5)
+        self.assertIsNone(seen[0].last_distill_at)
 
     def test_distillation_runs_once_per_agent_in_the_store(self) -> None:
         self.store.record_case(case("case_a", T0 - timedelta(hours=1)))

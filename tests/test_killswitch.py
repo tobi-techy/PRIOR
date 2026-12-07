@@ -6,6 +6,7 @@ import tempfile
 import unittest
 from datetime import timedelta
 from pathlib import Path
+from unittest import mock
 
 from prior.core.models import Attribution, Outcome, Snapshot
 from prior.recall import recall as recall_at
@@ -15,6 +16,21 @@ from tests.prior_factory import AGENT, case, claimed, rule, utc
 
 WHEN = utc(2026, 12, 1, 12, 0, 0)
 RULE = "rv_gate"
+
+
+class NoRuleTests(unittest.TestCase):
+    def _store(self) -> Store:
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        store = Store(Path(directory.name) / "prior.db")
+        self.addCleanup(store.close)
+        return store
+
+    def test_no_current_rule_reads_no_cases(self) -> None:
+        store = self._store()
+        store.record_case(case("case_unruled", WHEN, facts={"price_usd": 1}))
+        with mock.patch.object(store, "cases", side_effect=AssertionError("loaded the corpus")):
+            self.assertEqual(pause_failing(store, now=WHEN), ())
 
 
 class KillSwitchTests(unittest.TestCase):

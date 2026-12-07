@@ -108,6 +108,16 @@ class SingleReadTests(unittest.TestCase):
         self.assertEqual(stored.id, "case_fresh")
         self.assertEqual(len(stored.check_backs), len(self.recorded.check_backs))
 
+    def test_decided_rounds_counts_the_window_without_loading_the_store(self) -> None:
+        patches = [patch.object(Store, name, side_effect=AssertionError(f"{name} loaded")) for name in WHOLE_STORE_LOADERS]
+        for item in patches:
+            item.start()
+            self.addCleanup(item.stop)
+        self.assertEqual(self.store.decided_rounds(AGENT, before=SETTLED), 2)
+        self.assertEqual(self.store.decided_rounds(AGENT, before=NOW - timedelta(minutes=7)), 1)
+        self.assertEqual(self.store.decided_rounds("ag_absent", before=SETTLED), 0)
+        self.assertEqual(self.store.decided_rounds(AGENT, before=SETTLED, arm="no_memory"), 0)
+
 
 class LegacyStoreTests(unittest.TestCase):
     def test_agent_id_is_backfilled_and_the_column_stays_append_only(self) -> None:

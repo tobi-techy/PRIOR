@@ -25,15 +25,20 @@ def pause_failing(
     """Pause every current rule whose fired outcomes average a loss over the window."""
     clock = as_utc(now)
     start = clock - window
+    rules = tuple(
+        rule
+        for rule in store.rule_versions(clock)
+        if rule.status == "current" and (agent_id is None or rule.agent_id == agent_id)
+    )
+    if not rules:
+        return ()
     cases = tuple(
         case
         for case in store.cases(clock)
         if agent_id is None or case.agent_id == agent_id
     )
     changes: list[RuleChange] = []
-    for rule in store.rule_versions(clock):
-        if rule.status != "current" or (agent_id is not None and rule.agent_id != agent_id):
-            continue
+    for rule in rules:
         values = [
             value
             for case in cases
