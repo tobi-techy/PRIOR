@@ -4,9 +4,28 @@ description: "Prior never holds keys or places trades, keeps an append-only reco
 icon: "lock"
 ---
 
-- **No keys, ever.** Prior refuses facts named like `private_key`, `secret_key`, `seed`, `seed_phrase`, `mnemonic`, `keypair` or `secret`. Adapters refuse keypairs.
+- **No keys, ever.** Prior refuses facts named `private_key`, `secret_key`, `seed`, `seed_phrase`, `mnemonic`, `keypair` or `secret`, and refuses a 64-byte keypair-shaped list. The server enforces this, not just the SDKs.
 - **Append-only.** The database blocks `UPDATE` and `DELETE` on cases, outcomes and rule versions. Changes are new versions.
 - **People approve rules.** Consolidation only proposes. Promotion is a human step.
 - **Never in your way.** `record` returns within its budget and spills to disk if needed. `recall` times out to an empty, degraded result.
 - **Errors never echo secrets.** API errors never include your key or the request body.
 - **Provable.** Any decision can be replayed and audited for lookahead.
+
+## Secrets are refused at the write boundary
+
+The check lives in the server: `POST /v1/cases`, the MCP `prior_record_case` tool and both SDKs all refuse the same names in `snapshot.facts` and `instrument`, plus any 64-byte keypair-shaped list inside facts. A caller that skips an SDK meets the same refusal, and a store write that bypasses the API is refused again before it is committed.
+
+```json
+{
+  "error": {
+    "type": "invalid_request",
+    "code": "secret_field",
+    "field": "snapshot.facts.private_key",
+    "message": "refusing to record secret field snapshot.facts.private_key"
+  }
+}
+```
+
+That is an HTTP 422. The message names the path and never the value, and no case, audit or spill row is written. The SDKs raise before sending (`PriorValidationError`), so a queued or spilled record never carries the value off the machine.
+
+The check matches names and shapes only. A free string that happens to be a key cannot be recognised, which is why Prior never asks for one.
