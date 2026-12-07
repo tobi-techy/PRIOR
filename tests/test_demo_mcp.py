@@ -217,7 +217,7 @@ class HostedTickTests(unittest.TestCase):
     def key_for(self, agent_id: str, *, scopes: tuple[str, ...] = ("record", "recall", "read")) -> str:
         _key, secret = self.store.issue_key(
             name=f"demo-{agent_id}",
-            env="test",
+            env="live",
             scopes=scopes,
             agent_id=agent_id,
             synthetic=False,

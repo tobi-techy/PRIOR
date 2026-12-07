@@ -157,6 +157,7 @@ def prior_list_cases(
     store: Store,
     *,
     agent_id: str,
+    env: str | None = None,
     as_of: datetime | str | None = None,
     kind: str | None = None,
     action: str | None = None,
@@ -178,6 +179,7 @@ def prior_list_cases(
         case
         for case in store.cases(cutoff)
         if case.agent_id == agent_id
+        and (env is None or case.env == env)
         and (kind is None or case.kind == kind)
         and (action is None or case.action == action)
         and (symbol is None or case.instrument.symbol == symbol)
@@ -612,6 +614,7 @@ def call_tool(
         result = prior_list_cases(
             store,
             agent_id=arguments["agent_id"],
+            env=key.env if key is not None else None,
             as_of=arguments.get("as_of"),
             kind=arguments.get("kind"),
             action=arguments.get("action"),

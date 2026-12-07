@@ -37,7 +37,7 @@ Every executed tool call leaves one audit row under `/mcp/{tool}`. A refused or 
 | `prior_log` | `record` | Call after the trade. Appends one execution version to the Case | `agent_id`, `case_id`, `execution` |
 | `prior_recall` | `recall` | Rules visible at `as_of`, plus whether the settled cases say skip. Reads only | `agent_id`, `snapshot`, `as_of` |
 | `prior_record_case` | `record` | Append a Case you decided yourself | `agent_id`, `action`, `instrument`, `decided_at`, `snapshot`, `recorded_at`, `synthetic` |
-| `prior_list_cases` | `read` | Cases one agent can see at `as_of`, paged. Filters: `kind`, `action`, `symbol`, `mint`, `subject_id`, `from`, `to` | `agent_id`, `as_of` |
+| `prior_list_cases` | `read` | Cases one agent can see at `as_of`, paged, in the calling key's `env`. Filters: `kind`, `action`, `symbol`, `mint`, `subject_id`, `from`, `to` | `agent_id`, `as_of` |
 | `prior_rules` | `read` | Rule versions one agent can see, paged | `agent_id` |
 | `prior_get_rule` | `read` | One rule's versions at `as_of`, and which one is current | `agent_id`, `rule_id`, `as_of` |
 | `prior_propose_rule` | `record` | Append a proposed rule version. Never promotes it | `agent_id`, `handle`, `condition`, `effect`, `text`, `evidence`, `known_at`, `valid_from`, `synthetic` |

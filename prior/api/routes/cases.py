@@ -68,6 +68,7 @@ def list_cases(ctx: Context) -> JSONResponse:
         found
         for found in ctx.store.cases(cutoff)
         if found.agent_id == ctx.agent_id
+        and found.env == ctx.key.env
         and _case_matches(found, query)
         and (needle is None or needle in _haystack(found))
     ]
