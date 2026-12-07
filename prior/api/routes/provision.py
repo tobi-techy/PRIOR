@@ -23,6 +23,9 @@ from prior.demo.sandbox import SANDBOX_TTL_SECONDS, clone_agent, guest_agent_id,
 from prior.demo.seed import DEMO_AGENT
 
 MAX_AGENTS_PER_ACCOUNT = 5
+# A console fill copies the newest slice of the demo replay: enough rows to read, one request's cost.
+REPLAY_LIMIT = 300
+REPLAY_LIMIT_MAX = 2000
 GUEST_BASE_ENV = "PRIOR_DEMO_AGENT_ID"
 GUEST_BASE_AGENT = DEMO_AGENT
 GUEST_POLL_MS = 1500
@@ -233,6 +236,17 @@ def _replay_base(ctx: Context) -> str:
     return base
 
 
+def _replay_limit(ctx: Context) -> int:
+    asked = ctx.body.get("limit") if isinstance(ctx.body, dict) else None
+    if asked is None:
+        return REPLAY_LIMIT
+    if not isinstance(asked, int) or isinstance(asked, bool) or not 1 <= asked <= REPLAY_LIMIT_MAX:
+        raise PriorError(
+            "invalid_request", f"limit must be an integer from 1 to {REPLAY_LIMIT_MAX}", field="limit"
+        )
+    return asked
+
+
 def load_replay(ctx: Context, account_id: str, agent_id: str) -> JSONResponse:
     """Copy the demo replay onto one of the account's own agents.
 
@@ -246,14 +260,23 @@ def load_replay(ctx: Context, account_id: str, agent_id: str) -> JSONResponse:
         raise PriorError("not_found", f"account {account_id} holds no agent {agent_id}", field="agent_id")
     base_agent_id = _replay_base(ctx)
     now = datetime.now(timezone.utc)
-    held, _first, _last = ctx.store.agent_case_stats(agent_id)
-    if held:
+    own = [
+        case
+        for case in ctx.store.cases(now)
+        if case.agent_id == agent_id and not case.id.endswith(f"--{agent_id}")
+    ]
+    if own:
         raise PriorError(
             "conflict",
-            f"agent {agent_id} already holds {held} cases; replay into an agent with none",
+            f"agent {agent_id} already holds {len(own)} of its own cases; replay into an agent without any",
             field="agent_id",
         )
-    cloned = clone_agent(ctx.store, base_agent_id=base_agent_id, guest_id=agent_id, now=now)
+    limit = _replay_limit(ctx)
+    # One transaction: a copy of thousands of rows pays one flush, not one per row.
+    with ctx.store.batch():
+        cloned = clone_agent(
+            ctx.store, base_agent_id=base_agent_id, guest_id=agent_id, now=now, limit=limit
+        )
     return JSONResponse(
         {
             "id": agent_id,
