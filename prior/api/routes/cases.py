@@ -260,13 +260,24 @@ def record_case(ctx: Context) -> JSONResponse:
             synthetic=bool(body["synthetic"]),
             size=Size.model_validate(body["size"]) if isinstance(body.get("size"), dict) else None,
         )
-        stored = record_decision(ctx.store, case)
+        stored = record_decision(ctx.store, case, horizons=_horizons(body))
     except PriorError:
         raise
     except (KeyError, ValueError, TypeError) as exc:
         raise PriorError("invalid_request", str(exc)) from exc
     audit_case(ctx.store, stored.id)
     return JSONResponse(case_out(stored), status_code=201)
+
+
+def _horizons(body: dict[str, Any]) -> tuple[str, ...] | None:
+    """The caller's cadence for this case. Absent means the kind's defaults."""
+
+    stated = body.get("horizons")
+    if stated is None:
+        return None
+    if not isinstance(stated, list) or not all(isinstance(name, str) for name in stated):
+        raise PriorError("invalid_request", "horizons takes a list of horizon names", "horizons")
+    return tuple(stated)
 
 
 def record_execution(ctx: Context, case_id: str) -> JSONResponse:

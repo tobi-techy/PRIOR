@@ -160,7 +160,8 @@ def _effect(case: Case, excess: float | None) -> float | None:
 
 
 def _deciding(case: Case) -> str | None:
-    settled_by = case.outcome.settled_by if case.outcome is not None else None
+    """The horizon whose reading decides this case. A pending outcome names none."""
+    settled_by = getattr(case.outcome, "settled_by", None)
     if settled_by:
         prefix, _, horizon = settled_by.partition(":")
         if prefix == "checkback" and horizon:

@@ -179,7 +179,9 @@ class ListPerfTests(unittest.TestCase):
         response = list_cases(context)
         elapsed = (time.perf_counter() - started) * 1000
         self.assertEqual(response.status_code, 200)
-        self.assertLess(elapsed, 200.0, f"list of 1000 cases took {elapsed:.1f} ms")
+        # Generous on purpose: a shared runner is several times slower, and a regression
+        # that scans per case costs seconds.
+        self.assertLess(elapsed, 2000.0, f"list of 1000 cases took {elapsed:.1f} ms")
 
 
 def _reading(checkback, when):

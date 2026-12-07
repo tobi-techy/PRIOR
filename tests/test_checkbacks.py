@@ -189,6 +189,25 @@ class ScheduleTests(unittest.TestCase):
         with self.assertRaises(PriorError):
             schedule_checkbacks(case("case_no_primary", T0), horizons=("1h", "72h"))
 
+    def test_a_horizon_finer_than_a_minute_is_refused(self) -> None:
+        with self.assertRaises(PriorError) as caught:
+            schedule_checkbacks(case("case_second", T0), horizons=("1s", "24h"))
+        self.assertEqual(caught.exception.type, "invalid_horizon")
+        self.assertEqual(caught.exception.field, "horizons")
+        self.assertIn("1m", str(caught.exception))
+
+        minute = schedule_checkbacks(case("case_minute", T0), horizons=("1m", "24h"))
+        self.assertEqual(minute[0].due_at, T0 + timedelta(minutes=1))
+
+    def test_a_cadence_states_at_most_eight_horizons(self) -> None:
+        eight = ("1m", "2m", "3m", "4m", "5m", "6m", "7m", "24h")
+        self.assertEqual(len(schedule_checkbacks(case("case_eight", T0), horizons=eight)), 8)
+
+        with self.assertRaises(PriorError) as caught:
+            schedule_checkbacks(case("case_nine", T0), horizons=eight + ("7d",))
+        self.assertEqual(caught.exception.type, "invalid_horizon")
+        self.assertIn("8", str(caught.exception))
+
     def test_a_prediction_cadence_keeps_resolution_and_defers_until_it(self) -> None:
         declared = schedule_checkbacks(_prediction(), horizons=("1h", "24h", "resolution"))
         self.assertEqual([cb.horizon for cb in declared], ["1h", "24h", "resolution"])
