@@ -407,7 +407,7 @@ class ReadTests(unittest.TestCase):
         self.assertEqual((result.ran, result.settled, result.deferred, result.failed), (1, 0, 1, 0))
         self.assertEqual(reading.status, "failed")
         self.assertEqual(reading.error, "market is not resolved")
-        self.assertEqual(result.report(), "ran\t1\nsettled\t0\ndeferred\t1\nfailed\t0\nskipped\t0")
+        self.assertEqual(result.report(), "ran\t1\nsettled\t0\ndeferred\t1\nfailed\t0\nexpired\t0\nskipped\t0")
 
     def test_a_failed_read_is_still_counted_as_a_failure(self) -> None:
         store = self._store()

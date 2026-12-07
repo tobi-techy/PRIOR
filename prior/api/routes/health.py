@@ -45,6 +45,7 @@ def get_health(ctx: Context) -> JSONResponse:
             "due": beat.due,
             "deferred": beat.deferred,
             "failed": beat.failed,
+            "expired": beat.expired,
         }
     )
 

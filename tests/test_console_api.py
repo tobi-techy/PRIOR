@@ -164,7 +164,7 @@ class ConsoleApiTests(unittest.TestCase):
             self._prediction(f"case_pending_{index:02d}", NOW - timedelta(days=2))
 
         result = run_due(self.store, now=NOW, resolution=UnresolvedResolution())
-        self.assertEqual(result.report(), "ran\t16\nsettled\t0\ndeferred\t16\nfailed\t0\nskipped\t0")
+        self.assertEqual(result.report(), "ran\t16\nsettled\t0\ndeferred\t16\nfailed\t0\nexpired\t0\nskipped\t0")
 
         status, body = _call(self.base, f"/overview?as_of={_iso(NOW)}", token=self.read_secret)
         self.assertEqual(status, 200)
@@ -327,6 +327,7 @@ class ConsoleApiTests(unittest.TestCase):
                 "due",
                 "deferred",
                 "failed",
+                "expired",
             },
         )
         self.assertIsNone(body["last_checkback_at"])

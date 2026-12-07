@@ -83,6 +83,7 @@ class TickOutcome:
             "deferred": None if run is None else run.deferred,
             "failed": None if run is None else run.failed,
             "skipped": None if run is None else run.skipped,
+            "expired": None if run is None else run.expired,
             "distilled": list(self.distilled),
             "last_checkback_at": _stamp(self.heartbeat.last_checkback_at),
             "last_distill_at": _stamp(self.heartbeat.last_distill_at),
@@ -99,6 +100,7 @@ def _beat(previous: Heartbeat, run: RunResult | None, at: datetime, *, distilled
         due=previous.due if run is None else run.ran + run.skipped,
         deferred=previous.deferred if run is None else run.deferred,
         failed=previous.failed if run is None else run.failed,
+        expired=previous.expired if run is None else run.expired,
     )
 
 

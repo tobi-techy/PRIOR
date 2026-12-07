@@ -989,7 +989,11 @@ class Store:
                 latest = readings[-1] if readings else None
                 if latest is not None and latest.status == "settled":
                     continue
-                if latest is not None and latest.status == "failed" and latest.attempts >= MAX_ATTEMPTS:
+                if (
+                    latest is not None
+                    and latest.status in {"failed", "expired"}
+                    and latest.attempts >= MAX_ATTEMPTS
+                ):
                     continue
                 ready = item.due_at <= clock
                 if latest is not None and latest.next_retry_at is not None:
