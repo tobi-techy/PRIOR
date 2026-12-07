@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import tempfile
+import tomllib
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -17,6 +18,7 @@ from prior.store.sqlite import Store
 
 LOCAL = "http://localhost:3000"
 CONSOLE = "https://app.prior.dev"
+WORKER_CONSOLE = "https://prior-console.omotadetobiloba.workers.dev"
 
 
 def _cors_layer(app: FastAPI) -> CORSMiddleware:
@@ -72,3 +74,27 @@ class ConsoleOriginTests(unittest.TestCase):
 
         allowed = TestClient(app).get("/health", headers={"Origin": CONSOLE})
         self.assertEqual(allowed.headers["access-control-allow-origin"], CONSOLE)
+
+    def test_the_deployed_console_origin_passes_preflight(self) -> None:
+        app = self._app(f"{LOCAL},{WORKER_CONSOLE}")
+        client = TestClient(app)
+        allowed = client.options(
+            "/v1/overview",
+            headers={
+                "Origin": WORKER_CONSOLE,
+                "Access-Control-Request-Method": "GET",
+                "Access-Control-Request-Headers": "authorization",
+            },
+        )
+        self.assertEqual(allowed.headers["access-control-allow-origin"], WORKER_CONSOLE)
+        self.assertIn("authorization", allowed.headers["access-control-allow-headers"].lower())
+        self.assertIn("GET", allowed.headers["access-control-allow-methods"])
+
+
+class FlyConfigTests(unittest.TestCase):
+    """ship the console origin in fly.toml: a secret left behind is a console that cannot call the API."""
+
+    def test_fly_toml_lists_the_deployed_console_origin_and_localhost(self) -> None:
+        config = tomllib.loads((Path(__file__).resolve().parent.parent / "fly.toml").read_text())
+        origins = [item.strip() for item in config["env"]["PRIOR_CONSOLE_ORIGIN"].split(",")]
+        self.assertEqual(origins, [LOCAL, WORKER_CONSOLE])

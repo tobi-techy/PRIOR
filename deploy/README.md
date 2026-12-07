@@ -13,12 +13,14 @@ fly secrets set \
   COINGECKO_API_KEY=... \
   COINGECKO_TIER=pro \
   PRIOR_BOOTSTRAP_ADMIN_KEY=pr_live_$(openssl rand -hex 24) \
-  PRIOR_CONSOLE_ORIGIN=http://localhost:3000,https://app.prior.dev
+  PRIOR_CONSOLE_ORIGIN=http://localhost:3000,https://prior-console.omotadetobiloba.workers.dev
 
 fly deploy
 ```
 
 Keep the bootstrap key somewhere safe: it is the first admin key, applied once to an empty store and ignored after that.
+
+`fly.toml` already lists the deployed console (`https://prior-console.omotadetobiloba.workers.dev`) next to `http://localhost:3000`. A secret of the same name overrides `fly.toml`, so if you set `PRIOR_CONSOLE_ORIGIN` as a secret it must carry every origin the browser console is served from, or its preflight fails and the console shows nothing.
 
 ## Check it
 
