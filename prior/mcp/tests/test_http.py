@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import socket
 import tempfile
 import threading
 import time
 import unittest
 from datetime import datetime, timedelta, timezone
+from unittest import mock
 from pathlib import Path
 from typing import Any
 from urllib import error, request
@@ -198,25 +200,83 @@ class HostedHttpTests(unittest.TestCase):
         self.assertEqual(listed["items"][0]["status"], "proposed")
         self.assertIsNone(listed["next_cursor"])
 
-    def test_a_well_formed_unknown_key_becomes_one_stable_agent(self) -> None:
-        status, body, _, _ = _post(
-            self.base,
-            token=CHECK_KEY,
-            body=_rpc("tools/call", {"name": "prior_check", "arguments": {"trade": _trade(), "as_of": NOW.isoformat()}}),
-        )
+    def test_a_test_key_is_adopted_once_when_adoption_is_on(self) -> None:
+        with mock.patch.dict("os.environ", {"PRIOR_MCP_ADOPT": "1"}):
+            status, body, _, _ = _post(
+                self.base,
+                token=CHECK_KEY,
+                body=_rpc("tools/call", {"name": "prior_check", "arguments": {"trade": _trade(), "as_of": NOW.isoformat()}}),
+            )
         self.assertEqual(status, 200)
         agent = "ag_" + hashlib.sha256(CHECK_KEY.encode()).hexdigest()[:16]
         first = body["result"]["structuredContent"]
         self.assertEqual(self.store.get_case(first["case_id"], NOW).agent_id, agent)
-        _, again, _, _ = _post(
-            self.base,
-            token=CHECK_KEY,
-            body=_rpc("tools/call", {"name": "prior_check", "arguments": {"trade": _trade(), "as_of": NOW.isoformat()}}),
-        )
-        self.assertEqual(again["result"]["structuredContent"]["decision"], "proceed")
         adopted = [key for key in self.store.list_keys(datetime.now(timezone.utc)) if key.agent_id == agent]
         self.assertEqual([key.name for key in adopted], [AUTO_KEY_NAME])
         self.assertEqual([key.scopes for key in adopted], [("read", "recall", "record")])
+        self.assertEqual([key.env for key in adopted], ["test"])
+
+    def test_an_adopted_test_key_is_found_by_its_hash_on_the_next_call(self) -> None:
+        with mock.patch.dict("os.environ", {"PRIOR_MCP_ADOPT": "1"}):
+            _post(
+                self.base,
+                token=CHECK_KEY,
+                body=_rpc("tools/call", {"name": "prior_check", "arguments": {"trade": _trade(), "as_of": NOW.isoformat()}}),
+            )
+            found = self.store.authenticate(CHECK_KEY)
+            self.assertIsNotNone(found)
+            _, again, _, _ = _post(
+                self.base,
+                token=CHECK_KEY,
+                body=_rpc("tools/call", {"name": "prior_check", "arguments": {"trade": _trade(), "as_of": NOW.isoformat()}}),
+            )
+        self.assertEqual(again["result"]["structuredContent"]["decision"], "proceed")
+        agent = "ag_" + hashlib.sha256(CHECK_KEY.encode()).hexdigest()[:16]
+        self.assertEqual([key.agent_id for key in self.store.list_keys(datetime.now(timezone.utc)) if key.name == AUTO_KEY_NAME], [agent])
+
+    def test_an_unknown_live_key_is_refused_even_with_adoption_on(self) -> None:
+        token = f"pr_live_{'x' * 32}"
+        with mock.patch.dict("os.environ", {"PRIOR_MCP_ADOPT": "1"}):
+            status, body, headers, _ = _post(
+                self.base,
+                token=token,
+                body=_rpc("initialize", {"protocolVersion": "2025-06-18"}),
+            )
+        self.assertEqual(status, 401, body)
+        self.assertEqual(body["error"]["type"], "unauthorized")
+        self.assertEqual(headers["www-authenticate"], "Bearer")
+        self.assertEqual([key for key in self.store.list_keys(datetime.now(timezone.utc)) if key.name == AUTO_KEY_NAME], [])
+
+    def test_an_unknown_test_key_is_refused_while_adoption_is_off(self) -> None:
+        with mock.patch.dict("os.environ", {}, clear=False):
+            os.environ.pop("PRIOR_MCP_ADOPT", None)
+            status, body, _, _ = _post(
+                self.base,
+                token=CHECK_KEY,
+                body=_rpc("initialize", {"protocolVersion": "2025-06-18"}),
+            )
+        self.assertEqual(status, 401, body)
+        self.assertEqual([key for key in self.store.list_keys(datetime.now(timezone.utc)) if key.name == AUTO_KEY_NAME], [])
+
+    def test_an_expired_key_is_refused_rather_than_adopted(self) -> None:
+        _, secret = self.store.issue_key(
+            name="spent",
+            env="test",
+            scopes=SCOPES,
+            agent_id="ag_spent",
+            synthetic=True,
+            now=NOW - timedelta(days=2),
+            expires_at=NOW - timedelta(days=1),
+        )
+        with mock.patch.dict("os.environ", {"PRIOR_MCP_ADOPT": "1"}):
+            status, body, _, _ = _post(
+                self.base,
+                token=secret,
+                body=_rpc("initialize", {"protocolVersion": "2025-06-18"}),
+            )
+        self.assertEqual(status, 401, body)
+        self.assertIsNone(self.store.authenticate(secret))
+        self.assertEqual([key.name for key in self.store.list_keys(datetime.now(timezone.utc)) if key.name == AUTO_KEY_NAME], [])
 
     def test_a_key_cannot_call_for_another_agent(self) -> None:
         status, body, _, _ = _post(

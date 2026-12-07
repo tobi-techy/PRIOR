@@ -25,7 +25,7 @@ There is no hosted Prior URL to point at yet. The HTTP transport is mounted by t
 
 `POST /mcp` accepts JSON-RPC and nothing else: any other method is `405` with `Allow: POST`, a notification is `202` with no body, and a `tools/call` result carries the decision in `structuredContent` and its trace in an `X-Prior-Trace-Id` response header. Both `/mcp` and `/mcp/` are mounted.
 
-The key decides the agent. A well-formed `pr_` token the store has never issued is adopted as its own stable agent on first use, with the `read`, `recall` and `record` scopes, so there is no separate signup step. Sending an `agent_id` that belongs to another key is refused with `403 forbidden_scope`, and a key without the tool's scope is refused before the tool runs. A missing or revoked key is `401` with `WWW-Authenticate: Bearer`.
+The key decides the agent. Only a key the store issued is accepted: one it never issued, and one that is expired or revoked, is `401` with `WWW-Authenticate: Bearer`. Set `PRIOR_MCP_ADOPT=1` on a non-production API to let a well-formed `pr_test_` key the store has never issued become its own stable test agent on first use, with the `read`, `recall` and `record` scopes; `pr_live_` keys are never adopted. Sending an `agent_id` that belongs to another key is refused with `403 forbidden_scope`, and a key without the tool's scope is refused before the tool runs.
 
 Every executed tool call leaves one audit row under `/mcp/{tool}`. A refused or failed call spends nothing and leaves none.
 
