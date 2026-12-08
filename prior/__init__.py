@@ -174,7 +174,7 @@ class PriorStore:
 
     def _record_case(self, case: Case) -> Case:
         if case.recalled is None:
-            visible = self._store.visible_at(case.decided_at)
+            visible = self._store.visible_at(case.decided_at, agent_id=case.agent_id)
             result = recall_at(
                 visible,
                 case.snapshot,

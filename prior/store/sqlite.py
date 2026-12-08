@@ -487,7 +487,9 @@ class Store:
             self._conn.execute("ALTER TABLE agents ADD COLUMN account_id TEXT")
             self._conn.commit()
 
-    def visible_at(self, t: datetime, *, decorated: bool = True) -> VisibleAt:
+    def visible_at(
+        self, t: datetime, *, decorated: bool = True, agent_id: str | None = None
+    ) -> VisibleAt:
         """The store at one cutoff. Rows decode once per store version; the partition is per cutoff.
 
         `decorated=False` leaves each case as the payload says, without the check-backs, executions
@@ -496,13 +498,16 @@ class Store:
         """
         cutoff = as_utc(t)
         version = self._version()
-        exact = (cutoff, version)
+        exact = (cutoff, version, agent_id)
         if decorated and self._view is not None and self._view[0] == exact:
             return self._view[1]
         decoded = self._decode(version)
+        cases = decoded.cases
+        if agent_id is not None:
+            cases = tuple(case for case in cases if case.agent_id == agent_id)
         view = visible_at(
             {
-                "cases": decoded.cases,
+                "cases": cases,
                 "outcomes": decoded.outcomes,
                 "rule_versions": _closed_rules(decoded.rules, decoded.rule_changes, cutoff),
                 "subjects": decoded.subjects,
