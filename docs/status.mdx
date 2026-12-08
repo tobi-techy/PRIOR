@@ -31,6 +31,12 @@ Prior is being built in the open for the Solana Perps and Prediction hackathon. 
 
 ## Changelog
 
+<Update label="8 Dec 2026" description="A bounded demo replay, a liveness probe and audits off the write path">
+- The demo replay provision route copies the newest `limit` cases (default 300, at most 2000) in one transaction, and a repeat call tops up what is missing (#136).
+- `GET /livez` answers without touching the store. `POST /cases` and `GET /cases/{id}` return the case's `audit` state, and the worker audits new cases instead of the write (#138).
+- A store's own write no longer re-decodes the whole corpus (#139).
+</Update>
+
 <Update label="7 Dec 2026" description="Distill on demand, stated horizons, expired check-backs and server-side secret checks">
 - `POST /distill/run` runs the distillation pass on demand, and `POST /cases` takes `horizons`, capped at eight and one minute with `422 invalid_horizon`. The joined check-backs view no longer answers `500` on a pending case. An end-to-end smoke script (#119).
 - The MCP server refuses unknown, expired and revoked keys, and adopts unissued `pr_test_` keys only behind `PRIOR_MCP_ADOPT` (#113). `prior_log` stamps `known_at` and shares the REST signature check and dedupe (#114).

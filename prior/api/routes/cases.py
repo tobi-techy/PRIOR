@@ -21,6 +21,7 @@ from prior.services.executions import append_execution
 from prior.api.routes.common import (
     Context,
     as_of,
+    audit_out,
     case_out,
     case_summary,
     execution_out,
@@ -149,7 +150,7 @@ def get_case(ctx: Context, case_id: str) -> JSONResponse:
     found = ctx.store.get_case(case_id, as_of(ctx.query))
     if found is None or found.agent_id != ctx.agent_id:
         raise PriorError("not_found", f"no case {case_id}")
-    return JSONResponse(case_out(found))
+    return JSONResponse(case_out(found, audit=audit_out(ctx.store, found.id)))
 
 
 def similar_cases(ctx: Context, case_id: str) -> JSONResponse:
@@ -270,8 +271,7 @@ def record_case(ctx: Context) -> JSONResponse:
         raise
     except (KeyError, ValueError, TypeError) as exc:
         raise PriorError("invalid_request", str(exc)) from exc
-    audit_case(ctx.store, stored.id)
-    return JSONResponse(case_out(stored), status_code=201)
+    return JSONResponse(case_out(stored, audit=audit_out(ctx.store, stored.id)), status_code=201)
 
 
 def _decided_at(body: dict[str, Any]) -> Any:

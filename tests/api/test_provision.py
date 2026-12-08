@@ -232,6 +232,65 @@ class ProvisionTests(unittest.TestCase):
         self.assertEqual(len(own), body["cases"])
         self.assertTrue(all(case.id.endswith(f"--{agent['id']}") for case in own))
 
+    def test_replay_is_resumable_and_reports_only_what_it_added(self) -> None:
+        self._base()
+        account_id = self._account()
+        agent = self._agent(account_id)
+        first_status, first = self._replay(account_id, agent["id"])
+        self.assertEqual(first_status, 200, first)
+        self.assertGreater(first["cases"], 0)
+
+        second_status, second = self._replay(account_id, agent["id"])
+        self.assertEqual(second_status, 200, second)
+        self.assertEqual(second["cases"], 0, "a second copy must not duplicate the cases it already made")
+        self.assertEqual(second["evals"], 0, "the agent already holds the report")
+
+        _status, listed = _call(self.base, f"/v1/provision/accounts/{account_id}/agents", token=self.service)
+        self.assertEqual(listed["items"][0]["cases"], first["cases"])
+
+    def test_replay_takes_only_the_newest_cases_it_is_asked_for(self) -> None:
+        self.store.record_agent(Agent(id=BASE, name="Base", created_at=NOW))
+        # Dated against the wall clock: a replay only copies what was known when it ran.
+        stamp = datetime.now(timezone.utc) - timedelta(days=1)
+        for day in range(4):
+            self.store.record_case(
+                case(f"case_d{day}", stamp + timedelta(hours=day)).model_copy(update={"agent_id": BASE})
+            )
+        account_id = self._account()
+        agent = self._agent(account_id)
+        status, body = _call(
+            self.base,
+            f"/v1/provision/accounts/{account_id}/agents/{agent['id']}/replay",
+            token=self.service,
+            method="POST",
+            body={"base_agent_id": BASE, "limit": 2},
+        )
+        self.assertEqual(status, 200, body)
+        self.assertEqual(body["cases"], 2)
+        later = datetime.now(timezone.utc) + timedelta(days=1)
+        base = sorted(
+            (case for case in self.store.cases(later) if case.agent_id == BASE),
+            key=lambda case: (case.decided_at, case.id),
+        )
+        self.assertEqual(len(base), 4)
+        own = sorted(case.id for case in self.store.cases(later) if case.agent_id == agent["id"])
+        self.assertEqual(own, sorted(f"{case.id}--{agent['id']}" for case in base[-2:]))
+
+    def test_replay_refuses_a_limit_it_cannot_honour(self) -> None:
+        self._base()
+        account_id = self._account()
+        agent = self._agent(account_id)
+        for limit in (0, -1, 5000, "lots"):
+            status, body = _call(
+                self.base,
+                f"/v1/provision/accounts/{account_id}/agents/{agent['id']}/replay",
+                token=self.service,
+                method="POST",
+                body={"base_agent_id": BASE, "limit": limit},
+            )
+            self.assertEqual(status, 400, (limit, body))
+            self.assertEqual(body["error"]["type"], "invalid_request")
+
     def test_replay_into_an_agent_that_holds_cases_is_409(self) -> None:
         self._base()
         account_id = self._account()

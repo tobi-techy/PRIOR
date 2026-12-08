@@ -441,6 +441,14 @@ class Intent(PriorModel):
     stop_pct: float = Field(lt=0)
 
 
+class CaseAudit(PriorModel):
+    """Where a case's replay audit stands. A stored case never carries one: reads fill it."""
+
+    state: Literal["pending", "passed", "failed"]
+    passed: bool | None = None
+    violations: int | None = Field(default=None, ge=0)
+
+
 class Case(PriorModel):
     id: str = Field(min_length=1)
     agent_id: str = Field(min_length=1)
@@ -465,6 +473,7 @@ class Case(PriorModel):
     warnings: tuple[str, ...] = ()
     trace_id: str | None = None
     outcome: CaseOutcome | None = None
+    audit: CaseAudit | None = None
 
 
 T = TypeVar("T")
