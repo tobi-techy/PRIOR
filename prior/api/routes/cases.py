@@ -159,7 +159,7 @@ def similar_cases(ctx: Context, case_id: str) -> JSONResponse:
     if focal is None or focal.agent_id != ctx.agent_id:
         raise PriorError("not_found", f"no case {case_id}")
     k = _similar_k(ctx.query)
-    visible = ctx.store.visible_at(focal.decided_at)
+    visible = ctx.store.visible_at(focal.decided_at, agent_id=ctx.agent_id)
     later = visible.pending_outcome_case_ids
     pool = tuple(
         item for item in visible.cases if item.agent_id == ctx.agent_id and item.id not in later

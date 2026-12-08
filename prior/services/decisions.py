@@ -35,7 +35,7 @@ def traced_recall(store: Store, case: Case) -> tuple[Case, dict[str, Any]]:
     started = time.perf_counter()
     # Undecorated: recall reads decisions, outcomes and rules, never the check-backs,
     # executions and warnings a decoration copies onto every case in the corpus.
-    visible = store.visible_at(cutoff, decorated=False)
+    visible = store.visible_at(cutoff, decorated=False, agent_id=case.agent_id)
     events.append(
         _event(
             "visible_at",

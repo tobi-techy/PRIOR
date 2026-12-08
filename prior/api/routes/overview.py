@@ -25,7 +25,7 @@ from prior.api.routes.common import (
 def get_overview(ctx: Context) -> JSONResponse:
     cutoff = as_of(ctx.query)
     name, span = window(ctx.query)
-    view = ctx.store.visible_at(cutoff)
+    view = ctx.store.visible_at(cutoff, agent_id=ctx.agent_id)
     cases = [case for case in view.cases if case.agent_id == ctx.agent_id]
     outcomes = outcomes_by_case(ctx.store, cutoff)
     rules = [rule for rule in ctx.store.memory_versions(cutoff) if rule.agent_id == ctx.agent_id]

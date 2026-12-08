@@ -50,7 +50,7 @@ def _recall_stream(ctx: Context, snapshot: Snapshot, cutoff: datetime, subject_i
     events.append(step("resolve_as_of", "ok", (time.perf_counter() - started) * 1000, cutoff.isoformat()))
 
     started = time.perf_counter()
-    visible = ctx.store.visible_at(cutoff)
+    visible = ctx.store.visible_at(cutoff, agent_id=ctx.agent_id)
     events.append(step("load_rules", "ok", (time.perf_counter() - started) * 1000, f"{len(visible.rule_versions)} rule versions"))
 
     started = time.perf_counter()
