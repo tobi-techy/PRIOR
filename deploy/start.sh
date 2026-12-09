@@ -32,6 +32,26 @@ if [ "${PRIOR_WORKER:-1}" = "1" ]; then
     while true; do
       sleep 60
       alive=$(python -c "import json,urllib.request;print(json.load(urllib.request.urlopen('http://127.0.0.1:${PORT}/health',timeout=20)).get('worker_alive'))" 2>/dev/null || echo error)
+      if [ "$alive" = "error" ]; then
+        # The API itself did not answer /health. Ask /livez, which reads nothing; if that
+        # fails three minutes running, the API is hung, so stop it and let Fly restart
+        # the machine (restart policy "always" in fly.toml).
+        if python -c "import urllib.request;urllib.request.urlopen('http://127.0.0.1:${PORT}/livez',timeout=10)" 2>/dev/null; then
+          api_misses=0
+        else
+          api_misses=$(( ${api_misses:-0} + 1 ))
+          echo "watchdog: /livez failed ($api_misses/3)" >&2
+          if [ "$api_misses" -ge 3 ]; then
+            echo "watchdog: API hung, stopping it so Fly restarts the machine" >&2
+            api_pid=$(cat /tmp/prior-api.pid 2>/dev/null || echo "")
+            [ -n "$api_pid" ] && kill -TERM "$api_pid" 2>/dev/null || true
+            sleep 20
+            [ -n "$api_pid" ] && kill -KILL "$api_pid" 2>/dev/null || true
+          fi
+        fi
+      else
+        api_misses=0
+      fi
       if [ "$alive" = "False" ]; then
         misses=$((misses + 1))
       else
@@ -50,4 +70,6 @@ if [ "${PRIOR_WORKER:-1}" = "1" ]; then
   ) &
 fi
 
+# exec keeps this shell's pid, so the watchdog can stop the API by it.
+echo $$ > /tmp/prior-api.pid
 exec prior serve --db "$DB" --host 0.0.0.0 --port "$PORT"

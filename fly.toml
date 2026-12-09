@@ -40,8 +40,14 @@ primary_region = "lhr"
     # take the machine out of rotation. `/health` remains the full read for the console.
     timeout = "5s"
 
+[[restart]]
+  # The watchdog in deploy/start.sh stops a hung API; always bring the machine back.
+  policy = "always"
+  retries = 10
+
 [[vm]]
   # The API and the worker share this machine and its volume. At 512 MB the kernel
-  # killed the worker (anon-rss ~227 MB) while the API held its own share.
-  size = "shared-cpu-1x"
-  memory = "1gb"
+  # killed the worker (anon-rss ~227 MB) while the API held its own share. Two shared
+  # CPUs through judging (to 15 Dec 2026) so a worker tick cannot starve the API.
+  size = "shared-cpu-2x"
+  memory = "2gb"
