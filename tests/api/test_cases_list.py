@@ -15,7 +15,7 @@ from datetime import timedelta
 from prior.api.routes.cases import list_cases
 from prior.api.routes.common import Context
 from prior.core.errors import PriorError
-from prior.core.models import Attribution, Outcome, Size
+from prior.core.models import Attribution, Execution, Outcome, Size
 from prior.store.sqlite import Store
 from tests.prior_factory import AGENT, case, utc
 
@@ -294,3 +294,34 @@ class CasesListTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ExecutionFeesOnListRowTest(unittest.TestCase):
+    """A page of cases must be priceable without reading each case: fees ride on the summary row."""
+
+    def setUp(self) -> None:
+        self.store = Store(tempfile.mktemp(suffix=".db"))
+        self.addCleanup(self.store.close)
+
+    def test_fees_and_slippage_are_on_the_summary_row(self) -> None:
+        self.store.record_case(case("case_fees", NOW))
+        self.store.record_execution(
+            Execution(
+                case_id="case_fees",
+                version=1,
+                status="filled",
+                filled_pct=100.0,
+                fees_usd=0.42,
+                slippage_pct=1.5,
+                known_at=NOW,
+                synthetic=True,
+            )
+        )
+        _, body = _get(self.store, fields="summary")
+        execution = body["items"][0]["execution"]
+        self.assertEqual(
+            set(execution),
+            {"status", "tx_sig", "explorer_url", "filled_pct", "fees_usd", "slippage_pct"},
+        )
+        self.assertAlmostEqual(execution["fees_usd"], 0.42)
+        self.assertAlmostEqual(execution["slippage_pct"], 1.5)
