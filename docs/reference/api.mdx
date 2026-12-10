@@ -206,7 +206,7 @@ A summary row carries `id`, `agent_id`, `subject_id`, `env`, `kind`, `action`, `
 
 ## Check-backs
 
-`GET /checkbacks` lists the raw check-backs on your agent's cases, filtered by `status`. Add `view=joined` to get each check-back with its case, the token and SOL prices at decision and at check, the excess move, the rule that decided the case and the dollar effect. The joined view takes:
+`GET /checkbacks` lists the raw check-backs on your agent's cases, filtered by `status`. Add `view=joined` to get each check-back with its case, the token and SOL prices at decision and at check, the excess move, the rule that decided the case and the dollar effect. Each joined row also carries `pnl_usd`, the case's realised P&L (`null` until its outcome settles), and `fees_usd` from the case's execution (`null` before any fill), so a per-rule total costs one page instead of a read per case. The joined view takes:
 
 | Parameter | Meaning |
 |---|---|
