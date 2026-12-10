@@ -22,14 +22,22 @@ Prior is being built in the open for the Solana Perps and Prediction hackathon. 
 | Learning gate and kill switch | Merged · #23 |
 | TypeScript client | Merged · #19, #108 |
 | Packaging and publish-from-a-tag | Merged · #20, #80, #108. `prior-sdk` 0.1.0 published to PyPI and npm from `v0.1.0`. TypeScript `prior-sdk` 0.2.0 published to npm from `sdk-v0.2.0` |
-| Console | API merged · #22, #77, #81, #82, #83, #84, #85, #86, #87, #88, #89, #91, #97, #98, #99, #102. UI wiring next |
+| Console | API merged · #22, #77, #81, #82, #83, #84, #85, #86, #87, #88, #89, #91, #97, #98, #99, #102, #142. UI wiring next |
 | MCP server | Merged · #18 (stdio), #31 (HTTP), #113, #114, #131 |
 | Replay benchmark, 542 cases | Merged · #45 |
 | Jupiter Predict prediction set, 2363 cases | Merged · #72 |
 | Runtime: `keys`, `serve` and `worker` commands | Merged · #49 |
-| Fly.io deploy config | Merged · #63. Hosted API next |
+| Fly.io deploy config | Merged · #63, #141. Hosted API next |
 
 ## Changelog
+
+<Update label="10 Dec 2026" description="Fees on the cases list, P&L on joined check-backs">
+- A cases list row's `execution` carries `fees_usd` and `slippage_pct`, and each joined check-back carries `pnl_usd` and `fees_usd`, so a page can be netted without a read per case (#142).
+</Update>
+
+<Update label="9 Dec 2026" description="A self-restarting API on a larger machine">
+- The Fly.io config restarts the machine when a watchdog finds `/livez` failing three minutes running, and runs on `shared-cpu-2x` with 2 GB through judging (#141).
+</Update>
 
 <Update label="8 Dec 2026" description="A bounded demo replay, a liveness probe and audits off the write path">
 - The demo replay provision route copies the newest `limit` cases (default 300, at most 2000) in one transaction, and a repeat call tops up what is missing (#136).
