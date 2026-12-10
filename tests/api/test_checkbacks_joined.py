@@ -10,7 +10,7 @@ from datetime import timedelta
 
 from prior.api.routes.checkbacks import list_checkbacks
 from prior.api.routes.common import Context
-from prior.core.models import CheckBackReading, Outcome, Recalled, RetrievedItem, Size
+from prior.core.models import CheckBackReading, Execution, Outcome, Recalled, RetrievedItem, Size
 from prior.store.sqlite import Store
 from tests.prior_factory import AGENT, case, claimed, rule, utc
 
@@ -102,6 +102,8 @@ class CheckbacksJoinedTest(unittest.TestCase):
                 "excess_pct",
                 "outcome",
                 "effect_usd",
+                "pnl_usd",
+                "fees_usd",
             },
         )
         self.assertEqual(
@@ -237,3 +239,36 @@ class CheckbacksJoinedTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CheckbackMoneyTest(unittest.TestCase):
+    """The joined row carries the money a per-rule total needs: realised P&L and its fee."""
+
+    def setUp(self) -> None:
+        self.store = Store(tempfile.mktemp(suffix=".db"))
+        self.addCleanup(self.store.close)
+
+    def test_pending_row_reports_no_realised_money(self) -> None:
+        _case(self.store, "case_pending", NOW)
+        body = _get(self.store, view="joined", as_of=VISIBLE.isoformat())
+        row = self._row(body)
+        self.assertIsNone(row["pnl_usd"])
+        self.assertIsNone(row["fees_usd"])
+
+    def test_fee_from_the_execution_rides_on_the_row(self) -> None:
+        _case(self.store, "case_fee", NOW)
+        self.store.record_execution(
+            Execution(
+                case_id="case_fee",
+                version=1,
+                status="filled",
+                fees_usd=0.31,
+                known_at=NOW,
+                synthetic=True,
+            )
+        )
+        body = _get(self.store, view="joined", as_of=VISIBLE.isoformat())
+        self.assertAlmostEqual(self._row(body)["fees_usd"], 0.31)
+
+    def _row(self, body: dict, horizon: str = "24h") -> dict:
+        return next(item for item in body["items"] if item["horizon"] == horizon)

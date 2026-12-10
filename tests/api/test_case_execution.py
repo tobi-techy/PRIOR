@@ -172,10 +172,13 @@ class CaseExecutionTest(unittest.TestCase):
         self.assertEqual(len(listed["items"]), 1, listed)
         return listed["items"][0]
 
-    def test_the_summary_row_carries_four_execution_fields(self) -> None:
+    def test_the_summary_row_carries_fees_so_a_page_can_be_netted(self) -> None:
         self._post(self._filled())
         execution = self._list_row()["execution"]
-        self.assertEqual(set(execution), {"status", "tx_sig", "explorer_url", "filled_pct"})
+        self.assertEqual(
+            set(execution),
+            {"status", "tx_sig", "explorer_url", "filled_pct", "fees_usd", "slippage_pct"},
+        )
         self.assertEqual(execution["status"], "filled")
         self.assertEqual(execution["filled_pct"], 100.0)
 

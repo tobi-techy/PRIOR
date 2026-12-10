@@ -487,12 +487,19 @@ def case_summary(case: Case) -> dict[str, Any]:
 
 
 def summary_execution(execution: Execution) -> dict[str, Any]:
-    """The four fields the list row needs. No fills, prices or fees: those stay on the case."""
+    """What a list row needs to price the trade.
+
+    Fees and slippage are included so a page of cases can be netted without reading every case;
+    fills and per-fill prices stay on the case. Both are optional in the model, so a response from
+    before they were recorded still serialises as null rather than failing.
+    """
     return {
         "status": execution.status,
         "tx_sig": execution.tx_sig,
         "explorer_url": explorer_url(execution.tx_sig),
         "filled_pct": execution.filled_pct,
+        "fees_usd": execution.fees_usd,
+        "slippage_pct": execution.slippage_pct,
     }
 
 
