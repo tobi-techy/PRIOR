@@ -88,6 +88,7 @@ The `provision` scope is for a service that creates console accounts. It is neve
 
 - `POST /provision/accounts` takes `external_id` (required), `email` and `name`, and creates or updates the account with that `external_id`.
 - `GET` and `POST /provision/accounts/{account_id}/agents` list and create the account's agents. An account holds at most five agents. Creating a sixth returns `409`.
+- `POST /provision/accounts/{account_id}/agents/{agent_id}/replay` fills one of the account's own agents from the demo replay: it copies the demo agent's cases, readings, outcomes, traces, rules and eval report. The demo agent is `base_agent_id` from the body, then `PRIOR_DEMO_AGENT_ID`, then `ag_demo`. It copies the newest `limit` cases by `decided_at`: default `300`, an integer from `1` to `2000`, or `400 invalid_request` with `field: "limit"`. A repeat call only tops up: cases, rules and the eval report the agent already holds are skipped. It returns `id`, `base_agent_id` and the `cases`, `rules` and `evals` this call added. An agent that holds cases of its own, not copies from a replay, returns `409`, and an agent the account does not hold returns `404`.
 - `POST /provision/session-keys` takes `account_id`, `agent_id` and `ttl_seconds` (`1` to `3600`, default `900`). It returns a live `token` with the `read`, `recall`, `record` and `admin` scopes, its `key_id` and `expires_at`. The server rejects the token once it expires.
 - `POST /provision/session-keys/{key_id}/revoke` revokes a session key.
 - `POST /provision/guest-sandbox` hands out a guest sandbox: a copy of the demo agent under a new `guest_...` agent ID. The demo agent is `agent_id` from the body, then `PRIOR_DEMO_AGENT_ID`, then `ag_demo`. When a ready sandbox is waiting, it returns `201` with `token`, `key_id`, `expires_at` and `agent_id`. Otherwise it starts building one and returns `202` with `agent_id`, `status: "building"` and `poll_after_ms`.
@@ -105,13 +106,14 @@ A guest key lasts one hour and only sees its own sandbox. It holds `read`, `reca
   (`test` or `live`), so a test key never returns a live case of the same agent, and `total` counts what it shows.
 - Lists return `{ "items", "next_cursor", "trace_id" }`. `limit` defaults to `50` and is capped at `200`. Pass `next_cursor` back as `cursor` to get the next page. A cursor that does not belong to the list is a `400`.
 - Send `Idempotency-Key` on a `POST` to make retries safe. The same key with the same body returns the stored response. The same key with a different body returns `409`. `POST /keys` is the one exception: it is never replayed.
-- Errors return `{ "error": { "type", "message", "field" } }`. `field` is present only when the error names one. `not_found` is `404`, `conflict` is `409`, `forbidden_scope` is `403`, `unauthorized` is `401`, `rate_limited` is `429`, `invalid_signature` and `invalid_horizon` are `422`, `unavailable` is `503`, and every other error is `400`.
+- Errors return `{ "error": { "type", "message", "field", "code" } }`. `field` and `code` are present only when the error has one. `not_found` is `404`, `conflict` is `409`, `forbidden_scope` is `403`, `unauthorized` is `401`, `rate_limited` is `429`, `invalid_signature`, `invalid_horizon` and `invalid_request` with `code: "secret_field"` are `422`, `unavailable` is `503`, and every other error is `400`.
 
 ## Endpoints
 
 | Method | Path | Scope |
 |---|---|---|
 | `GET` | `/health` | none |
+| `GET` | `/livez` | none |
 | `GET` | `/whoami` | read |
 | `POST` | `/cases` | record |
 | `GET` | `/cases` | read |
@@ -149,19 +151,24 @@ A guest key lasts one hour and only sees its own sandbox. It holds `read`, `reca
 | `POST` | `/provision/accounts` | provision |
 | `GET` | `/provision/accounts/{account_id}/agents` | provision |
 | `POST` | `/provision/accounts/{account_id}/agents` | provision |
+| `POST` | `/provision/accounts/{account_id}/agents/{agent_id}/replay` | provision |
 | `POST` | `/provision/session-keys` | provision |
 | `POST` | `/provision/session-keys/{key_id}/revoke` | provision |
 | `POST` | `/provision/guest-sandbox` | provision |
 | `GET` | `/provision/guest-sandbox/{agent_id}` | provision |
 | `POST` | `/mcp` | see [Prior MCP server](/agents/mcp) |
 
-`GET /health` returns `status`, `version`, `as_of`, the store's `cases_recorded` and `cases_settled`, and the worker's last pass: `worker_alive`, `last_cycle_at`, `stale_after_seconds`, `last_checkback_at`, `last_distill_at`, `due`, `deferred` and `failed`. The worker fields are `null` until the worker has run a pass. `worker_alive` turns `false` when no pass landed within `stale_after_seconds`, which is three worker intervals and at least 180.
+`GET /health` returns `status`, `version`, `as_of`, the store's `cases_recorded` and `cases_settled`, and the worker's last pass: `worker_alive`, `last_cycle_at`, `stale_after_seconds`, `last_checkback_at`, `last_distill_at`, `due`, `deferred`, `failed` and `expired`. The worker fields are `null` until the worker has run a pass. `worker_alive` turns `false` when no pass landed within `stale_after_seconds`, which is three worker intervals and at least 180.
+
+`GET /livez` returns `{"status": "ok"}` without touching the store, so it answers while a write is running.
 
 `GET /whoami` returns the calling key (`id`, `name`, `prefix`, `env`, `scopes`, never the token), its agent with a case count and first and last case times, the agent's owner, the console `account` the agent belongs to (or `null`), the `plan`, and the server version.
 
 `GET /usage/summary` returns the current calendar month as `period`, the `plan` with its `cases_per_month` and `calls_per_day` limits (`null` means unlimited), `used` (`cases` this month, `calls_today`, `errors_today`) and `resets_at`. `PRIOR_PLAN` names the plan: `dev` (the default) or `self-hosted`.
 
 `POST /cases` takes optional `horizons`, the check-backs to schedule for this case. Without it, the case gets its kind's defaults: `1h`, `6h`, `24h` and `7d` for spot, `1h`, `6h`, `24h` and `close` for perps, and `resolution` for predictions. Timed names read like `90m`, `72h` or `7d`. The list must keep the kind's primary horizon (`24h`, `close` or `resolution`). More than eight horizons, or one shorter than a minute, returns `422 invalid_horizon` with `field: "horizons"`.
+
+`POST /cases` and `GET /cases/{id}` return the case's replay `audit`: `state` (`pending`, `passed` or `failed`), `passed` and `violations`. Recording no longer audits inline. The worker audits the case on its next pass, and until then `audit` is `{"state": "pending"}`.
 
 `GET /cases/{id}/similar` returns the agent's cases most similar to this one, as known when it was decided. Each item carries `case_id`, `symbol`, `similarity`, `action`, and for a settled case its `label`, `excess_return_pct` and `settled_at`. `k` sets how many come back: default `5`, at most `20`.
 
@@ -171,7 +178,7 @@ A guest key lasts one hour and only sees its own sandbox. It holds `read`, `reca
 
 `GET /rules/{id}` returns `stats` on the rule, including `fires_7d` (daily fire counts for the last seven days), the gate's confidence interval as `ci`, and `excess_30d_pct` over the last 30 days. `POST /rules/{id}/reject` retires a proposed version and takes an optional `reason`. When the newest version is not `proposed`, it returns `409`.
 
-`GET /evals` lists the agent's eval reports, each with its `prior_minus_no_memory_pct` and `ci_low` and `ci_high`. `/evals/latest` returns the newest eval report visible at `as_of`, or `404` when none is. `GET /evals/{eval_id}` returns one report. It returns `202` with `status: "running"` while that run is still going.
+`GET /evals` lists the agent's eval reports, each with its `prior_minus_no_memory_pct` and `ci_low` and `ci_high`. `/evals/latest` returns the newest eval report visible at `as_of`, or `404` when none is. `GET /evals/{eval_id}` returns one report. It returns `202` with `status: "running"` while that run is still going. `POST /evals/run` returns `409 conflict` when the agent has no decided cases to replay yet.
 
 `POST /evals/run` starts a walk-forward eval over the agent's cases and returns `202` with its `id`. Send `Accept: text/event-stream` to stream `progress` events (`done`, `total`) followed by a `done` or `error` event instead. An agent runs one eval at a time. A second run while one is going returns `409`.
 
@@ -203,7 +210,7 @@ A summary row carries `id`, `agent_id`, `subject_id`, `env`, `kind`, `action`, `
 
 | Parameter | Meaning |
 |---|---|
-| `status` | `pending`, `settled` or `failed` |
+| `status` | `pending`, `settled`, `failed` or `expired` |
 | `horizon`, `case_id` | Exact match |
 | `overdue` | `true` or `false` |
 | `sort` | `due_at_asc`, `due_at_desc`, `known_at_asc` or `known_at_desc`. Defaults to `known_at_desc` for `status=settled`, otherwise `due_at_asc` |
