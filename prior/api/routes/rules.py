@@ -223,8 +223,15 @@ def _next_version(
 
 
 def _agent_cases(ctx: Context, cutoff: datetime) -> tuple[tuple[Case, ...], dict[str, Outcome]]:
-    """Cases and outcomes this agent owns. Stats must not credit another tenant's money."""
-    cases = tuple(case for case in ctx.store.cases(cutoff) if case.agent_id == ctx.agent_id)
+    """Cases and outcomes this agent owns. Stats must not credit another tenant's money.
+
+    The view is asked for this agent, so another tenant's cases are not decoded on the call.
+    """
+    cases = tuple(
+        case
+        for case in ctx.store.visible_at(cutoff, agent_id=ctx.agent_id).cases
+        if case.agent_id == ctx.agent_id
+    )
     owned = {case.id for case in cases}
     outcomes = {
         case_id: outcome

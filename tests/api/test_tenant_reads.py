@@ -13,7 +13,8 @@ import time
 import unittest
 from datetime import timedelta
 
-from prior.api.routes.cases import replay_case
+from prior.api.routes.adapters import list_adapters
+from prior.api.routes.cases import get_lineage, replay_case
 from prior.api.routes.checkbacks import list_checkbacks
 from prior.api.routes.common import Context
 from prior.api.routes.overview import get_overview
@@ -22,6 +23,7 @@ from prior.api.routes.rules import get_rule, list_rules
 from prior.core.models import (
     Agent,
     Attribution,
+    CheckBackReading,
     Instrument,
     Outcome,
     Recalled,
@@ -233,11 +235,19 @@ class TenantReadTests(unittest.TestCase):
         self.assertNotIn(BETA_VERSION, text)
         self.assertNotIn(BETA_SYMBOL, text)
         self.assertTrue(body["items"])
-        for item in body["items"]:
-            decided = item["decided_by"]
-            if decided["kind"] == "rule":
-                self.assertEqual(decided["handle"], "alpha-skip")
-                self.assertEqual(decided["version_id"], "rv_alpha")
+        self.assertTrue(all(item["decided_by"]["kind"] == "rule" for item in body["items"]))
+        self.assertTrue(
+            all(item["decided_by"]["version_id"] == "rv_alpha" for item in body["items"])
+        )
+
+        beta = _body(
+            list_checkbacks(_context(self.store, BETA, query={"view": "joined", "as_of": NOW.isoformat()}))
+        )
+        self.assertTrue(beta["items"])
+        self.assertTrue(all(item["decided_by"] == {"kind": "agent"} for item in beta["items"]))
+        beta_text = json.dumps(beta)
+        self.assertNotIn("rv_alpha", beta_text)
+        self.assertNotIn("alpha-skip", beta_text)
 
     def test_replay_stream_counts_only_the_callers_rules(self) -> None:
         response = replay_case(
@@ -253,6 +263,98 @@ class TenantReadTests(unittest.TestCase):
         self.assertNotIn(BETA_HANDLE, text)
         self.assertNotIn("2 rule versions", text)
         self.assertNotIn("2 current rules", text)
+
+    def test_adapters_do_not_include_the_other_agents_case(self) -> None:
+        self._reading(ALPHA_CASE, "alpha-feed")
+        self._reading(BETA_CASE, "beta-feed")
+        body = _body(
+            list_adapters(
+                _context(self.store, ALPHA, query={"as_of": (NOW + timedelta(days=2)).isoformat()})
+            )
+        )
+        text = json.dumps(body)
+        self.assertIn("alpha-feed", text)
+        self.assertNotIn("beta-feed", text)
+        self.assertNotIn(BETA_CASE, text)
+        self.assertNotIn(BETA_SYMBOL, text)
+
+    def test_replay_and_lineage_ignore_the_other_agents_future_and_handle(self) -> None:
+        later = NOW + timedelta(days=2)
+        shared = "R-top10_holders_pct-gt-60"
+        future = case(BETA_CASE + "_later", later, facts=FACTS, action="skip").model_copy(
+            update={
+                "agent_id": BETA,
+                "instrument": Instrument(mint="mint-beta-later", symbol=BETA_SYMBOL, venue="fixture"),
+            }
+        )
+        self.store.record_case(future)
+        self.store.record_outcome(
+            Outcome(
+                case_id=future.id,
+                version=1,
+                settled_at=later,
+                settled_by="manual",
+                label=BETA_LABEL,
+                pnl_usd=-BETA_SAVED,
+                known_at=later,
+                synthetic=True,
+            )
+        )
+        self.store.record_rule(
+            rule("rv_beta_later", later, (future.id,), handle=shared).model_copy(update={"agent_id": BETA})
+        )
+        self.store.record_rule(
+            rule("rv_alpha_shared", NOW - timedelta(hours=2), (ALPHA_CASE,), handle=shared).model_copy(
+                update={"agent_id": ALPHA}
+            )
+        )
+        cited = self.store.decision_record(ALPHA_CASE)
+        self.store.record_case(
+            cited.model_copy(
+                update={
+                    "id": "case_alpha_legacy",
+                    "recalled": Recalled(
+                        trace_id="tr_alpha_legacy",
+                        cutoff=cited.decided_at,
+                        retrieved=(RetrievedItem(type="rule", id=shared, known_at=cited.decided_at, matched=True),),
+                        max_known_at=cited.decided_at,
+                    ),
+                }
+            )
+        )
+
+        body = _body(replay_case(_context(self.store, ALPHA, query={"as_of": NOW.isoformat()}), ALPHA_CASE))
+        self.assertEqual(body["excluded_as_future"], {"outcomes": 0, "rule_versions": 0, "cases": 0})
+        text = json.dumps(body)
+        self.assertNotIn("rv_beta_later", text)
+        self.assertNotIn(BETA_CASE + "_later", text)
+        self.assertNotIn(BETA_SYMBOL, text)
+
+        lineage = _body(
+            get_lineage(_context(self.store, ALPHA, query={"as_of": NOW.isoformat()}), "case_alpha_legacy")
+        )
+        ids = [item["id"] for item in lineage["items"]]
+        self.assertIn("rv_alpha_shared", ids)
+        self.assertNotIn("rv_beta_later", ids)
+        self.assertNotIn(BETA_VERSION, ids)
+
+    def _reading(self, case_id: str, source: str) -> None:
+        found = next(item for item in self.store.case_checkbacks(case_id) if item.horizon == "24h")
+        self.store.append_checkback_reading(
+            CheckBackReading(
+                id=f"rd_{case_id}_24h",
+                checkback_id=found.id,
+                case_id=case_id,
+                horizon="24h",
+                due_at=found.due_at,
+                status="settled",
+                known_at=max(NOW, found.due_at),
+                attempts=1,
+                price_usd=1.0,
+                source=source,
+                synthetic=True,
+            )
+        )
 
 
 if __name__ == "__main__":
