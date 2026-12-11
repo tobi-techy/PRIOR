@@ -16,7 +16,7 @@ def list_adapters(ctx: Context) -> JSONResponse:
     cutoff = as_of(ctx.query)
     rows: dict[str, dict[str, Any]] = {}
     latest: dict[str, datetime] = {}
-    for case in ctx.store.visible_at(cutoff).cases:
+    for case in ctx.store.visible_at(cutoff, agent_id=ctx.agent_id).cases:
         if case.agent_id != ctx.agent_id:
             continue
         for item in ctx.store.case_checkbacks(case.id):

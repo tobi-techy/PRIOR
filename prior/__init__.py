@@ -218,7 +218,7 @@ class PriorStore:
             agent = agent_id or self._agent_id
             if not agent:
                 raise PriorValidationError("agent_id is required")
-            visible = self._store.visible_at(cutoff)
+            visible = self._store.visible_at(cutoff, agent_id=agent)
             return recall_at(visible, snapshot, visible.as_of, agent_id=agent, subject_id=subject_id)
         if snapshot is not None or cutoff is not None:
             raise PriorValidationError("recall takes a Snapshot and a cutoff, or the spec keyword arguments")

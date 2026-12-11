@@ -27,9 +27,11 @@ def get_overview(ctx: Context) -> JSONResponse:
     name, span = window(ctx.query)
     view = ctx.store.visible_at(cutoff, agent_id=ctx.agent_id)
     cases = [case for case in view.cases if case.agent_id == ctx.agent_id]
-    outcomes = outcomes_by_case(ctx.store, cutoff)
+    owned = {case.id for case in cases}
+    outcomes = {case_id: outcome for case_id, outcome in outcomes_by_case(ctx.store, cutoff).items() if case_id in owned}
     rules = [rule for rule in ctx.store.memory_versions(cutoff) if rule.agent_id == ctx.agent_id]
-    changes = [change for change in ctx.store.rule_changes(cutoff)]
+    own_versions = {rule.id for rule in rules}
+    changes = [change for change in ctx.store.rule_changes(cutoff) if change.rule_version_id in own_versions]
     checkbacks = _checkbacks(cases)
 
     current = _between(cases, cutoff - span, cutoff)
@@ -199,15 +201,16 @@ def _changes(
     low = as_utc(start)
     high = as_utc(end)
     known = {rule.id: rule for rule in rules}
-    recent = [change for change in changes if low < as_utc(change.at) <= high]
+    recent = [
+        change
+        for change in changes
+        if low < as_utc(change.at) <= high and change.rule_version_id in known
+    ]
     recent.sort(key=lambda change: (as_utc(change.at), change.id), reverse=True)
     found: list[str] = []
     for change in recent[:10]:
-        rule = known.get(change.rule_version_id)
-        if rule is None:
-            found.append(f"{change.rule_version_id} was {change.change}.")
-        else:
-            found.append(f"{rule.handle} v{rule.version} was {change.change}.")
+        rule = known[change.rule_version_id]
+        found.append(f"{rule.handle} v{rule.version} was {change.change}.")
     return found
 
 

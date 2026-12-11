@@ -51,15 +51,14 @@ def _recall_stream(ctx: Context, snapshot: Snapshot, cutoff: datetime, subject_i
 
     started = time.perf_counter()
     visible = ctx.store.visible_at(cutoff, agent_id=ctx.agent_id)
-    events.append(step("load_rules", "ok", (time.perf_counter() - started) * 1000, f"{len(visible.rule_versions)} rule versions"))
+    own_rules = tuple(rule for rule in visible.rule_versions if rule.agent_id == ctx.agent_id)
+    events.append(step("load_rules", "ok", (time.perf_counter() - started) * 1000, f"{len(own_rules)} rule versions"))
 
     started = time.perf_counter()
     scoped = [
         rule
-        for rule in visible.rule_versions
-        if rule.agent_id == ctx.agent_id
-        and rule.status == "current"
-        and (rule.subject_id is None or rule.subject_id == subject_id)
+        for rule in own_rules
+        if rule.status == "current" and (rule.subject_id is None or rule.subject_id == subject_id)
     ]
     facts = sum(1 for rule in scoped if matches(rule.condition, snapshot.facts, cutoff))
     events.append(step("match_facts", "ok", (time.perf_counter() - started) * 1000, f"{facts} of {len(scoped)} rules matched"))

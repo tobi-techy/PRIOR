@@ -92,9 +92,12 @@ def retrieve(
             rules.append(view)
     mint = snapshot.facts.get("mint")
     rules_done = time.perf_counter()
+    # Neighbours are this agent's cases. A caller that already scoped visible_at is unchanged;
+    # one that did not must not retrieve, or persist, another agent's case.
+    own_cases = tuple(case for case in visible.cases if case.agent_id == agent_id)
     neighbours = similar.nearest(
         snapshot.facts,
-        visible.cases,
+        own_cases,
         as_of=cutoff,
         mint=mint if isinstance(mint, str) else None,
         subject_id=subject_id,

@@ -28,9 +28,8 @@ from prior.api.routes.common import (
 def list_rules(ctx: Context) -> JSONResponse:
     cutoff = as_of(ctx.query)
     lineages = _lineages(ctx.store.memory_versions(cutoff), ctx.agent_id)
-    cases = ctx.store.cases(cutoff)
-    outcomes = outcomes_by_case(ctx.store, cutoff)
-    changes = _changes(ctx.store.rule_changes(cutoff))
+    cases, outcomes = _agent_cases(ctx, cutoff)
+    changes = _own_changes(ctx, cutoff, lineages)
     rows = [
         _rule_out(versions, cases, outcomes, changes, cutoff)
         for versions in lineages.values()
@@ -46,12 +45,13 @@ def get_rule(ctx: Context, rule_id: str) -> JSONResponse:
     versions = _find(lineages, rule_id)
     if versions is None:
         raise PriorError("not_found", f"no rule {rule_id}")
-    changes = _changes(ctx.store.rule_changes(cutoff))
+    cases, outcomes = _agent_cases(ctx, cutoff)
+    changes = _own_changes(ctx, cutoff, lineages)
     return JSONResponse(
         _rule_out(
             versions,
-            ctx.store.cases(cutoff),
-            outcomes_by_case(ctx.store, cutoff),
+            cases,
+            outcomes,
             changes,
             cutoff,
         )
@@ -220,6 +220,31 @@ def _next_version(
         synthetic=target.synthetic,
         screen=target.screen,
     )
+
+
+def _agent_cases(ctx: Context, cutoff: datetime) -> tuple[tuple[Case, ...], dict[str, Outcome]]:
+    """Cases and outcomes this agent owns. Stats must not credit another tenant's money."""
+    cases = tuple(case for case in ctx.store.cases(cutoff) if case.agent_id == ctx.agent_id)
+    owned = {case.id for case in cases}
+    outcomes = {
+        case_id: outcome
+        for case_id, outcome in outcomes_by_case(ctx.store, cutoff).items()
+        if case_id in owned
+    }
+    return cases, outcomes
+
+
+def _own_changes(
+    ctx: Context,
+    cutoff: datetime,
+    lineages: Mapping[str, list[RuleVersion]],
+) -> dict[str, RuleChange]:
+    own = {version.id for versions in lineages.values() for version in versions}
+    return {
+        version_id: change
+        for version_id, change in _changes(ctx.store.rule_changes(cutoff)).items()
+        if version_id in own
+    }
 
 
 def _changes(changes: tuple[RuleChange, ...]) -> dict[str, RuleChange]:
