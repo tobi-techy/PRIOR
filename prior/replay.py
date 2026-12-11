@@ -19,7 +19,7 @@ def replay(store: Store, case_id: str, *, now: datetime | None = None) -> Lookah
     if record.recalled is not None and as_utc(record.recalled.cutoff) != cutoff:
         violations.append("recalled.cutoff is not decided_at")
 
-    visible = store.visible_at(cutoff, decorated=False)
+    visible = store.visible_at(cutoff, decorated=False, agent_id=record.agent_id)
     rebuilt = recall(
         visible,
         record.snapshot,

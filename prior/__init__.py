@@ -64,7 +64,7 @@ class _Borrowed:
         subject_id: str | None = None,
     ) -> RecallResult:
         return recall_at(
-            self._store.visible_at(cutoff),
+            self._store.visible_at(cutoff, agent_id=agent_id),
             snapshot,
             cutoff,
             agent_id=agent_id,

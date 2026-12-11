@@ -313,7 +313,7 @@ def record_pair(path: Path, accepted: dict[str, Any], client: Http) -> dict[str,
     decided_at = order_at
     store = Store(path)
     try:
-        visible = store.visible_at(decided_at)
+        visible = store.visible_at(decided_at, agent_id="memecoin-spot")
         recalled_raw = recall(
             visible,
             Snapshot(seen_at=decided_at, facts=facts),

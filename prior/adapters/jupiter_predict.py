@@ -860,7 +860,7 @@ def _default_recall(
 ) -> RecallResult:
     cutoff = as_utc(as_of)
     return recall(
-        store.visible_at(cutoff),
+        store.visible_at(cutoff, agent_id=agent_id),
         snapshot,
         cutoff,
         agent_id=agent_id,

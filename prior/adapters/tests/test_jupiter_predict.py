@@ -626,7 +626,9 @@ class DefaultRecallTests(unittest.TestCase):
         self.dir = tempfile.TemporaryDirectory()
         self.store = Store(Path(self.dir.name) / "prior.db")
         self.facts = {"yes_price_usd": 0.72, "implied_probability": 0.72}
-        self.evidence = fixture_case("case_evidence_9", T0 - timedelta(days=2), facts=self.facts)
+        self.evidence = fixture_case("case_evidence_9", T0 - timedelta(days=2), facts=self.facts).model_copy(
+            update={"agent_id": RECALL_AGENT}
+        )
         self.store.record_case(self.evidence)
         self.store.record_outcome(
             Outcome(
