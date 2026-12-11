@@ -22,7 +22,7 @@ def recalled_at(store: Store, case: Case) -> Recalled:
 
     cutoff = as_utc(case.decided_at)
     result = recall(
-        store.visible_at(cutoff),
+        store.visible_at(cutoff, agent_id=case.agent_id),
         case.snapshot,
         cutoff,
         agent_id=case.agent_id,

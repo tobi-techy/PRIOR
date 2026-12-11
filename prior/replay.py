@@ -19,7 +19,7 @@ def replay(store: Store, case_id: str, *, now: datetime | None = None) -> Lookah
     if record.recalled is not None and as_utc(record.recalled.cutoff) != cutoff:
         violations.append("recalled.cutoff is not decided_at")
 
-    visible = store.visible_at(cutoff, decorated=False)
+    visible = store.visible_at(cutoff, decorated=False, agent_id=record.agent_id)
     rebuilt = recall(
         visible,
         record.snapshot,
@@ -29,7 +29,11 @@ def replay(store: Store, case_id: str, *, now: datetime | None = None) -> Lookah
         trace_id=record.recalled.trace_id if record.recalled else None,
         exclude_case_ids=(record.id,),
     )
-    stored, notes = _resolve_legacy(visible, () if record.recalled is None else record.recalled.retrieved)
+    stored, notes = _resolve_legacy(
+        visible,
+        () if record.recalled is None else record.recalled.retrieved,
+        agent_id=record.agent_id,
+    )
     replay_match = _same(stored, rebuilt.retrieved)
     notes += _extra_cases(stored, rebuilt.retrieved)
     if not replay_match:
@@ -111,6 +115,8 @@ def _warn(store: Store, case_id: str, violations: list[str], now: datetime | Non
 def _resolve_legacy(
     visible: Any,
     stored: tuple[RetrievedItem, ...],
+    *,
+    agent_id: str | None = None,
 ) -> tuple[tuple[RetrievedItem, ...], tuple[str, ...]]:
     """Point stored handle ids at the version that was current at the cutoff.
 
@@ -118,10 +124,16 @@ def _resolve_legacy(
     id. The case is left exactly as it was recorded; replay only resolves the id it
     reads, and says so, so a decision the client could not otherwise replay still
     audits against the rules it names.
+
+    A handle is derived from the condition, so two agents can share one. The map is
+    this agent's versions only; a foreign version id must not come back in the notes
+    or the objects the lineage lists.
     """
     current: dict[str, Any] = {}
     for version in visible.rule_versions:
         if version.status != "current":
+            continue
+        if agent_id is not None and version.agent_id != agent_id:
             continue
         seen = current.get(version.handle)
         if seen is None or version.version > seen.version:

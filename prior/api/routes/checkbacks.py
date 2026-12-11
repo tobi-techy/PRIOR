@@ -90,7 +90,9 @@ def _window(rows: tuple[CheckBack, ...], size: int, cursor: str | None) -> tuple
 
 def _handles(ctx: Context, cutoff) -> dict[str, tuple[str, str]]:
     return {
-        rule.id: (rule.rule_id, rule.handle) for rule in ctx.store.memory_versions(cutoff)
+        rule.id: (rule.rule_id, rule.handle)
+        for rule in ctx.store.memory_versions(cutoff)
+        if rule.agent_id == ctx.agent_id
     }
 
 

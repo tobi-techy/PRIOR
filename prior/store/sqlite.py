@@ -503,13 +503,20 @@ class Store:
             return self._view[1]
         decoded = self._decode(version)
         cases = decoded.cases
+        outcomes = decoded.outcomes
+        rules = _closed_rules(decoded.rules, decoded.rule_changes, cutoff)
         if agent_id is not None:
             cases = tuple(case for case in cases if case.agent_id == agent_id)
+            owned = {case.id for case in cases}
+            # Outcomes carry no agent. A future outcome on another tenant's case must not
+            # show up in this view's excluded_as_future count.
+            outcomes = tuple(outcome for outcome in outcomes if outcome.case_id in owned)
+            rules = tuple(rule for rule in rules if rule.agent_id == agent_id)
         view = visible_at(
             {
                 "cases": cases,
-                "outcomes": decoded.outcomes,
-                "rule_versions": _closed_rules(decoded.rules, decoded.rule_changes, cutoff),
+                "outcomes": outcomes,
+                "rule_versions": rules,
                 "subjects": decoded.subjects,
             },
             cutoff,

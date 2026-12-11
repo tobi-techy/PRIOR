@@ -350,11 +350,12 @@ def _replay_stream(ctx: Context, case_id: str) -> Any:
     events.append(step("resolve_as_of", "ok", (time.perf_counter() - started) * 1000, cutoff.isoformat()))
 
     started = time.perf_counter()
-    visible = ctx.store.visible_at(cutoff)
-    events.append(step("load_rules", "ok", (time.perf_counter() - started) * 1000, f"{len(visible.rule_versions)} rule versions"))
+    visible = ctx.store.visible_at(cutoff, agent_id=ctx.agent_id)
+    own_rules = tuple(rule for rule in visible.rule_versions if rule.agent_id == ctx.agent_id)
+    events.append(step("load_rules", "ok", (time.perf_counter() - started) * 1000, f"{len(own_rules)} rule versions"))
 
     started = time.perf_counter()
-    matched = sum(1 for rule in visible.rule_versions if rule.status == "current")
+    matched = sum(1 for rule in own_rules if rule.status == "current")
     events.append(step("match_facts", "ok", (time.perf_counter() - started) * 1000, f"{matched} current rules"))
 
     started = time.perf_counter()
