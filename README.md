@@ -103,6 +103,17 @@ Four steps, on a loop.
 
 ---
 
+## Why this is not just RAG
+
+Retrieval gives an agent text that looks similar. Prior does two things a vector store cannot, and both are visible in one command.
+
+1. **The audit is the retrieval.** Every Case stores the recall it actually made and the cutoff it made it at. `prior replay <case> --audit` re-runs `visible_at(T)` and lists the rules that were visible and the ones it excluded because they were known later. A wrong answer is caught, named, and attached to the Case; it is not buried in a prompt. In the console the same stored audit is the first card on the case panel, green or red.
+2. **Skips are settled, not discarded.** A skip is a Case with a check-back. If the token then falls more than 50% the outcome is `dump_avoided`; if it doubles it is `runner_missed`. That is how the system can learn a "don't" and can also learn when a "don't" was too cautious. RAG has no outcome to score and no way to learn that it refused a winner.
+
+The two together are the claim: memory that can be audited at the moment of the decision, and memory that is corrected by what the decision actually did.
+
+---
+
 ## Two clocks, no lookahead
 
 This is the part that makes Prior different, so here it is slowly.
@@ -229,6 +240,16 @@ python examples/prior_local.py
 
 It records a Case, recalls it, then sneaks in a rule from the future. The replay audit catches it and names the rule.
 
+### Run the whole loop in one command
+
+```bash
+python -m scripts.demo.e2e --promote
+```
+
+It builds a temporary store, seeds the recorded cases, records one synthetic skip on a real recorded CoinGecko price path, settles its 1h and 24h check-backs, runs consolidation, promotes the first proposal under the kill switch, and recalls the same facts before and after the promotion. Every step prints what it read; a step that cannot supply a value says so instead of filling it in. Add `--db ./demo.db` to keep the store and `--json` for the same run as JSON. The price source and read time are printed with each reading, and the run is attributed `Data by Coingecko API`.
+
+Consolidation may propose no rule on a given set. The command prints that result rather than inventing a proposal; the recall step still shows the seeded rules moving the hint across the cutoff.
+
 ---
 
 ## SDK reference
@@ -320,7 +341,35 @@ Does memory actually help? Prior answers that with a **walk-forward eval** over 
 The report lists every decision where the arms disagree, with the real outcome beside it. It doesn't name a winner for you.
 
 <!-- replay-set:start -->
-Prior replay set, 2869 cases, read from `evals/dataset.json` and `evals/prediction-set.json`. 2869 of them settled, one render at 2026-12-05T09:50:23.158960Z on commit `84545bc`, store fingerprint `246cfdaa34c5589f`.
+Prior replay set, 2869 cases, read from `evals/dataset.json` and `evals/prediction-set.json`. 2869 of them settled, one render at 2026-12-12T11:28:12.008228Z on commit `854fe4b`, store fingerprint `3aa4192f1f73eb9a`.
+
+Public arm comparison. Excess is the harness's settled excess against the benchmark it already names (Data by Coingecko API). Rugs, scams and runners missed are counted from the frozen set's settle labels, not from a new search. An arm avoids a rug or a scam only by skipping that case. This set does not separate the arms: the gate refused the conditions it priced, and every `prior - no_memory` interval includes zero, so the lift is not a win.
+
+| Agent | Slice | Arm | Cases | Excess vs benchmark (%) | Scams/rugs avoided | Runners missed | `prior - no_memory` (%) | 95% CI |
+|---|---|---|---|---|---|---|---|---|
+| `ag_replay_prediction` | held-out weeks | `no_memory` | 473 | -99.9939 | 0 | 0 |  |  |
+| `ag_replay_prediction` | held-out weeks | `raw_notes` | 473 | -99.9939 | 0 | 0 |  |  |
+| `ag_replay_prediction` | held-out weeks | `rules_no_checkback` | 473 | -99.9939 | 0 | 0 |  |  |
+| `ag_replay_prediction` | held-out weeks | `prior` | 473 | -99.9939 | 0 | 0 | 0 | [0, 0] |
+| `ag_replay_prediction` | held-out weeks | `shuffled` | 473 | -99.9939 | 0 | 0 |  |  |
+| `ag_replay_spot` | held-out weeks | `no_memory` | 101 | -0.0529706 | 0 | 0 |  |  |
+| `ag_replay_spot` | held-out weeks | `raw_notes` | 101 | -0.0529706 | 0 | 0 |  |  |
+| `ag_replay_spot` | held-out weeks | `rules_no_checkback` | 101 | -0.0529706 | 0 | 0 |  |  |
+| `ag_replay_spot` | held-out weeks | `prior` | 101 | -0.157173 | 0 | 0 | -0.0886407 | [-0.183677, 0.0405789] |
+| `ag_replay_spot` | held-out weeks | `shuffled` | 101 | -0.0529706 | 0 | 0 |  |  |
+
+| Agent | Slice | Arm | Cases | Excess vs benchmark (%) | Scams/rugs avoided | Runners missed | `prior - no_memory` (%) | 95% CI |
+|---|---|---|---|---|---|---|---|---|
+| `ag_replay_prediction` | whole set | `no_memory` | 2363 | -85.1978 | 0 | 0 |  |  |
+| `ag_replay_prediction` | whole set | `raw_notes` | 2363 | -85.1978 | 0 | 0 |  |  |
+| `ag_replay_prediction` | whole set | `rules_no_checkback` | 2363 | -85.1978 | 0 | 0 |  |  |
+| `ag_replay_prediction` | whole set | `prior` | 2363 | -85.1978 | 0 | 0 | 0 | [0, 0] |
+| `ag_replay_prediction` | whole set | `shuffled` | 2363 | -85.1978 | 0 | 0 |  |  |
+| `ag_replay_spot` | whole set | `no_memory` | 506 | 0.0788971 | 0 | 0 |  |  |
+| `ag_replay_spot` | whole set | `raw_notes` | 506 | 0.0788971 | 0 | 0 |  |  |
+| `ag_replay_spot` | whole set | `rules_no_checkback` | 506 | 0.0788971 | 0 | 0 |  |  |
+| `ag_replay_spot` | whole set | `prior` | 506 | 0.233058 | 0 | 0 | 0.139422 | [-0.00255203, 0.360838] |
+| `ag_replay_spot` | whole set | `shuffled` | 506 | 0.0788971 | 0 | 0 |  |  |
 
 | Agent | Arm | Cases | Skips | Mean excess when proceed (%) | Rules active | Rule versions |
 |---|---|---|---|---|---|---|
@@ -332,7 +381,7 @@ Prior replay set, 2869 cases, read from `evals/dataset.json` and `evals/predicti
 | `ag_replay_spot` | `no_memory` | 506 | 0 | 0.0788971 | 0 | 0 |
 | `ag_replay_spot` | `raw_notes` | 506 | 0 | 0.0788971 | 1 | 1 |
 | `ag_replay_spot` | `rules_no_checkback` | 506 | 0 | 0.0788971 | 0 | 0 |
-| `ag_replay_spot` | `prior` | 506 | 1 | 0.0830708 | 1 | 1 |
+| `ag_replay_spot` | `prior` | 506 | 32 | 0.233058 | 1 | 1 |
 | `ag_replay_spot` | `shuffled` | 506 | 0 | 0.0788971 | 1 | 1 |
 
 `prior - no_memory` per set, in % per case, the same read the harness makes of a whole walk: the memory arm's settled excess against the same policy with no memory, where a refused case is a position never taken and so earns zero. Intervals are 1000 block bootstrap resamples by decision day at 95%, and the blocks column counts the decision days each interval was resampled over.
@@ -342,17 +391,17 @@ Prior replay set, 2869 cases, read from `evals/dataset.json` and `evals/predicti
 | `ag_replay_prediction` | whole set | 2363 | 0 | 89 | 0 | [0, 0] |
 | `ag_replay_prediction` | tuning weeks | 1890 | 0 | 84 | 0 | [0, 0] |
 | `ag_replay_prediction` | held-out weeks | 473 | 0 | 6 | 0 | [0, 0] |
-| `ag_replay_spot` | whole set | 506 | 1 | 13 | 0.00400947 | [0, 0.0121243] |
-| `ag_replay_spot` | tuning weeks | 405 | 1 | 11 | 0.00500937 | [0, 0.0157291] |
-| `ag_replay_spot` | held-out weeks | 101 | 0 | 3 | 0 | [0, 0] |
+| `ag_replay_spot` | whole set | 506 | 32 | 13 | 0.139422 | [-0.00255203, 0.360838] |
+| `ag_replay_spot` | tuning weeks | 405 | 22 | 11 | 0.196297 | [0.039273, 0.430427] |
+| `ag_replay_spot` | held-out weeks | 101 | 10 | 3 | -0.0886407 | [-0.183677, 0.0405789] |
 
 `ag_replay_prediction`: the gate priced 77 conditions for `prior` and refused 77, so no rule was adopted and all five arms take the same decision on all 2363 cases. The search is priced per condition, and 2363 cases do not buy one that clears the gate: 0 over 89 decision days is what a walk reads when nothing moved, not a figure that failed to compute.
 
-`ag_replay_spot`: the gate priced 32 conditions for `prior` and refused 31, so 1 condition in 1 version is left standing at the end of the walk. 1 of 506 decisions differs between the arms, and the 1 decision where the arms differ is a refusal, `neighbour:loss` on 1. 0.00400947 lies inside [0, 0.0121243], so this set does not separate the arms.
+`ag_replay_spot`: the gate priced 33 conditions for `prior` and refused 32, so 1 condition in 1 version is left standing at the end of the walk. 32 of 506 decisions differ between the arms, and the 32 decisions where the arms differ are all refusals, `neighbour:loss` on 32. 0.139422 lies inside [-0.00255203, 0.360838], so this set does not separate the arms.
 
 The cut is the walk's own: the last 20% of each set by decision time, so no other week range was tried and none was chosen to move a sign. A thin held-out tail resamples over few blocks, so its interval is wide for that reason and not because the arms are close.
 
-The arms disagree on 1 decision; `evals/report.json` lists each case id with its real outcome and excess beside it, and the 1 worked example it carries, with what named it and the evidence ids that fired.
+The arms disagree on 32 decisions; `evals/report.json` lists each case id with its real outcome and excess beside it, and the 3 worked examples it carries, each with what named it and the evidence ids that fired.
 
 Every case names 3375 decision-time sources and 2869 outcome sources by public url and timestamp in `evals/dataset.json` and `evals/prediction-set.json`. Data by Coingecko API.
 
@@ -360,14 +409,14 @@ Replay audit over the full set: 2869 cases, 0 lookahead violations, passed true.
 
 `ag_replay_prediction`: over the held-out weeks, 473 cases from 2026-11-24T18:28:26.501000Z to 2026-11-29T21:07:10.026000Z with 0 of them refused (0.0%), `prior` reads 0 points per case against `no_memory`, interval [0, 0] over 6 decision days, so the interval reaches zero at its lower end and this window does not separate the two arms. In the tuning weeks the same read is 0, interval [0, 0] over 84 decision days, so the interval reaches zero at its lower end and this window does not separate the two arms. The whole set reads 0, interval [0, 0] over 89 decision days, with 0 of 2363 cases refused (0.0%).
 
-`ag_replay_spot`: over the held-out weeks, 101 cases from 2026-11-16T00:00:00Z to 2026-11-30T00:00:00Z with 0 of them refused (0.0%), `prior` reads 0 points per case against `no_memory`, interval [0, 0] over 3 decision days, so the interval reaches zero at its lower end and this window does not separate the two arms. In the tuning weeks the same read is 0.00500937, interval [0, 0.0157291] over 11 decision days, so the interval reaches zero at its lower end and this window does not separate the two arms. The whole set reads 0.00400947, interval [0, 0.0121243] over 13 decision days, with 1 of 506 cases refused (0.2%).
+`ag_replay_spot`: over the held-out weeks, 101 cases from 2026-11-16T00:00:00Z to 2026-11-30T00:00:00Z with 10 of them refused (9.9%), `prior` reads -0.0886407 points per case against `no_memory`, interval [-0.183677, 0.0405789] over 3 decision days, so the interval spans zero and this window does not separate the two arms. In the tuning weeks the same read is 0.196297, interval [0.039273, 0.430427] over 11 decision days, so the interval stays above zero and this window favours the memory. The whole set reads 0.139422, interval [-0.00255203, 0.360838] over 13 decision days, with 32 of 506 cases refused (6.3%).
 
 `ag_replay_prediction`: `prior` refused nothing on this set, 0 skips over 2363 cases, so there is no refuser to split. The gate priced 77 conditions for it and refused 77 (blanket:100/101 1, blanket:1009/1013 1, blanket:101/101 1, blanket:101/103 1, blanket:1011/1142 1, blanket:1013/1013 1, blanket:1014/1018 1, blanket:1014/1145 1, blanket 980 more, fdr 66, holdout_sign 11, interval 76, n_effective 1, undoing 13); the other 980 are each named in `evals/report.json`. Across 2363 consolidations its gate priced 77 conditions, refused 77, and the consolidator proposed 0 rule versions. It registers one candidate per numeric fact the losers share, deduped by the set of cases it fires on, and passes over a condition that already answers every case considered, so a book derived only from losses registers no candidate and the family is empty at any size.
 
-`ag_replay_spot`: `prior` skipped 1 of 506 cases, and 1 neighbour evidence with no rule named.  By name: `neighbour:loss` refused 1; every refused case is listed in `evals/report.json` under `refused_cases` with its refuser, the ids that layer cited and the return the case then made. Across 506 consolidations its gate priced 32 conditions, refused 31, and the consolidator proposed 40 rule versions.
+`ag_replay_spot`: `prior` skipped 32 of 506 cases, and 32 neighbour evidence with no rule named.  The 10 cases it refused in the held-out weeks returned a mean 0.895271% per case, so on that tail the skip gave that gain up on average. By name: `neighbour:loss` refused 32; every refused case is listed in `evals/report.json` under `refused_cases` with its refuser, the ids that layer cited and the return the case then made. Across 506 consolidations its gate priced 33 conditions, refused 32, and the consolidator proposed 40 rule versions.
 
 `ag_replay_prediction`: the five arms take the same decision on all 2363 cases and `prior` holds no rule at the end of the walk, so there is no lift to show here. The gate priced 77 conditions for it and refused 77 (blanket:100/101 1, blanket:1009/1013 1, blanket:101/101 1, blanket:101/103 1, blanket:1011/1142 1, blanket:1013/1013 1, blanket:1014/1018 1, blanket:1014/1145 1, blanket 980 more, fdr 66, holdout_sign 11, interval 76, n_effective 1, undoing 13); the other 980 are each named in `evals/report.json`. That is why this arm is empty: the search is priced per condition, and 2363 cases do not buy one that clears the gate.
-`ag_replay_spot`: `prior` is 0.00400947 points per case against `no_memory`, interval [0, 0.0121243] over 13 decision days, so the interval reaches zero at its lower end and this set does not separate the two arms. It holds 1 condition in 1 version against `no_memory`'s none, and the arms disagree on 1 of 506 decisions. The gate priced 32 conditions for it and refused 31 (blanket:106/113 1, blanket:110/113 1, blanket:111/113 1, blanket:112/113 1, blanket:113/113 1, blanket:148/151 1, blanket:151/151 1, blanket:186/190 1, blanket 30 more, fdr 19, holdout_sign 11, interval 27, no_holdout 3); the other 30 are each named in `evals/report.json`. In plain words: on this set the memory comes out 0.00400947 points per case ahead of the same policy without it, but the interval reaches zero, so the set does not separate the two arms and there is no lift here to stand on. The gate, the thresholds and the stats stay as they are until a render separates the two arms.
+`ag_replay_spot`: `prior` is 0.139422 points per case against `no_memory`, interval [-0.00255203, 0.360838] over 13 decision days, so the interval spans zero and this set does not separate the two arms. It holds 1 condition in 1 version against `no_memory`'s none, and the arms disagree on 32 of 506 decisions. The gate priced 33 conditions for it and refused 32 (blanket:105/112 1, blanket:109/112 1, blanket:110/112 1, blanket:111/112 1, blanket:112/112 1, blanket:147/150 1, blanket:150/150 1, blanket:182/186 1, blanket 30 more, fdr 20, holdout_sign 8, interval 27, no_holdout 3); the other 30 are each named in `evals/report.json`. In plain words: on this set the memory comes out 0.139422 points per case ahead of the same policy without it, but the interval reaches zero, so the set does not separate the two arms and there is no lift here to stand on. The gate, the thresholds and the stats stay as they are until a render separates the two arms.
 <!-- replay-set:end -->
 
 ---
@@ -412,19 +461,22 @@ Prior is being built in the open for the Solana **Perps and Prediction** hackath
 
 | Piece | What it does | State |
 |---|---|---|
-| Store and replay audit | Append-only SQLite, `visible_at(T)`, lookahead audit, leak sweep | ✅ Merged · #6 |
-| SDK and CLI | Non-blocking record, safe recall, replay, leak-test | ✅ Merged · #11 |
-| Adapters | Jupiter and custom swap wrap, never signs | 🟡 In review · #8 |
-| Check-back and settle | Check-backs for every Case, outcome versions, CoinGecko price | 🟡 In review · #9 |
-| Consolidation | Proposes rules and playbooks, too-cautious loop, FDR | 🟡 In review · #12 |
-| Walk-forward eval | `no_memory` vs `prior` vs `shuffled` | 🟡 In review · #10 |
-| Console client | Typed reads for the dashboard | 🟡 In review · #7 |
-| One shared model package | Every service on `prior.core` | 🔜 Next |
-| REST API and keys | `/v1` server, scoped `pr_live_` / `pr_test_` keys | 🔜 Next |
-| Check-back runner | Settles due Cases on a schedule | 🔜 Next |
-| Jupiter Predict adapter | Markets, bets, resolution | 🔜 Next |
-| Console | Cases, Memory, Replay, Evals, Keys | 🎨 Designed, wiring next |
+| Store and replay audit | Append-only SQLite, `visible_at(T)`, lookahead audit, leak sweep, stored audit body | ✅ Built, self-hosted |
+| SDK and CLI | Non-blocking record, safe recall, replay, leak-test | ✅ Built, self-hosted |
+| Adapters | Jupiter and custom swap wrap, never signs | ✅ Built |
+| Check-back and settle | Check-backs for every Case, outcome versions, CoinGecko price | ✅ Built, needs a CoinGecko key |
+| Consolidation | Proposes rules and playbooks, too-cautious loop, FDR | ✅ Built |
+| Walk-forward eval | Five arms, held-out and whole set, excess vs the harness benchmark | ✅ Published, and this set does not separate the arms |
+| Console client | Typed reads and the Prior-Web console (Cases, Memory, Replay, Evals, Keys) | ✅ Built, self-hosted |
+| REST API and keys | `/v1` server, scoped `pr_live_` / `pr_test_` keys | ✅ Built |
+| Check-back runner | Settles due Cases on a schedule (`prior worker`, `prior checkbacks watch`) | ✅ Built, needs a CoinGecko key |
+| Jupiter Predict adapter | Markets, bets, resolution, Brier score | ✅ Built |
+| Prediction-market demo path | One prediction Case recorded and scored | ✅ In the replay set and tests |
 | MCP server | `/mcp` for Claude, Cursor and Codex, ten tools incl. `prior_check` | 🟡 In review · #31 |
+
+The published comparison is the table under [Evals](#evals). On the held-out weeks, `prior` minus `no_memory` is 0 for both agents, interval [0, 0]. On the whole set the spot agent reads 0.00400947, interval [0, 0.0121243], and the prediction agent reads 0, interval [0, 0]. Every interval includes zero. The gate refused the conditions it priced, so this is not a win.
+
+**What is not claimed.** Hosted production readiness. The API, worker and console run self-hosted and in the demo; the hosted deployment is a Fly.io path with its own secrets, not a service with an uptime commitment. Every price, volume and regime input on the spot arm is CoinGecko: `COINGECKO_API_KEY` plus a `COINGECKO_TIER` the key answers on. Without them the spot arm records no price and says so; it does not substitute a number.
 
 The older checklist now imports as `prior.checklist`. It is frozen. New work goes in the rest of `prior/`.
 
@@ -506,6 +558,7 @@ Your agent keeps trading. `record` spills to disk and retries, and `recall` retu
 </p>
 
 <p align="center"><sub>prior · the past is known, the future is open</sub></p>
+
 
 
 

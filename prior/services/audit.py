@@ -21,6 +21,7 @@ def audit_case(store: Store, case_id: str, *, now: datetime | None = None) -> Lo
         replay_match=audit.replay_match,
         violations=len(audit.violations),
         known_at=now or datetime.now(timezone.utc),
+        body=audit.model_dump(mode="json"),
     )
     return audit
 

@@ -15,6 +15,7 @@ from typing import Any
 from uuid import uuid4
 
 from prior.core.errors import PriorError
+from prior.core.regime import with_regime
 from prior.core.secrets import reject_secrets
 from prior.core.models import (
     Account,
@@ -174,6 +175,11 @@ CREATE TABLE IF NOT EXISTS eval_reports (
     known_at TEXT NOT NULL,
     payload TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS published_evals (
+    agent_id TEXT PRIMARY KEY,
+    known_at TEXT NOT NULL,
+    payload TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS idempotency (
     key_id TEXT NOT NULL,
     idem_key TEXT NOT NULL,
@@ -216,7 +222,8 @@ CREATE TABLE IF NOT EXISTS replay_audits (
     replay_match INTEGER NOT NULL,
     violations INTEGER NOT NULL,
     known_at TEXT NOT NULL,
-    store_version INTEGER NOT NULL
+    store_version INTEGER NOT NULL,
+    payload TEXT
 );
 CREATE TABLE IF NOT EXISTS recall_traces (
     trace_id TEXT PRIMARY KEY,
@@ -273,6 +280,8 @@ _APPEND_ONLY = (
     ("revocations_no_delete", "api_key_revocations", "DELETE"),
     ("evals_no_update", "eval_reports", "UPDATE"),
     ("evals_no_delete", "eval_reports", "DELETE"),
+    ("published_evals_no_update", "published_evals", "UPDATE"),
+    ("published_evals_no_delete", "published_evals", "DELETE"),
     ("api_calls_no_update", "api_calls", "UPDATE"),
     ("api_calls_no_delete", "api_calls", "DELETE"),
     ("traces_no_update", "recall_traces", "UPDATE"),
@@ -299,6 +308,7 @@ class ReplayAudit:
     violations: int
     known_at: datetime
     store_version: int
+    body: dict[str, Any] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -486,6 +496,11 @@ class Store:
         if "account_id" not in agent_columns:
             self._conn.execute("ALTER TABLE agents ADD COLUMN account_id TEXT")
             self._conn.commit()
+        audit_columns = {row["name"] for row in self._conn.execute("PRAGMA table_info(replay_audits)")}
+        if "payload" not in audit_columns:
+            # A count row written before the hero view has no body. The next replay fills it.
+            self._conn.execute("ALTER TABLE replay_audits ADD COLUMN payload TEXT")
+            self._conn.commit()
 
     def visible_at(
         self, t: datetime, *, decorated: bool = True, agent_id: str | None = None
@@ -545,6 +560,10 @@ class Store:
         )
         self._view = (exact, snapshot)
         return snapshot
+
+    def rule_rows(self) -> tuple[Any, ...]:
+        """Every rule version in the store, including ones a cutoff has not reached yet."""
+        return self._decode().rules
 
     def _decode(self, version: tuple[int, int] | None = None) -> _Decoded:
         if version is None:
@@ -785,6 +804,14 @@ class Store:
             raise PriorError("conflict", f"case {case.id} already exists", field="id")
         reject_secrets(case.snapshot, "snapshot")
         reject_secrets(case.instrument, "instrument")
+        # Regime tags come from the CoinGecko-derived facts already on the snapshot. Derive them
+        # once at the write, so every read path sees the same tags and a later derivation cannot
+        # rewrite what the agent knew.
+        enriched = with_regime(case.snapshot.facts)
+        if enriched != case.snapshot.facts:
+            case = case.model_copy(
+                update={"snapshot": case.snapshot.model_copy(update={"facts": enriched})}
+            )
         if "arm" in case.snapshot.facts:
             raise PriorError(
                 "invalid_request",
@@ -1211,21 +1238,26 @@ class Store:
         violations: int,
         known_at: datetime,
         store_version: int | None = None,
+        body: dict[str, Any] | None = None,
     ) -> ReplayAudit:
         clock = as_utc(known_at)
         version = self._writes if store_version is None else store_version
+        payload = None if body is None else json.dumps(body, default=str)
         self._conn.execute(
             """
-            INSERT INTO replay_audits (case_id, passed, replay_match, violations, known_at, store_version)
-            VALUES (?, ?, ?, ?, ?, ?)
+            INSERT INTO replay_audits (
+                case_id, passed, replay_match, violations, known_at, store_version, payload
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(case_id) DO UPDATE SET
                 passed = excluded.passed,
                 replay_match = excluded.replay_match,
                 violations = excluded.violations,
                 known_at = excluded.known_at,
-                store_version = excluded.store_version
+                store_version = excluded.store_version,
+                payload = excluded.payload
             """,
-            (case_id, int(passed), int(replay_match), int(violations), clock.isoformat(), int(version)),
+            (case_id, int(passed), int(replay_match), int(violations), clock.isoformat(), int(version), payload),
         )
         self._commit(logged=True)
         return ReplayAudit(
@@ -1235,16 +1267,18 @@ class Store:
             violations=int(violations),
             known_at=clock,
             store_version=int(version),
+            body=body,
         )
 
     def replay_audit(self, case_id: str) -> ReplayAudit | None:
         row = self._conn.execute(
-            "SELECT case_id, passed, replay_match, violations, known_at, store_version"
+            "SELECT case_id, passed, replay_match, violations, known_at, store_version, payload"
             " FROM replay_audits WHERE case_id = ?",
             (case_id,),
         ).fetchone()
         if row is None:
             return None
+        raw = row["payload"]
         return ReplayAudit(
             case_id=row["case_id"],
             passed=bool(row["passed"]),
@@ -1252,6 +1286,7 @@ class Store:
             violations=int(row["violations"]),
             known_at=as_utc(datetime.fromisoformat(row["known_at"])),
             store_version=int(row["store_version"]),
+            body=None if raw is None else json.loads(raw),
         )
 
     def replay_audit_counts(self, agent_id: str, as_of: datetime) -> tuple[int, int]:
@@ -1479,6 +1514,15 @@ class Store:
             (agent_id, as_utc(day_start).isoformat(), as_utc(day_end).isoformat()),
         ).fetchone()
         return int(period["n"]), int(day["n"]), int(day["errors"])
+
+    def recall_count(self, agent_id: str, *, start: datetime, end: datetime) -> int:
+        """Recalls that produced one of this agent's cases inside the window."""
+        row = self._conn.execute(
+            "SELECT COUNT(*) AS n FROM recall_traces t JOIN cases c ON c.id = t.case_id"
+            " WHERE c.agent_id = ? AND t.known_at >= ? AND t.known_at < ?",
+            (agent_id, as_utc(start).isoformat(), as_utc(end).isoformat()),
+        ).fetchone()
+        return int(row["n"])
 
     def issue_key(
         self,
@@ -1750,6 +1794,25 @@ class Store:
         if row is None:
             return None
         return EvalSummary.model_validate_json(row["payload"])
+
+    def publish_eval(self, agent_id: str, report: dict, known_at: datetime) -> None:
+        """Record the frozen public comparison for one agent. A second publish of the same agent is a no-op."""
+
+        self._conn.execute(
+            "INSERT OR IGNORE INTO published_evals (agent_id, known_at, payload) VALUES (?, ?, ?)",
+            (agent_id, as_utc(known_at).isoformat(), json.dumps(report)),
+        )
+        self._commit()
+
+    def published_eval(self, agent_id: str, as_of: datetime) -> dict | None:
+        row = self._conn.execute(
+            "SELECT payload, known_at FROM published_evals WHERE agent_id = ?",
+            (agent_id,),
+        ).fetchone()
+        if row is None or as_utc(datetime.fromisoformat(row["known_at"])) > as_utc(as_of):
+            return None
+        loaded = json.loads(row["payload"])
+        return loaded if isinstance(loaded, dict) else None
 
     def latest_eval(self, as_of: datetime, agent_id: str | None = None) -> EvalSummary | None:
         cutoff = as_utc(as_of)

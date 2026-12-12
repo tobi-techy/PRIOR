@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
-from prior.core.models import CaseWarning, LookaheadAudit, RetrievedItem, TouchedObject, warning_id
+from prior.core.models import AuditRule, CaseWarning, LookaheadAudit, RetrievedItem, TouchedObject, warning_id
 from prior.core.time import as_utc
 from prior.sdk.time import utc_now
 from prior.recall import recall
@@ -73,6 +73,7 @@ def replay(store: Store, case_id: str, *, now: datetime | None = None) -> Lookah
         violations.append("max_known_at is after cutoff")
 
     excluded = visible.excluded_as_future
+    kept, hidden = _rule_lists(store, record, cutoff)
     passed = replay_match and not violations and (max_known is None or max_known <= cutoff)
     if not passed:
         _warn(store, record.id, violations, now)
@@ -91,6 +92,8 @@ def replay(store: Store, case_id: str, *, now: datetime | None = None) -> Lookah
         },
         passed=passed,
         notes=notes,
+        visible=kept,
+        excluded=hidden,
     )
 
 
@@ -190,6 +193,38 @@ def _key(items: tuple[RetrievedItem, ...], *types: str) -> tuple[tuple[object, .
 
 def _item(item: RetrievedItem) -> tuple[object, ...]:
     return (item.type, item.id, item.known_at, item.matched, item.score)
+
+
+def _rule_lists(store: Store, record: Any, cutoff: datetime) -> tuple[tuple[AuditRule, ...], tuple[AuditRule, ...]]:
+    """Rules this agent could see at the cutoff, and the ones known only later.
+
+    `visible_at` is the gate. A rule whose known_at is after the cutoff is excluded, never listed
+    as visible. Future rows come from the decode that gate already read, not a second walk.
+    """
+    seen = store.visible_at(cutoff, decorated=False, agent_id=record.agent_id)
+    visible_ids = {rule.id for rule in seen.rule_versions}
+
+    def listed(rule: Any) -> AuditRule:
+        return AuditRule(
+            kind=rule.kind,
+            id=rule.id,
+            handle=rule.handle,
+            known_at=rule.known_at,
+            text=rule.text,
+        )
+
+    def own(rule: Any) -> bool:
+        if rule.agent_id != record.agent_id:
+            return False
+        return rule.subject_id is None or rule.subject_id == record.subject_id
+
+    kept = tuple(listed(rule) for rule in seen.rule_versions if own(rule) and rule.status == "current")
+    hidden = tuple(
+        listed(rule)
+        for rule in store.rule_rows()
+        if own(rule) and rule.id not in visible_ids and rule.known_at > cutoff
+    )
+    return kept, hidden
 
 
 def _claimed_future(store: Store, stored: tuple[RetrievedItem, ...], cutoff: datetime) -> list[str]:

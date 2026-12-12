@@ -22,14 +22,24 @@ Prior is being built in the open for the Solana Perps and Prediction hackathon. 
 | Learning gate and kill switch | Merged · #23 |
 | TypeScript client | Merged · #19, #108 |
 | Packaging and publish-from-a-tag | Merged · #20, #80, #108. `prior-sdk` 0.1.0 published to PyPI and npm from `v0.1.0`. TypeScript `prior-sdk` 0.2.0 published to npm from `sdk-v0.2.0` |
-| Console | API merged · #22, #77, #81, #82, #83, #84, #85, #86, #87, #88, #89, #91, #97, #98, #99, #102. UI wiring next |
+| Console | API merged · #22, #77, #81, #82, #83, #84, #85, #86, #87, #88, #89, #91, #97, #98, #99, #102. Prior-Web console built: Cases, Memory, Replay, Evals, Check-backs, Usage. Hosted console next |
 | MCP server | Merged · #18 (stdio), #31 (HTTP), #113, #114 |
 | Replay benchmark, 542 cases | Merged · #45 |
 | Jupiter Predict prediction set, 2363 cases | Merged · #72 |
 | Runtime: `keys`, `serve` and `worker` commands | Merged · #49 |
 | Fly.io deploy config | Merged · #63. Hosted API next |
 
+**CoinGecko dependency.** The spot arm reads its price, volume and market cap from CoinGecko, and the check-back runner refuses to start without `COINGECKO_API_KEY` plus a `COINGECKO_TIER` its key answers on. A missing key or a rate limit is visible on the console Check-backs screen with the source's own error; the runner retries on its own. Without either variable the arm records no spot price and says `no_price_source` rather than filling in a number.
+
 ## Changelog
+
+<Update label="12 Dec 2026" description="Replay audit as the hero view, a published comparison and one-command demo">
+- The stored replay audit is returned on `GET /cases/{id}` and is the first card on the case panel: cutoff, objects touched, max `known_at`, visible rules and rules excluded as future. The CLI and SDK print the same body.
+- The eval report publishes the five arms on held-out weeks and the whole set, with excess, scams/rugs avoided, runners missed and a bootstrap interval. `GET /evals/published` serves it and the console Evals screen renders it. The set does not separate the arms and the report says so.
+- `python -m scripts.demo.e2e` runs seed, a settled skip, consolidation, an optional promotion and the recall flip in one command, with every reading's source and read time printed.
+- Regime tags derived from CoinGecko facts (`low_liquidity`, `thin_volume`, `volume_spike`, `new_listing`, `drawdown_7d`, `surge_24h`, `sol_uptrend`, `sol_downtrend`) are stored on the snapshot and usable in rule conditions.
+- Check-backs expose the price source and the next retry; the console shows attempts, the last error and a recovery message when CoinGecko is missing or rate-limited. `/usage/summary` reports recalls and active rules.
+</Update>
 
 <Update label="7 Dec 2026" description="Distill on demand, stated horizons and a stricter MCP">
 - `POST /distill/run` runs the distillation pass on demand, and `POST /cases` takes `horizons`, capped at eight and one minute with `422 invalid_horizon`. The joined check-backs view no longer answers `500` on a pending case. An end-to-end smoke script (#119).

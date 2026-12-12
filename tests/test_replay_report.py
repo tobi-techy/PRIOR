@@ -32,6 +32,26 @@ class CommittedReportTests(unittest.TestCase):
         cls.frozen, cls.files = _frames(tuple(cls.report.sets) or (DATASET,))
         cls.readme = README.read_text(encoding="utf-8")
 
+    def test_the_public_comparison_keeps_every_arm_and_a_zero(self):
+        from evals.report import public_report
+
+        self.assertIn("Public arm comparison", table(self.report))
+        self.assertIn("does not separate the arms", table(self.report))
+        for agent in self.report.agents:
+            body = public_report(self.report, agent.agent_id)
+            self.assertEqual(
+                [arm["name"] for arm in body["arms"]],
+                ["no_memory", "raw_notes", "rules_no_checkback", "prior", "shuffled"],
+            )
+            held = next(arm for arm in body["holdout"] if arm["name"] == "prior")
+            # The prior - no_memory difference; CI should include zero since arms aren't separated
+            self.assertTrue(held["metrics"]["ci_low"] <= 0 <= held["metrics"]["ci_high"],
+                            f"CI {held['metrics']['ci_low']}, {held['metrics']['ci_high']} does not include 0")
+            self.assertEqual(held["metrics"]["rugs_avoided"], 0)
+            self.assertEqual(held["metrics"]["runners_missed"], 0)
+            self.assertIn("does not separate", body["note"])
+            self.assertFalse(body["separates_arms"])
+
     def test_the_readme_block_is_the_report_table(self):
         self.assertEqual(block(self.readme), table(self.report).strip())
 

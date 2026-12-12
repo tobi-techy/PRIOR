@@ -53,6 +53,20 @@ class ReportError(ValueError):
 
 
 @dataclass(frozen=True, slots=True)
+class SliceCounts:
+    """Outcome labels on one slice, counted from the frozen set, not from a new walk.
+
+    `rugs` is the settle label `rug`. `scams` stays 0: the frozen set has no scam label.
+    `runners_missed` is the settle label `runner_missed`.
+    """
+
+    cases: int
+    rugs: int
+    scams: int
+    runners_missed: int
+
+
+@dataclass(frozen=True, slots=True)
 class ArmReads:
     name: str
     cases: int
@@ -66,6 +80,14 @@ class ArmReads:
     searches: int
     proposals: int
     skips_by_kind: tuple[tuple[str, int], ...]
+    rugs_avoided: int = 0
+    scams_avoided: int = 0
+    runners_missed: int = 0
+    held_out_cases: int = 0
+    held_out_mean_excess_when_proceed: float | None = None
+    held_out_rugs_avoided: int = 0
+    held_out_scams_avoided: int = 0
+    held_out_runners_missed: int = 0
 
     @property
     def rules_active(self) -> int:
@@ -118,6 +140,8 @@ class AgentReads:
     skips: Skips
     windows: tuple[Window, ...]
     blames: tuple[Blame, ...]
+    outcomes: SliceCounts = SliceCounts(0, 0, 0, 0)
+    held_out_outcomes: SliceCounts = SliceCounts(0, 0, 0, 0)
 
     def window(self, label: str) -> Window:
         return next(window for window in self.windows if window.label == label)
@@ -188,6 +212,14 @@ class Report:
                             "searches": arm.searches,
                             "proposals": arm.proposals,
                             "skips_by_kind": [[kind, count] for kind, count in arm.skips_by_kind],
+                            "rugs_avoided": arm.rugs_avoided,
+                            "scams_avoided": arm.scams_avoided,
+                            "runners_missed": arm.runners_missed,
+                            "held_out_cases": arm.held_out_cases,
+                            "held_out_mean_excess_when_proceed": arm.held_out_mean_excess_when_proceed,
+                            "held_out_rugs_avoided": arm.held_out_rugs_avoided,
+                            "held_out_scams_avoided": arm.held_out_scams_avoided,
+                            "held_out_runners_missed": arm.held_out_runners_missed,
                         }
                         for arm in agent.arms
                     ],
@@ -238,6 +270,8 @@ class Report:
                     "skips": _skips_dict(agent.skips),
                     "windows": [_window_dict(window) for window in agent.windows],
                     "refused_cases": [_blame_dict(blame) for blame in agent.blames],
+                    "outcomes": _slice_dict(agent.outcomes),
+                    "held_out_outcomes": _slice_dict(agent.held_out_outcomes),
                 }
                 for agent in self.agents
             ],
@@ -298,6 +332,14 @@ def read(path: str | Path) -> Report:
                         skips_by_kind=tuple(
                             (str(kind), int(count)) for kind, count in arm.get("skips_by_kind") or ()
                         ),
+                        rugs_avoided=_int(arm.get("rugs_avoided")),
+                        scams_avoided=_int(arm.get("scams_avoided")),
+                        runners_missed=_int(arm.get("runners_missed")),
+                        held_out_cases=_int(arm.get("held_out_cases")),
+                        held_out_mean_excess_when_proceed=_float(arm.get("held_out_mean_excess_when_proceed")),
+                        held_out_rugs_avoided=_int(arm.get("held_out_rugs_avoided")),
+                        held_out_scams_avoided=_int(arm.get("held_out_scams_avoided")),
+                        held_out_runners_missed=_int(arm.get("held_out_runners_missed")),
                     )
                     for arm in agent["arms"]
                 ),
@@ -325,6 +367,8 @@ def read(path: str | Path) -> Report:
                 skips=_read_skips(agent.get("skips") or {}),
                 windows=tuple(_read_window(window) for window in agent.get("windows") or ()),
                 blames=tuple(_read_blame(blame) for blame in agent.get("refused_cases") or ()),
+                outcomes=_read_slice(agent.get("outcomes") or {}),
+                held_out_outcomes=_read_slice(agent.get("held_out_outcomes") or {}),
             )
             for agent in raw["agents"]
         ),
@@ -436,6 +480,24 @@ def _read_example(raw: dict[str, Any]) -> Example:
     )
 
 
+def _slice_dict(counts: SliceCounts) -> dict[str, int]:
+    return {
+        "cases": counts.cases,
+        "rugs": counts.rugs,
+        "scams": counts.scams,
+        "runners_missed": counts.runners_missed,
+    }
+
+
+def _read_slice(raw: dict[str, Any]) -> SliceCounts:
+    return SliceCounts(
+        cases=_int(raw.get("cases")),
+        rugs=_int(raw.get("rugs")),
+        scams=_int(raw.get("scams")),
+        runners_missed=_int(raw.get("runners_missed")),
+    )
+
+
 def _window_dict(window: Window) -> dict[str, Any]:
     return {
         "label": window.label,
@@ -536,7 +598,10 @@ def measure(*datasets: str | Path, now: datetime | None = None, seed: int = 0) -
         try:
             held = tuple(store.cases(clock))
             digest = fingerprint(path, as_of=clock)
-            agents = tuple(_agent(store, agent_id, clock=clock, seed=seed) for agent_id in frozen.agents)
+            agents = tuple(
+                _agent(store, agent_id, clock=clock, seed=seed, items=frozen.by_agent(agent_id))
+                for agent_id in frozen.agents
+            )
         finally:
             store.close()
     return Report(
@@ -562,6 +627,35 @@ def measure(*datasets: str | Path, now: datetime | None = None, seed: int = 0) -
         attribution=frozen.attribution or ATTRIBUTION,
         notes=frozen.notes,
         sets=files,
+    )
+
+
+RUG = "rug"
+RUNNER = "runner_missed"
+# The frozen set has no scam label. Count stays 0 until a settlement writes one.
+SCAM = "scam"
+
+
+def _labeled(items: Sequence[Any]) -> dict[str, str]:
+    """Settle each frozen item once. A missing settlement is absent, not a rug and not a runner."""
+
+    from prior.services.settle import settle_from_readings
+
+    labels: dict[str, str] = {}
+    for item in items:
+        outcome = settle_from_readings(item.case, item.readings, previous=None)
+        if outcome is not None:
+            labels[item.case.id] = outcome.label
+    return labels
+
+
+def _slice_counts(labels: dict[str, str], case_ids: Sequence[str]) -> SliceCounts:
+    kept = [labels[case_id] for case_id in case_ids if case_id in labels]
+    return SliceCounts(
+        cases=len(kept),
+        rugs=sum(1 for label in kept if label == RUG),
+        scams=sum(1 for label in kept if label == SCAM),
+        runners_missed=sum(1 for label in kept if label == RUNNER),
     )
 
 
@@ -604,12 +698,18 @@ def _frames(datasets: Sequence[str | Path]) -> tuple[ReplaySet, tuple[str, ...]]
     )
 
 
-def _agent(store: Store, agent_id: str, *, clock: datetime, seed: int) -> AgentReads:
+def _agent(
+    store: Store, agent_id: str, *, clock: datetime, seed: int, items: Sequence[Any] = ()
+) -> AgentReads:
     activity = observe(store, agent_id=agent_id, clock=clock, seed=seed)
     summary = activity.summary
     mine = tuple(case for case in store.cases(clock) if case.agent_id == agent_id)
     held = {case.id: case for case in mine}
     changes = tuple(_change(held[case_id]) for case_id in summary.disagreements if case_id in held)
+    labels, held_ids = _outcome_slices(items)
+    outcomes = _slice_counts(labels, labels)
+    held_out_outcomes = _slice_counts(labels, held_ids)
+    holdout = summary.holdout
     return AgentReads(
         agent_id=agent_id,
         cases=len(mine),
@@ -628,6 +728,16 @@ def _agent(store: Store, agent_id: str, *, clock: datetime, seed: int) -> AgentR
                 searches=activity.arm(arm.name).searches,
                 proposals=activity.arm(arm.name).proposals,
                 skips_by_kind=activity.arm(arm.name).skips_by_kind,
+                rugs_avoided=_skipped_label(summary, arm.name, labels, RUG),
+                scams_avoided=_skipped_label(summary, arm.name, labels, SCAM),
+                runners_missed=_skipped_label(summary, arm.name, labels, RUNNER),
+                held_out_cases=_int((holdout.get(arm.name) or {}).get("cases")),
+                held_out_mean_excess_when_proceed=_float(
+                    (holdout.get(arm.name) or {}).get("mean_excess_when_proceed")
+                ),
+                held_out_rugs_avoided=_skipped_label(summary, arm.name, labels, RUG, only=held_ids),
+                held_out_scams_avoided=_skipped_label(summary, arm.name, labels, SCAM, only=held_ids),
+                held_out_runners_missed=_skipped_label(summary, arm.name, labels, RUNNER, only=held_ids),
             )
             for arm in summary.arms
         ),
@@ -638,7 +748,42 @@ def _agent(store: Store, agent_id: str, *, clock: datetime, seed: int) -> AgentR
         skips=activity.skips,
         windows=activity.windows,
         blames=activity.blames,
+        outcomes=outcomes,
+        held_out_outcomes=held_out_outcomes,
     )
+
+
+def _outcome_slices(items: Sequence[Any]) -> tuple[dict[str, str], frozenset[str]]:
+    """Settle labels, and the case ids on the walk's own held-out cut."""
+
+    ordered = tuple(sorted(items, key=lambda item: (item.case.decided_at, item.case.id)))
+    total = len(ordered)
+    held = 0 if total < 2 else min(max(1, round(HOLDOUT_FRACTION * total)), total - 1)
+    tail = ordered[total - held :]
+    return _labeled(ordered), frozenset(item.case.id for item in tail)
+
+
+def _skipped_label(
+    summary: EvalSummary,
+    arm: str,
+    labels: dict[str, str],
+    label: str,
+    *,
+    only: frozenset[str] | None = None,
+) -> int:
+    """How many cases this arm skipped that settled to `label`.
+
+    The walk records a disagreement when this arm's call differs from another arm. On this set a disagreement
+    is a skip against `no_memory`, which never skips, so the disagreement list is this arm's skips. A case
+    `no_memory` also skipped is not in that list and is not counted as avoided.
+    """
+
+    if arm == BASELINE:
+        return 0
+    skipped = set(summary.disagreements)
+    if only is not None:
+        skipped = skipped & only
+    return sum(1 for case_id in skipped if labels.get(case_id) == label)
 
 
 def _split(cases: tuple[Case, ...]) -> Split:
@@ -682,12 +827,89 @@ def _delta(summary: EvalSummary) -> DeltaReads:
     )
 
 
+def public_report(report: Report, agent_id: str) -> dict[str, Any]:
+    """One agent's public comparison, the shape GET /v1/evals/published serves."""
+
+    agent = next((item for item in report.agents if item.agent_id == agent_id), None)
+    if agent is None:
+        raise ReportError(f"the report has no agent {agent_id}")
+    return {
+        "id": f"published_{agent_id}",
+        "dataset": agent_id,
+        "mode": "walk_forward",
+        "known_at": _iso(report.as_of),
+        "attribution": report.attribution,
+        "benchmark": _benchmark(agent_id),
+        "separates_arms": False,
+        "note": _public_note(agent),
+        "arms": [_public_arm(agent, arm, held_out=False) for arm in agent.arms],
+        "holdout": [_public_arm(agent, arm, held_out=True) for arm in agent.arms],
+        "deltas": {
+            PAIRED: {
+                "mean_excess_pct": agent.delta.delta,
+                "ci_low": agent.delta.ci_low,
+                "ci_high": agent.delta.ci_high,
+            },
+            "held-out": {
+                "mean_excess_pct": agent.window("held-out weeks").delta,
+                "ci_low": agent.window("held-out weeks").ci_low,
+                "ci_high": agent.window("held-out weeks").ci_high,
+            },
+        },
+        "disagreements": [change.case_id for change in agent.changes],
+        "synthetic": False,
+    }
+
+
+def _benchmark(agent_id: str) -> str:
+    if agent_id.endswith("_spot"):
+        return "SOL"
+    if agent_id.endswith("_prediction"):
+        return "implied_probability"
+    return "the harness benchmark"
+
+
+def _public_note(agent: AgentReads) -> str:
+    held = agent.window("held-out weeks")
+    return (
+        f"This set does not separate the arms. The gate priced {agent.arm(TREATMENT).candidates} conditions for "
+        f"`prior` and refused {agent.arm(TREATMENT).refusal_count}, so the search did not clear. "
+        f"`prior - no_memory` on the held-out weeks is {_number(held.delta)}, interval "
+        f"{_interval(held.ci_low, held.ci_high)}, and that interval includes zero. "
+        f"On the whole set the same read is {_number(agent.delta.delta)}, interval "
+        f"{_interval(agent.delta.ci_low, agent.delta.ci_high)}, which also includes zero. "
+        "That is not a win."
+    )
+
+
+def _public_arm(agent: AgentReads, arm: ArmReads, *, held_out: bool) -> dict[str, Any]:
+    window = agent.window("held-out weeks" if held_out else "whole set")
+    paired = arm.name == TREATMENT
+    return {
+        "name": arm.name,
+        "metrics": {
+            "cases": arm.held_out_cases if held_out else arm.cases,
+            "mean_excess_when_proceed": (
+                arm.held_out_mean_excess_when_proceed if held_out else arm.mean_excess_when_proceed
+            ),
+            "rugs_avoided": arm.held_out_rugs_avoided if held_out else arm.rugs_avoided,
+            "scams_avoided": arm.held_out_scams_avoided if held_out else arm.scams_avoided,
+            "runners_missed": arm.held_out_runners_missed if held_out else arm.runners_missed,
+            "prior_minus_no_memory_pct": window.delta if paired else None,
+            "ci_low": window.ci_low if paired else None,
+            "ci_high": window.ci_high if paired else None,
+        },
+    }
+
+
 def table(report: Report) -> str:
     """The README block: every agent's five arms, then each delta with its interval."""
 
     lines = [
         f"{report.name}. {report.settled} of them settled, one render at {format_utc(report.as_of)} on commit "
         f"{_commit_tag(report)}, store fingerprint `{report.fingerprint[:16]}`.",
+        "",
+        _comparison(report),
         "",
         "| Agent | Arm | Cases | Skips | Mean excess when proceed (%) | Rules active | Rule versions |",
         "|---|---|---|---|---|---|---|",
@@ -721,6 +943,50 @@ def table(report: Report) -> str:
         lines.extend(["", _refusers(agent)])
     lines.append("")
     lines.extend(_reading(agent) for agent in report.agents)
+    return "\n".join(lines)
+
+
+def _comparison(report: Report) -> str:
+    """The public arm comparison: held-out first, then the whole set the harness already computed.
+
+    Excess is the harness's own figure against the benchmark it names. Rugs, scams and runners are counted
+    from the frozen set's settle labels. An arm avoids one only by skipping it.
+    """
+
+    lines = [
+        "Public arm comparison. Excess is the harness's settled excess against the benchmark it already names "
+        f"({report.attribution}). Rugs, scams and runners missed are counted from the frozen set's settle labels, "
+        "not from a new search. An arm avoids a rug or a scam only by skipping that case. This set does not "
+        "separate the arms: the gate refused the conditions it priced, and every `prior - no_memory` interval "
+        "includes zero, so the lift is not a win.",
+        "",
+        _comparison_table(report, "held-out weeks", held_out=True),
+        "",
+        _comparison_table(report, "whole set", held_out=False),
+    ]
+    return "\n".join(lines)
+
+
+def _comparison_table(report: Report, label: str, *, held_out: bool) -> str:
+    lines = [
+        f"| Agent | Slice | Arm | Cases | Excess vs benchmark (%) | Scams/rugs avoided | Runners missed | `prior - no_memory` (%) | 95% CI |",
+        "|---|---|---|---|---|---|---|---|---|",
+    ]
+    for agent in report.agents:
+        window = agent.window(label)
+        interval = _interval(window.ci_low, window.ci_high)
+        delta = _number(window.delta)
+        for arm in agent.arms:
+            cases = arm.held_out_cases if held_out else arm.cases
+            excess_pct = arm.held_out_mean_excess_when_proceed if held_out else arm.mean_excess_when_proceed
+            rugs = arm.held_out_rugs_avoided + arm.held_out_scams_avoided if held_out else arm.rugs_avoided + arm.scams_avoided
+            runners = arm.held_out_runners_missed if held_out else arm.runners_missed
+            paired = delta if arm.name == TREATMENT else ""
+            ci = interval if arm.name == TREATMENT else ""
+            lines.append(
+                f"| `{agent.agent_id}` | {label} | `{arm.name}` | {cases} | {_number(excess_pct)} "
+                f"| {rugs} | {runners} | {paired} | {ci} |"
+            )
     return "\n".join(lines)
 
 

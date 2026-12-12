@@ -24,6 +24,7 @@ from prior.core.models import (
     Case,
     CaseAudit,
     Execution,
+    LookaheadAudit,
     MemoryItem,
     Outcome,
     OutcomePending,
@@ -431,7 +432,7 @@ def execution_out(execution: Execution) -> dict[str, Any]:
     return dumped
 
 
-def case_out(case: Case, audit: CaseAudit | None = None) -> dict[str, Any]:
+def case_out(case: Case, audit: CaseAudit | None = None, replay: dict[str, Any] | None = None) -> dict[str, Any]:
     dumped = case.model_dump(mode="json")
     if case.execution is not None:
         dumped["execution"] = execution_out(case.execution)
@@ -439,6 +440,8 @@ def case_out(case: Case, audit: CaseAudit | None = None) -> dict[str, Any]:
     dumped["trace_id"] = recalled.get("trace_id") or f"tr_{case.id}"
     if audit is not None:
         dumped["audit"] = audit.model_dump(mode="json")
+    if replay is not None:
+        dumped["replay"] = replay
     return dumped
 
 
@@ -448,6 +451,26 @@ def audit_out(store: Store, case_id: str) -> CaseAudit:
     if audit is None:
         return CaseAudit(state="pending")
     return CaseAudit(state="passed" if audit.passed else "failed", passed=audit.passed, violations=audit.violations)
+
+
+def stored_replay(store: Store, case_id: str) -> dict[str, Any] | None:
+    """The stored lookahead audit, or None until one has been recorded.
+
+    A count row written before the body existed has nothing to show. The console reads this
+    field and does not recompute the gate.
+    """
+    audit = store.replay_audit(case_id)
+    if audit is None or audit.body is None:
+        return None
+    return replay_payload(LookaheadAudit.model_validate(audit.body))
+
+
+def replay_payload(audit: LookaheadAudit) -> dict[str, Any]:
+    """The one replay shape the console, the CLI and the SDK read."""
+    dumped = audit.model_dump(mode="json")
+    dumped["violations"] = [{"detail": item} for item in dumped.get("violations", [])]
+    dumped["trace_id"] = f"tr_replay_{audit.case_id}"
+    return dumped
 
 
 def case_summary(case: Case) -> dict[str, Any]:

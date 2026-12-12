@@ -89,14 +89,9 @@ class SpinePort:
         raise PriorValidationError("case not found")
 
     def replay(self, case_id: str) -> dict[str, Any]:
-        audit = self._spine.replay(case_id)
-        dumped = audit.model_dump(mode="json")
-        dumped["violations"] = [
-            item if isinstance(item, dict) else {"detail": str(item)}
-            for item in dumped.get("violations", ())
-        ]
-        dumped["trace_id"] = f"tr_replay_{case_id}"
-        return dumped
+        from prior.api.routes.common import replay_payload
+
+        return replay_payload(self._spine.replay(case_id))
 
     def leak_test(self) -> dict[str, Any]:
         return honesty_report(self._spine)

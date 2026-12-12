@@ -1,10 +1,13 @@
-# Prior on Fly.io: one machine, one volume, API and worker together.
-# First deploy: see deploy/README.md.
-app = "prior-api"
-primary_region = "lhr"
+# fly.toml app configuration file generated for prior-api on 2026-12-05T02:04:28+01:00
+#
+# See https://fly.io/docs/reference/configuration/ for information about how to use this file.
+#
+
+app = 'prior-api'
+primary_region = 'lhr'
 
 [build]
-  dockerfile = "Dockerfile"
+  dockerfile = 'Dockerfile'
 
 [env]
   PRIOR_DB = "/data/prior.db"
@@ -19,15 +22,14 @@ primary_region = "lhr"
   PRIOR_CONSOLE_ORIGIN = "http://localhost:3000,https://prior-console.omotadetobiloba.workers.dev"
 
 [[mounts]]
-  source = "prior_data"
-  destination = "/data"
-  initial_size = "1gb"
+  source = 'prior_data'
+  destination = '/data'
+  initial_size = '1gb'
 
 [http_service]
   internal_port = 8080
   force_https = true
-  # The worker must keep running, so the machine never sleeps.
-  auto_stop_machines = "off"
+  auto_stop_machines = 'off'
   auto_start_machines = true
   min_machines_running = 1
 
@@ -50,4 +52,4 @@ primary_region = "lhr"
   # killed the worker (anon-rss ~227 MB) while the API held its own share. Two shared
   # CPUs through judging (to 15 Dec 2026) so a worker tick cannot starve the API.
   size = "shared-cpu-2x"
-  memory = "2gb"
+  memory = "1gb"

@@ -120,13 +120,19 @@ class UsageSummaryTests(unittest.TestCase):
 
         body = self._summary()
 
-        self.assertEqual(body["used"], {"cases": 2, "calls_today": 4, "errors_today": 1})
+        self.assertEqual(
+            body["used"],
+            {"cases": 2, "recalls": 0, "active_rules": 0, "calls_today": 4, "errors_today": 1},
+        )
 
     def test_null_limits_when_no_plan(self) -> None:
         with mock.patch.dict(os.environ, {"PRIOR_PLAN": "enterprise"}):
             body = self._summary()
         self.assertIsNone(body["plan"])
-        self.assertEqual(body["used"], {"cases": 0, "calls_today": 0, "errors_today": 0})
+        self.assertEqual(
+            body["used"],
+            {"cases": 0, "recalls": 0, "active_rules": 0, "calls_today": 0, "errors_today": 0},
+        )
 
         with mock.patch.dict(os.environ, {"PRIOR_PLAN": "self-hosted"}):
             unlimited = self._summary()
@@ -135,6 +141,18 @@ class UsageSummaryTests(unittest.TestCase):
             unlimited["plan"],
             {"id": "self-hosted", "name": "Self-hosted", "cases_per_month": None, "calls_per_day": None},
         )
+
+    def test_recalls_and_active_rules_are_counted(self) -> None:
+        self.store.record_case(case("case_recalled", utc(2026, 12, 3, 10)))
+        self.store.record_recall_trace(
+            "tr_usage",
+            "case_recalled",
+            utc(2026, 12, 3, 10),
+            {"trace_id": "tr_usage", "steps": []},
+        )
+
+        body = self._summary()
+        self.assertEqual(body["used"]["recalls"], 1)
 
     def test_summary_reports_the_plan_the_deployment_names(self) -> None:
         self.assertEqual(

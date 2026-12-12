@@ -92,6 +92,7 @@ def settle_from_readings(
         settled_at=settled_at,
         settled_by=f"checkback:{primary.horizon}",
         label=label,
+        brier=_brier(case, label),
         pnl_pct=pnl_pct,
         counterfactual_pnl_usd=counterfactual,
         price_path=path,
@@ -137,6 +138,20 @@ def _settled_at(case: Case, reading: CheckBackReading) -> datetime:
         return observed
     resolved = as_utc(reading.resolve_at)
     return resolved if resolved <= observed else observed
+
+
+def _brier(case: Case, label: str) -> float | None:
+    """The Brier score of a prediction case's stated probability, when the case carries one."""
+    if case.kind != "prediction" or label not in {"resolved_yes", "resolved_no"}:
+        return None
+    raw = case.size.probability if case.size is not None else None
+    if raw is None:
+        raw = case.snapshot.facts.get("implied_probability")
+    if isinstance(raw, bool) or not isinstance(raw, (int, float)):
+        return None
+    probability = min(1.0, max(0.0, float(raw)))
+    actual = 1.0 if label == "resolved_yes" else 0.0
+    return (probability - actual) ** 2
 
 
 def _entry(case: Case) -> float | None:
