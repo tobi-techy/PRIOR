@@ -155,6 +155,9 @@ def _row(
         "excess_pct": excess,
         "outcome": None if item.status != "settled" or excess is None else _outcome(case, excess),
         "effect_usd": _effect(case, excess),
+        # Realised money and its cost, so a caller can aggregate per rule without re-reading cases.
+        "pnl_usd": _pnl(case),
+        "fees_usd": None if case.execution is None else case.execution.fees_usd,
     }
 
 
@@ -173,6 +176,14 @@ def _outcome(case: Case, excess: float) -> str:
     if case.action == "skip":
         return "saved" if excess < 0 else "missed"
     return "correct_take" if excess >= 0 else "bad_take"
+
+
+def _pnl(case: Case) -> float | None:
+    """Realised P&L once the case is settled; None while it is pending."""
+    outcome = case.outcome
+    if outcome is None or getattr(outcome, "status", None) == "pending":
+        return None
+    return getattr(outcome, "pnl_usd", None)
 
 
 def _effect(case: Case, excess: float | None) -> float | None:

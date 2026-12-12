@@ -26,7 +26,7 @@ export PRIOR_AGENT_ID=ag_demo
 | `python -m prior.cli demo seed` | Write the demo agent into `--db`. `--agent` (default `ag_demo`), `--dataset`, `--fixture`, `--template` (`full` or `lite`, default `full`), `--now`. Refuses an agent that already has cases |
 | `python -m prior.cli demo warm --pool <n>` | Keep `n` guest sandboxes ready to hand out. `--agent` picks the demo agent to copy (`PRIOR_DEMO_AGENT_ID`, then `ag_demo`, when unset), `--now`. The pool lives in `<db>.pool.db`, or the file `PRIOR_DEMO_POOL` names |
 | `python -m prior.cli demo reap` | Revoke the keys of expired guest sandboxes. `--now` |
-| `python -m prior.cli worker` | Settle due check-backs every `--interval` seconds (default `60`) and distill rules every `--distill-interval` seconds (default `900`). `--once` runs one pass. `--live` records from the demo feed first. Needs `COINGECKO_API_KEY` and `COINGECKO_TIER`. At start it checks the tier against the key and refuses to run when the key answers on the other tier, naming the value to set |
+| `python -m prior.cli worker` | Settle due check-backs every `--interval` seconds (default `60`) and distill rules every `--distill-interval` seconds (default `900`). A distill pass covers only agents with an outcome settled since the last pass, and skips `guest_` sandboxes. `--once` runs one pass. `--live` records from the demo feed first. Needs `COINGECKO_API_KEY` and `COINGECKO_TIER`. At start it checks the tier against the key and refuses to run when the key answers on the other tier, naming the value to set |
 
 ## Options on every command
 

@@ -107,12 +107,15 @@ export interface ExecutionJson {
   explorer_url?: string | null;
 }
 
-/** The execution as a list row carries it: no fills, prices or fees. */
+/** The execution as a list row carries it: enough to price the trade, no fills or per-fill prices. */
 export interface ExecutionSummaryJson {
   status: ExecutionStatus;
   tx_sig: string | null;
   explorer_url: string | null;
   filled_pct: number | null;
+  /** Fees paid for this fill. Present so a list can be netted without reading every case. */
+  fees_usd?: number | null;
+  slippage_pct?: number | null;
 }
 
 /** The slim row `GET /cases?fields=summary` returns: no snapshot, reasoning or fills. */

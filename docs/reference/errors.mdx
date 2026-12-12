@@ -23,6 +23,7 @@ icon: "triangle-alert"
 | `lineage_violation` | Something claims to be known before what it was built from | No |
 | `conflict` | That ID already exists | No |
 | `invalid_request` | A required field is missing, like a rule's evidence | No |
+| `invalid_request` with `code: "secret_field"` | A field is named like a key or seed, or holds a 64-byte keypair-shaped list. Returned as `422`, and `field` names the path, never the value. See [Safety](/safety) | No |
 | `not_found` | No such case | No |
 | `invalid_signature` | `tx_sig` is not a base58 Solana signature of 87 or 88 characters. Returned as `422` with `field: "tx_sig"` | No |
 | `invalid_horizon` | A case states more than eight horizons, or one shorter than a minute. Returned as `422` with `field: "horizons"` | No |

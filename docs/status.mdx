@@ -17,17 +17,17 @@ Prior is being built in the open for the Solana Perps and Prediction hackathon. 
 | Walk-forward eval | Merged · #14 |
 | Console client | Merged · #14 |
 | REST API and keys | Self-hosted server merged · #14, #22, #24. Hosted API next |
-| Check-back runner | Merged · #14 |
+| Check-back runner | Merged · #14, #124, #134 |
 | Jupiter Predict adapter | Merged · #16 |
 | Learning gate and kill switch | Merged · #23 |
 | TypeScript client | Merged · #19, #108 |
 | Packaging and publish-from-a-tag | Merged · #20, #80, #108. `prior-sdk` 0.1.0 published to PyPI and npm from `v0.1.0`. TypeScript `prior-sdk` 0.2.0 published to npm from `sdk-v0.2.0` |
-| Console | API merged · #22, #77, #81, #82, #83, #84, #85, #86, #87, #88, #89, #91, #97, #98, #99, #102. Prior-Web console built: Cases, Memory, Replay, Evals, Check-backs, Usage. Hosted console next |
-| MCP server | Merged · #18 (stdio), #31 (HTTP), #113, #114 |
+| Console | API merged · #22, #77, #81, #82, #83, #84, #85, #86, #87, #88, #89, #91, #97, #98, #99, #102, #142. Prior-Web console built: Cases, Memory, Replay, Evals, Check-backs, Usage. Hosted console next |
+| MCP server | Merged · #18 (stdio), #31 (HTTP), #113, #114, #131 |
 | Replay benchmark, 542 cases | Merged · #45 |
 | Jupiter Predict prediction set, 2363 cases | Merged · #72 |
 | Runtime: `keys`, `serve` and `worker` commands | Merged · #49 |
-| Fly.io deploy config | Merged · #63. Hosted API next |
+| Fly.io deploy config | Merged · #63, #141. Hosted API next |
 
 **CoinGecko dependency.** The spot arm reads its price, volume and market cap from CoinGecko, and the check-back runner refuses to start without `COINGECKO_API_KEY` plus a `COINGECKO_TIER` its key answers on. A missing key or a rate limit is visible on the console Check-backs screen with the source's own error; the runner retries on its own. Without either variable the arm records no spot price and says `no_price_source` rather than filling in a number.
 
@@ -41,11 +41,31 @@ Prior is being built in the open for the Solana Perps and Prediction hackathon. 
 - Check-backs expose the price source and the next retry; the console shows attempts, the last error and a recovery message when CoinGecko is missing or rate-limited. `/usage/summary` reports recalls and active rules.
 </Update>
 
-<Update label="7 Dec 2026" description="Distill on demand, stated horizons and a stricter MCP">
+<Update label="10 Dec 2026" description="Fees on the cases list, P&L on joined check-backs">
+- A cases list row's `execution` carries `fees_usd` and `slippage_pct`, and each joined check-back carries `pnl_usd` and `fees_usd`, so a page can be netted without a read per case (#142).
+</Update>
+
+<Update label="9 Dec 2026" description="A self-restarting API on a larger machine">
+- The Fly.io config restarts the machine when a watchdog finds `/livez` failing three minutes running, and runs on `shared-cpu-2x` with 2 GB through judging (#141).
+</Update>
+
+<Update label="8 Dec 2026" description="A bounded demo replay, a liveness probe and audits off the write path">
+- The demo replay provision route copies the newest `limit` cases (default 300, at most 2000) in one transaction, and a repeat call tops up what is missing (#136).
+- `GET /livez` answers without touching the store. `POST /cases` and `GET /cases/{id}` return the case's `audit` state, and the worker audits new cases instead of the write (#138).
+- A store's own write no longer re-decodes the whole corpus (#139).
+</Update>
+
+<Update label="7 Dec 2026" description="Distill on demand, stated horizons, expired check-backs and server-side secret checks">
 - `POST /distill/run` runs the distillation pass on demand, and `POST /cases` takes `horizons`, capped at eight and one minute with `422 invalid_horizon`. The joined check-backs view no longer answers `500` on a pending case. An end-to-end smoke script (#119).
 - The MCP server refuses unknown, expired and revoked keys, and adopts unissued `pr_test_` keys only behind `PRIOR_MCP_ADOPT` (#113). `prior_log` stamps `known_at` and shares the REST signature check and dedupe (#114).
 - The worker checks `COINGECKO_TIER` against the key at start (#115), survives a bad pass and keeps each pass finite (#112, #122).
 - The API, `/health` and MCP report version 0.2.0 (#117).
+- A check-back whose window closed is `expired`, not `failed`. A pass closes at most 200, deferrals back off to once a day, and `/health` and the overview count expired rows (#134). A pass reads the freshest due check-back first (#124).
+- The worker distills only agents with a newly settled outcome and skips guest sandboxes (#133).
+- The server refuses secret-shaped fields on every write with `422` and `code: "secret_field"` (#129).
+- `GET /cases` and `prior_list_cases` list only the key's environment (#130).
+- Replay audits a decision against the recall it was recorded with, and `seen_at` and `decided_at` default to the recall cutoff (#127). `prior_get_rule` takes the logical rule ID (#131).
+- A provision route fills an empty agent from the demo replay, and `POST /evals/run` returns `409` when there is nothing to replay (#135).
 </Update>
 
 <Update label="6 Dec 2026" description="Executions, TypeScript SDK 0.2.0 and a steadier store">
