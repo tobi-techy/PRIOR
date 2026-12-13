@@ -23,6 +23,7 @@ import argparse
 import json
 import sys
 import tempfile
+from hashlib import sha256
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Sequence
@@ -125,6 +126,11 @@ def _run(store: Store, args: argparse.Namespace, *, clock: datetime, dataset: Pa
     return 0
 
 
+def _demo_reading_id(case_id: str, horizon: str) -> str:
+    """A reading id of this case's own, so a copy never collides with the case it came from."""
+    return f"rd_{sha256(f'{case_id}:{horizon}:demo'.encode()).hexdigest()[:24]}"
+
+
 def _settle_skip(store: Store, dataset: Path, *, clock: datetime) -> dict[str, Any] | None:
     """Record one synthetic skip on a recorded CoinGecko path that fell, and settle it."""
 
@@ -167,11 +173,11 @@ def _settle_skip(store: Store, dataset: Path, *, clock: datetime) -> dict[str, A
                 "Synthetic demo skip: the recorded CoinGecko facts and readings, recorded as a "
                 "skip to show a refusal settled against the same price path."
             ),
-            
+            "execution": None,
         }
     )
     kept = tuple(
-        reading
+        reading.model_copy(update={"id": _demo_reading_id(case.id, name)})
         for name, reading in path.items()
         if name in {"1h", horizon}
     )
