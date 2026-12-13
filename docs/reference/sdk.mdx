@@ -37,7 +37,7 @@ with Prior.local("./prior.db", agent_id="ag_demo") as prior:
 | `record_budget_ms` | `50` | Record returns after this even if the write is still going |
 | `spill_path` | next to the db | Where failed writes wait for retry |
 | `retry_interval_s` | `5.0` | How often spilled writes are retried. `None` turns it off |
-| `base_url` | `https://api.prior.dev/v1` | Remote mode only. That host does not resolve yet, so pass the URL of your own `python -m prior.api` server |
+| `base_url` | `https://api.prior.dev/v1` | Remote mode only. The hosted API is `https://prior-api.fly.dev/v1`; the default host does not resolve, so pass that or your own `python -m prior.api` server |
 
 ## Calls
 

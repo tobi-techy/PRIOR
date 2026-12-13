@@ -20,7 +20,7 @@ One client per process is enough. It holds a small queue for records and one ret
 | Option | Type | Default | What it does |
 |---|---|---|---|
 | `apiKey` | `string` | required | Sent as `Authorization: Bearer`. An empty or whitespace-only key throws `TransportError` at construction, before any request |
-| `baseUrl` | `string` | `https://api.prior.dev/v1` | Prefix every path is appended to. The default host does not resolve yet, so pass your own server URL including `/v1` |
+| `baseUrl` | `string` | `https://api.prior.dev/v1` | Prefix every path is appended to. The hosted API is `https://prior-api.fly.dev/v1`; the default host does not resolve, so pass a server URL including `/v1` |
 | `timeoutMs` | `number` | `300` | Timeout for `recall` and for reads. Recall degrades to an empty result; reads throw `TransportError` |
 | `recordBudgetMs` | `number` | `50` | How long `record` waits before returning a receipt while the write continues in the background |
 | `strict` | `boolean` | `false` | Throw on failures instead of returning a receipt with an error. `recall` still degrades on a timeout. Use it in tests |

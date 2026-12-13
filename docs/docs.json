@@ -54,7 +54,7 @@
     "primary": {
       "type": "button",
       "label": "Console",
-      "href": "https://hark.com/site/090e4790-b59e-485c-a0d6-687111565d73?hark_region=eu"
+      "href": "https://prior-console.omotadetobiloba.workers.dev"
     }
   },
   "navigation": {
@@ -63,7 +63,8 @@
         "tab": "Overview",
         "icon": "house",
         "pages": [
-          "index"
+          "index",
+          "coingecko"
         ]
       },
       {

@@ -28,9 +28,9 @@ from prior.sdk import Prior
 prior = Prior(api_key=os.environ["PRIOR_API_KEY"])
 ```
 
-<Warning>
-The hosted API is not live yet, so keys don't work today. Use `Prior.local(...)` until it ships. Nothing else in your code changes.
-</Warning>
+<Info>
+Keys work against the hosted API at `https://prior-api.fly.dev/v1`. Locally, `Prior.local(...)` needs no key and nothing else in your code changes.
+</Info>
 
 ## Revoke a key
 

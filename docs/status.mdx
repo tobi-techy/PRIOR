@@ -16,27 +16,29 @@ Prior is being built in the open. It was submitted to the Solana Perps and Predi
 | Consolidation | Merged · #12 |
 | Walk-forward eval | Merged · #14 |
 | Console client | Merged · #14 |
-| REST API and keys | Self-hosted server merged · #14, #22, #24. Hosted API next |
+| REST API and keys | Self-hosted server merged · #14, #22, #24. Hosted API live at `https://prior-api.fly.dev/v1` |
 | Check-back runner | Merged · #14, #124, #134 |
 | Jupiter Predict adapter | Merged · #16 |
 | Learning gate and kill switch | Merged · #23 |
 | TypeScript client | Merged · #19, #108 |
 | Packaging and publish-from-a-tag | Merged · #20, #80, #108. `prior-sdk` 0.1.0 published to PyPI and npm from `v0.1.0`. TypeScript `prior-sdk` 0.2.0 published to npm from `sdk-v0.2.0` |
-| Console | API merged · #22, #77, #81, #82, #83, #84, #85, #86, #87, #88, #89, #91, #97, #98, #99, #102, #142. Prior-Web console built: Cases, Memory, Replay, Evals, Check-backs, Usage. Hosted console next |
+| Console | API merged · #22, #77, #81, #82, #83, #84, #85, #86, #87, #88, #89, #91, #97, #98, #99, #102, #142. Prior-Web console built: Cases, Memory, Replay, Evals, Check-backs, Usage. Hosted console live at `https://prior-console.omotadetobiloba.workers.dev` |
 | MCP server | Merged · #18 (stdio), #31 (HTTP), #113, #114, #131 |
 | Replay benchmark, 542 cases | Merged · #45 |
 | Jupiter Predict prediction set, 2363 cases | Merged · #72 |
 | Runtime: `keys`, `serve` and `worker` commands | Merged · #49 |
-| Fly.io deploy config | Merged · #63, #141. Hosted API next |
+| Fly.io deploy config | Merged · #63, #141. Deployed: `https://prior-api.fly.dev` |
 | Execution quality against CoinGecko minute candles | Merged · #153, #156 |
 
 **CoinGecko dependency.** The spot arm reads its price, volume and market cap from CoinGecko, and the check-back runner refuses to start without `COINGECKO_API_KEY` plus a `COINGECKO_TIER` its key answers on. A missing key or a rate limit is visible on the console Check-backs screen with the source's own error; the runner retries on its own. Without either variable the arm records no spot price and says `no_price_source` rather than filling in a number.
 
 ## Changelog
 
-<Update label="14 Dec 2026" description="Execution quality against CoinGecko's minute candle and a one-command judge demo">
+<Update label="14 Dec 2026" description="Execution quality against CoinGecko's minute candle, a one-command judge demo, and the hosted API and console live">
 - Each fill is measured against CoinGecko's onchain candle for the minute it landed in. `GET /cases/{id}` returns `execution_quality`: `null` without a fill, `{"status": "pending"}` until it is measured, then the record with `slippage_bps`, `slippage_usd`, `total_cost_usd`, `source` and `candle_time`. A minute with no candle stores `not_measured` with the reason and no price. `GET /overview` adds an `execution_quality` block per window: fills, measured, not measured, pending, median slippage and total slippage, fees and hidden cost. `prior serve` measures only when `COINGECKO_API_KEY` and `COINGECKO_TIER` (`pro` or `demo`) are set (#153).
 - `python -m scripts.demo.judge` seeds a demo store, records one paper buy at the open of the next CoinGecko minute bar and measures it. `--token` picks `SOL`, `JUP` or `USDC`, `--serve` leaves the API up for the console, and `--json` prints the run. Without a key, a tier or two bars it exits 2 and measures nothing. The fill is simulated, so the case is stored `synthetic` (#156).
+- The hosted API is live at `https://prior-api.fly.dev/v1`, serving the same routes as the self-hosted server, and the console at `https://prior-console.omotadetobiloba.workers.dev` reads it.
+- A [CoinGecko API](/coingecko) page sets out every CoinGecko endpoint Prior reads, which Prior value each one becomes, and what happens when the source is missing, rate-limited or has no closed bar for a horizon.
 </Update>
 
 <Update label="13 Dec 2026" description="Building for the CoinGecko Long Tail hackathon">
