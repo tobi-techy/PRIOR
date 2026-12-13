@@ -193,9 +193,5 @@
         "dark": "github-dark-default"
       }
     }
-  },
-  "banner": {
-    "content": "Prior is in preview. Local mode works today; the hosted API and the console UI are not built yet. [See what is built](/status).",
-    "dismissible": true
   }
 }
