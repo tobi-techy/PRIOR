@@ -115,14 +115,16 @@ def stated_horizons(case: Case, horizons: Sequence[str] | None) -> tuple[str, ..
 
 
 def _with_intent_horizon(case: Case, names: tuple[str, ...]) -> tuple[str, ...]:
-    """The cadence plus the intent horizon settlement waits on, for spot cases.
+    """The cadence plus the intent horizon settlement waits on.
 
-    Settlement labels a spot case at its intent horizon when one was stated, so a
-    cadence that never schedules that horizon would leave the case
-    partially_settled forever. A perp settles at `close` regardless of a timed
-    intent, so only spot gains the horizon here.
+    Settlement labels at the intent horizon whenever `_primary_name` reads it:
+    every spot case, and a perp *skip* (a perp take settles at `close`, while the
+    position is actually closed). A cadence that never schedules that horizon
+    would leave the case partially_settled forever, so the horizon is added here
+    for exactly the kinds whose primary is the intent horizon.
     """
-    if case.kind != "spot" or case.intent is None:
+    reads_intent = case.kind == "spot" or (case.kind == "perp" and case.action == "skip")
+    if not reads_intent or case.intent is None:
         return names
     intent = case.intent.horizon
     if not intent or intent in names or horizon_delta(intent) is None:

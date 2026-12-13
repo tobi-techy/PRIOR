@@ -498,8 +498,6 @@ class Case(PriorModel):
     received_at: UtcDateTime | None = None
     """Server receipt time, stamped by the store at write (= recorded_at, unconditionally
     overwriting any caller value). Never caller-supplied."""
-    """Server receipt time, stamped by the store at write. Never caller-supplied; a case that
-    claims to have decided after it was received is rejected at the write."""
     diagnostics: Diagnostic | None = None
 
 

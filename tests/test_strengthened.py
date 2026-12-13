@@ -439,6 +439,10 @@ class ReviewRoundTests(unittest.TestCase):
         # replaced is terminal; a later resumed must not resurrect
         out = _closed_rules([rule], [chg("c1", "paused", 1), chg("c4", "replaced", 2), chg("c5", "resumed", 3)], t(10))
         self.assertEqual(out[0].status, "replaced")
+        # rejected is terminal too: the API reject path closes the proposal as revoked
+        out = _closed_rules([rule], [chg("c7", "rejected", 2)], t(10))
+        self.assertEqual(out[0].status, "revoked")
+        self.assertEqual(out[0].valid_to, t(2))
         # paused payload resumed -> current, valid_to cleared
         paused_rule = rule.model_copy(update={"status": "paused"})
         out = _closed_rules([paused_rule], [chg("c6", "resumed", 2)], t(10))
@@ -459,8 +463,58 @@ class ReviewRoundTests(unittest.TestCase):
             update={"kind": "perp", "intent": Intent(horizon="1h", target_pct=10.0, stop_pct=-5.0)})
         self.assertEqual(_primary_name(c), "close")
 
+    def test_perp_skip_intent_horizon_is_scheduled(self):
+        # _primary_name reads the intent horizon for a perp skip, so scheduling
+        # must include it or the case stays partially_settled forever.
+        from prior.services.checkback import stated_horizons
+        from prior.services.settle import _primary_name
+        c = case("ps1", WHEN, facts={"price_usd": 1.0}, action="skip").model_copy(
+            update={"kind": "perp", "intent": Intent(horizon="45m", target_pct=10.0, stop_pct=-5.0)})
+        self.assertEqual(_primary_name(c), "45m")
+        self.assertIn("45m", stated_horizons(c, None))
+
     def test_conjunction_guard_purity(self):
         import pathlib
         src = pathlib.Path(__file__).resolve().parent.parent / "prior" / "services" / "consolidate.py"
         src = src.read_text() if src.exists() else ""
         self.assertNotIn("_side_count(fired_a, side_both) >= min_evidence", src)
+
+    def test_human_pause_is_never_resumed_by_the_tick(self):
+        # The API pause writes a NEW version whose stored payload reads `paused`
+        # (and a `paused` change on the old current). resume_passing must leave
+        # both alone: only a kill-switch pause (a change on a `current` payload)
+        # is resumable, and only on the newest version of the rule.
+        from prior.core.models import Recalled, RetrievedItem
+        d = tempfile.TemporaryDirectory(); self.addCleanup(d.cleanup)
+        store = Store(Path(d.name) / "p.db"); self.addCleanup(store.close)
+        store.record_case(case("seed", WHEN, facts={}))
+        v2_at = WHEN + timedelta(days=1)
+        for version in (
+            rule("rv1", WHEN, ("seed",)).model_copy(update={"rule_id": "r1"}),
+            rule("rv1_paused", v2_at, ("seed",)).model_copy(
+                update={"rule_id": "r1", "version": 2, "status": "paused"}
+            ),
+        ):
+            store.record_rule(version)
+        store.record_rule_change(RuleChange(
+            id="ch_pause", rule_version_id="rv1", change="paused",
+            at=v2_at, known_at=v2_at, synthetic=True,
+        ))
+        later = WHEN + timedelta(days=10)
+        for i in range(MIN_FIRES + 2):
+            when = later - timedelta(hours=i)
+            c = case(f"win{i}", when, facts={"price_usd": 1.0}).model_copy(update={
+                "recalled": Recalled(trace_id="tr", cutoff=when, retrieved=(
+                    RetrievedItem(type="rule", id="rv1", known_at=WHEN, matched=True),)),
+            })
+            store.record_case(c)
+            store.record_outcome(Outcome(
+                case_id=f"win{i}", version=1, settled_at=when, settled_by="manual", label="win",
+                known_at=when, status="settled", synthetic=True, inputs=(f"win{i}",),
+                attribution=Attribution(excess_return_pct=10.0, decision_return_pct=10.0),
+            ))
+        resumed = resume_passing(store, now=later, agent_id=AGENT, window=timedelta(days=30))
+        self.assertEqual(resumed, ())
+        statuses = {v.id: v.status for v in store.memory_versions(later)}
+        self.assertEqual(statuses["rv1"], "paused")
+        self.assertEqual(statuses["rv1_paused"], "paused")

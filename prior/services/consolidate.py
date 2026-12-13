@@ -407,9 +407,11 @@ def _numeric_facts(book: tuple[Case, ...], min_evidence: int = MIN_EVIDENCE) -> 
 def _bool_candidates(tuning, considered, sides, register, fired_sets, min_evidence) -> None:
     """Bool/regime facts (`regime_low_liquidity == true`) whose fired set is majority one side.
 
-    Only registered when fired cases reach min_evidence over `considered` and a strict
-    majority belong to one side and the fired set is new (register dedupes). On books
-    with no bool/regime facts this adds nothing, preserving historical families.
+    Only registered when fired cases reach min_evidence over the *tuning* subset (the floor is
+    measured there, since `considered` also holds out held-out and unclassified cases a
+    candidate can fire) and a strict majority belong to one side and the fired set is new
+    (register dedupes). On books with no bool/regime facts this adds nothing, preserving
+    historical families.
     """
 
     names: set[str] = set()
@@ -434,9 +436,7 @@ def _bool_candidates(tuning, considered, sides, register, fired_sets, min_eviden
             if any(len(fired_ids & existing) >= 0.8 * min(len(fired_ids), len(existing)) for existing in fired_sets):
                 continue
             side = _UNDER if under_n > over_n else _OVER
-            truthy = name.startswith("regime_") or isinstance(fired[0].snapshot.facts.get(name), bool)
-            value: Any = wanted if truthy else wanted
-            register({"all": [{"fact": name, "op": op, "value": value}]}, side)
+            register({"all": [{"fact": name, "op": op, "value": wanted}]}, side)
 
 
 def _conjunctions(tuning, considered, sides, hypotheses, fired_sets, register, min_evidence) -> None:

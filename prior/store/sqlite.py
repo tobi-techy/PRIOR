@@ -68,9 +68,10 @@ def _closed_rules(
 ) -> tuple[RuleVersion, ...]:
     """Rule versions as they stood at the cutoff: a proper lifecycle state machine.
 
-    Walk each version's changes in `(at, id)` order. `replaced`/`revoked` are
-    terminal — once either lands, no later change (including a stale `resumed`)
-    resurrects the version. `paused` closes it at that change's `at`; a later
+    Walk each version's changes in `(at, id)` order. `replaced`/`revoked`/`rejected` are
+    terminal — once one lands, no later change (including a stale `resumed`)
+    resurrects the version. `rejected` maps to `revoked` so the API's reject path
+    closes the proposal exactly as a revocation does (approve then refuses it). `paused` closes it at that change's `at`; a later
     `resumed` reopens ONLY a paused closure, clearing `valid_to` and restoring
     `current` — which also reopens a payload written with `status="paused"`
     (the API pause path), not just payloads stored as `current`. A second
@@ -90,8 +91,8 @@ def _closed_rules(
         status = rule.status
         valid_to = rule.valid_to
         for change in applicable:
-            if change.change in ("replaced", "revoked"):
-                status = "revoked" if change.change == "revoked" else "replaced"
+            if change.change in ("replaced", "revoked", "rejected"):
+                status = "replaced" if change.change == "replaced" else "revoked"
                 valid_to = change.at
                 break  # terminal: later changes never resurrect this version
             if change.change == "paused":
