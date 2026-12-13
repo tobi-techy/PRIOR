@@ -97,6 +97,7 @@ def _seed(store: Store, agent_id: str, suffix: str) -> dict[str, str]:
             synthetic=True,
         )
     )
+    store.publish_eval(agent_id, {"id": f"published_{suffix}", "dataset": agent_id, "arms": []}, NOW)
     return ids
 
 

@@ -63,11 +63,25 @@ def get_usage_summary(ctx: Context) -> JSONResponse:
         day_start=day,
         day_end=min(day + timedelta(days=1), cutoff),
     )
+    recalls = ctx.store.recall_count(ctx.agent_id, start=start, end=min(end, cutoff))
+    # A rule is active when its newest visible version is current. A proposed or paused
+    # version is not counted, so the number matches what recall can fire.
+    active = {
+        rule.rule_id
+        for rule in ctx.store.memory_versions(cutoff)
+        if rule.agent_id == ctx.agent_id and rule.status == "current"
+    }
     return JSONResponse(
         {
             "period": {"start": format_utc(start), "end": format_utc(end)},
             "plan": plan_entry(),
-            "used": {"cases": cases, "calls_today": calls, "errors_today": errors},
+            "used": {
+                "cases": cases,
+                "recalls": recalls,
+                "active_rules": len(active),
+                "calls_today": calls,
+                "errors_today": errors,
+            },
             "resets_at": format_utc(end),
         }
     )

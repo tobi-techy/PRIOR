@@ -27,6 +27,7 @@ from prior.core.models import (
 from prior.core.time import VisibleAt, as_utc
 from prior.recall import recall as recall_at
 from prior.replay import replay as replay_case
+from prior.services.audit import audit_case
 from prior.sdk.client import Prior as _Client
 from prior.sdk.errors import PriorValidationError
 from prior.sdk.models import CasePage, CaseView, LeakTestReport, RecordedCase
@@ -225,7 +226,7 @@ class PriorStore:
         return self._client().recall(agent_id=agent_id or self._agent_id, **fields)
 
     def replay(self, case_id: str) -> LookaheadAudit:
-        return replay_case(self._store, case_id)
+        return audit_case(self._store, case_id)
 
     def leak_test(self) -> LeakTestReport:
         return honesty_report(self._store)

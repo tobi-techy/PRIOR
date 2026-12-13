@@ -128,6 +128,8 @@ class ReplayAudit(SdkModel):
     objects_touched: int | None = None
     excluded_as_future: dict[str, int] | None = None
     passed: bool | None = None
+    visible: list[dict[str, Any]] = Field(default_factory=list)
+    excluded: list[dict[str, Any]] = Field(default_factory=list)
 
 
 class LeakViolation(SdkModel):

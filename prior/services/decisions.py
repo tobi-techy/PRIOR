@@ -8,6 +8,7 @@ from collections.abc import Sequence
 from typing import Any
 
 from prior.core.models import Case, Recalled
+from prior.core.regime import with_regime
 from prior.core.time import as_utc, format_utc
 from prior.recall import retrieve
 from prior.store.sqlite import Store
@@ -30,6 +31,13 @@ def traced_recall(store: Store, case: Case) -> tuple[Case, dict[str, Any]]:
     named in it, so the trace lists the cases the panel lists.
     """
     cutoff = as_utc(case.decided_at)
+    # Derive the same regime tags the store will write, before retrieval, so a rule that
+    # gates on a regime can fire on the decision that establishes it.
+    enriched = with_regime(case.snapshot.facts)
+    if enriched != case.snapshot.facts:
+        case = case.model_copy(
+            update={"snapshot": case.snapshot.model_copy(update={"facts": enriched})}
+        )
     events: list[dict[str, Any]] = []
 
     started = time.perf_counter()

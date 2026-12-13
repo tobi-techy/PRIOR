@@ -66,7 +66,12 @@ def _joined(ctx: Context) -> JSONResponse:
     return JSONResponse(
         {
             "items": [
-                _row(item, cases[item.case_id], handles)
+                _row(
+                    item,
+                    cases[item.case_id],
+                    handles,
+                    _next_retry(ctx.store, item.id),
+                )
                 for item in window
                 if item.case_id in cases
             ],
@@ -96,7 +101,21 @@ def _handles(ctx: Context, cutoff) -> dict[str, tuple[str, str]]:
     }
 
 
-def _row(item: CheckBack, case: Case, handles: dict[str, tuple[str, str]]) -> dict[str, Any]:
+def _next_retry(store: Any, checkback_id: str) -> str | None:
+    """The next retry the last reading scheduled, or None when none is scheduled."""
+    readings = store.checkback_readings(checkback_id)
+    latest = readings[-1] if readings else None
+    if latest is None or latest.next_retry_at is None:
+        return None
+    return format_utc(latest.next_retry_at)
+
+
+def _row(
+    item: CheckBack,
+    case: Case,
+    handles: dict[str, tuple[str, str]],
+    next_retry_at: str | None = None,
+) -> dict[str, Any]:
     decision_price = _fact(case, "price_usd")
     decision_sol = _fact(case, "sol_price_usd")
     token_move = _move(decision_price, item.price_usd)
@@ -112,6 +131,8 @@ def _row(item: CheckBack, case: Case, handles: dict[str, tuple[str, str]]) -> di
         "known_at": format_utc(item.known_at),
         "attempts": item.attempts,
         "error": item.error,
+        "source": item.source,
+        "next_retry_at": next_retry_at,
         "case": {
             "action": case.action,
             "kind": case.kind,

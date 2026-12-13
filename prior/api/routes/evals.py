@@ -6,6 +6,7 @@ import threading
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any
 
 from fastapi.responses import JSONResponse, StreamingResponse
@@ -67,6 +68,47 @@ RUNS = _Runs()
 def eval_history(ctx: Context) -> JSONResponse:
     rows = [_row(report) for report in ctx.store.evals(as_of(ctx.query), ctx.agent_id)]
     return page(rows, limit(ctx.query), ctx.query.get("cursor"))
+
+
+def published_eval(ctx: Context) -> JSONResponse:
+    """The frozen public comparison for the calling agent. Another agent's report is not here.
+
+    A stored row wins when one was published for this agent. Otherwise the frozen file is served
+    only when the caller is the agent that file names, and only once `as_of` is at or after the
+    render. A guest copy of those cases is not that agent, so it gets nothing from the file.
+    """
+
+    if not ctx.agent_id:
+        raise PriorError("not_found", "no published eval is visible at as_of")
+    clock = as_of(ctx.query)
+    stored = ctx.store.published_eval(ctx.agent_id, clock)
+    if stored is not None:
+        return JSONResponse(stored)
+    report = _frozen_public(ctx.agent_id, clock)
+    if report is None:
+        raise PriorError("not_found", "no published eval is visible at as_of")
+    return JSONResponse(report)
+
+
+def _frozen_public(agent_id: str, clock: datetime) -> dict[str, Any] | None:
+    from evals.report import public_report, read
+
+    path = next(
+        (
+            parent / "evals" / "report.json"
+            for parent in Path(__file__).resolve().parents
+            if (parent / "evals" / "report.json").is_file()
+        ),
+        None,
+    )
+    if path is None:
+        return None
+    report = read(path)
+    if as_utc(report.as_of) > as_utc(clock):
+        return None
+    if agent_id not in {agent.agent_id for agent in report.agents}:
+        return None
+    return public_report(report, agent_id)
 
 
 def latest_eval(ctx: Context) -> JSONResponse:
@@ -186,6 +228,7 @@ def _stream(run: _Run) -> Iterator[tuple[str, dict[str, Any]]]:
 ROUTES = [
     ("/evals", "GET", "read", eval_history),
     ("/evals/run", "POST", "admin", run_eval),
+    ("/evals/published", "GET", "read", published_eval),
     ("/evals/latest", "GET", "read", latest_eval),
     ("/evals/{eval_id}", "GET", "read", show_eval),
 ]

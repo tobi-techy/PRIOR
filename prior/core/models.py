@@ -511,6 +511,16 @@ def warning_id(case_id: str, stage: str, text: str) -> str:
     return f"cw_{digest}"
 
 
+class AuditRule(PriorModel):
+    """One rule or playbook the cutoff kept or hid. The console lists these; it does not rebuild them."""
+
+    kind: Literal["rule", "playbook"]
+    id: str
+    handle: str | None = None
+    known_at: UtcDateTime
+    text: str | None = None
+
+
 class LookaheadAudit(PriorModel):
     case_id: str
     cutoff: UtcDateTime
@@ -522,3 +532,5 @@ class LookaheadAudit(PriorModel):
     excluded_as_future: dict[str, int]
     passed: bool
     notes: tuple[str, ...] = ()
+    visible: tuple[AuditRule, ...] = ()
+    excluded: tuple[AuditRule, ...] = ()

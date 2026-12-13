@@ -10,6 +10,7 @@ from __future__ import annotations
 import secrets
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from pathlib import Path
 from typing import Any
 
 from prior.core.errors import PriorError
@@ -299,6 +300,39 @@ def _clone_rules(
 
 def _remap(ids: tuple[str, ...], case_ids: dict[str, str]) -> tuple[str, ...]:
     return tuple(case_ids[item] for item in ids if item in case_ids)
+
+
+def publish_frozen(store: Store, *, now: datetime, agent_id: str | None = None) -> int:
+    """Record the frozen public comparison for the agents this store already holds.
+
+    The numbers come from `evals/report.json`. An agent the store does not hold is not published,
+    and a second call does not replace a row the store already has.
+    """
+
+    from evals.report import public_report, read
+
+    path = Path("evals/report.json")
+    if not path.is_file():
+        rooted = next(
+            (parent / "evals" / "report.json" for parent in Path(__file__).resolve().parents if (parent / "evals" / "report.json").is_file()),
+            None,
+        )
+        path = rooted if rooted is not None else path
+    if not path.is_file():
+        return 0
+    report = read(path)
+    held = {case.agent_id for case in store.cases(now)}
+    count = 0
+    for agent in report.agents:
+        if agent_id is not None and agent.agent_id != agent_id:
+            continue
+        if agent.agent_id not in held:
+            continue
+        if store.published_eval(agent.agent_id, now) is not None:
+            continue
+        store.publish_eval(agent.agent_id, public_report(report, agent.agent_id), report.as_of)
+        count += 1
+    return count
 
 
 def _clone_evals(

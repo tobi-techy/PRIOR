@@ -612,6 +612,8 @@ class SettleTests(unittest.TestCase):
         self.assertLessEqual(outcome.settled_at, outcome.known_at)
         self.assertEqual(outcome.price_path, {})
         self.assertEqual(outcome.attribution.benchmark, "implied_probability")
+        # 0.7 stated, the market resolved no: Brier 0.49.
+        self.assertAlmostEqual(outcome.brier, 0.49)
 
     def test_perp_close_settles_from_the_close_read(self) -> None:
         opened = _perp()

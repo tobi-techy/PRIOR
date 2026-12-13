@@ -6,13 +6,21 @@
     {
      "candidates": 0,
      "cases": 2363,
-     "mean_excess_when_proceed": -85.19775811531716,
+     "held_out_cases": 473,
+     "held_out_mean_excess_when_proceed": -99.99390188843137,
+     "held_out_rugs_avoided": 0,
+     "held_out_runners_missed": 0,
+     "held_out_scams_avoided": 0,
+     "mean_excess_when_proceed": -85.19775811531692,
      "name": "no_memory",
      "proposals": 0,
      "refusal_count": 0,
      "refusal_reasons": [],
+     "rugs_avoided": 0,
      "rule_ids": [],
      "rule_versions": 0,
+     "runners_missed": 0,
+     "scams_avoided": 0,
      "searches": 0,
      "skip_count": 0,
      "skips_by_kind": []
@@ -20,7 +28,12 @@
     {
      "candidates": 78,
      "cases": 2363,
-     "mean_excess_when_proceed": -85.19775811531716,
+     "held_out_cases": 473,
+     "held_out_mean_excess_when_proceed": -99.99390188843137,
+     "held_out_rugs_avoided": 0,
+     "held_out_runners_missed": 0,
+     "held_out_scams_avoided": 0,
+     "mean_excess_when_proceed": -85.19775811531692,
      "name": "raw_notes",
      "proposals": 0,
      "refusal_count": 78,
@@ -3914,8 +3927,11 @@
        13
       ]
      ],
+     "rugs_avoided": 0,
      "rule_ids": [],
      "rule_versions": 0,
+     "runners_missed": 0,
+     "scams_avoided": 0,
      "searches": 2363,
      "skip_count": 0,
      "skips_by_kind": []
@@ -3923,13 +3939,21 @@
     {
      "candidates": 0,
      "cases": 2363,
-     "mean_excess_when_proceed": -85.19775811531716,
+     "held_out_cases": 473,
+     "held_out_mean_excess_when_proceed": -99.99390188843137,
+     "held_out_rugs_avoided": 0,
+     "held_out_runners_missed": 0,
+     "held_out_scams_avoided": 0,
+     "mean_excess_when_proceed": -85.19775811531692,
      "name": "rules_no_checkback",
      "proposals": 0,
      "refusal_count": 0,
      "refusal_reasons": [],
+     "rugs_avoided": 0,
      "rule_ids": [],
      "rule_versions": 0,
+     "runners_missed": 0,
+     "scams_avoided": 0,
      "searches": 2363,
      "skip_count": 0,
      "skips_by_kind": []
@@ -3937,7 +3961,12 @@
     {
      "candidates": 77,
      "cases": 2363,
-     "mean_excess_when_proceed": -85.19775811531716,
+     "held_out_cases": 473,
+     "held_out_mean_excess_when_proceed": -99.99390188843137,
+     "held_out_rugs_avoided": 0,
+     "held_out_runners_missed": 0,
+     "held_out_scams_avoided": 0,
+     "mean_excess_when_proceed": -85.19775811531692,
      "name": "prior",
      "proposals": 0,
      "refusal_count": 77,
@@ -7915,8 +7944,11 @@
        13
       ]
      ],
+     "rugs_avoided": 0,
      "rule_ids": [],
      "rule_versions": 0,
+     "runners_missed": 0,
+     "scams_avoided": 0,
      "searches": 2363,
      "skip_count": 0,
      "skips_by_kind": []
@@ -7924,7 +7956,12 @@
     {
      "candidates": 77,
      "cases": 2363,
-     "mean_excess_when_proceed": -85.19775811531716,
+     "held_out_cases": 473,
+     "held_out_mean_excess_when_proceed": -99.99390188843137,
+     "held_out_rugs_avoided": 0,
+     "held_out_runners_missed": 0,
+     "held_out_scams_avoided": 0,
+     "mean_excess_when_proceed": -85.19775811531692,
      "name": "shuffled",
      "proposals": 0,
      "refusal_count": 77,
@@ -11902,8 +11939,11 @@
        13
       ]
      ],
+     "rugs_avoided": 0,
      "rule_ids": [],
      "rule_versions": 0,
+     "runners_missed": 0,
+     "scams_avoided": 0,
      "searches": 2363,
      "skip_count": 0,
      "skips_by_kind": []
@@ -11920,6 +11960,18 @@
     "reason": "paired per case over the pairs both arms took, 1000 block bootstrap resamples by decision day, 95%"
    },
    "examples": [],
+   "held_out_outcomes": {
+    "cases": 473,
+    "rugs": 0,
+    "runners_missed": 0,
+    "scams": 0
+   },
+   "outcomes": {
+    "cases": 2363,
+    "rugs": 0,
+    "runners_missed": 0,
+    "scams": 0
+   },
    "refused_cases": [],
    "settled": 2363,
    "skips": {
@@ -11982,13 +12034,21 @@
     {
      "candidates": 0,
      "cases": 506,
-     "mean_excess_when_proceed": 0.07889714981293465,
+     "held_out_cases": 101,
+     "held_out_mean_excess_when_proceed": -0.052970608306299,
+     "held_out_rugs_avoided": 0,
+     "held_out_runners_missed": 0,
+     "held_out_scams_avoided": 0,
+     "mean_excess_when_proceed": 0.07889714981293496,
      "name": "no_memory",
      "proposals": 0,
      "refusal_count": 0,
      "refusal_reasons": [],
+     "rugs_avoided": 0,
      "rule_ids": [],
      "rule_versions": 0,
+     "runners_missed": 0,
+     "scams_avoided": 0,
      "searches": 0,
      "skip_count": 0,
      "skips_by_kind": []
@@ -11996,7 +12056,12 @@
     {
      "candidates": 36,
      "cases": 506,
-     "mean_excess_when_proceed": 0.07889714981293465,
+     "held_out_cases": 101,
+     "held_out_mean_excess_when_proceed": -0.052970608306299,
+     "held_out_rugs_avoided": 0,
+     "held_out_runners_missed": 0,
+     "held_out_scams_avoided": 0,
+     "mean_excess_when_proceed": 0.07889714981293496,
      "name": "raw_notes",
      "proposals": 40,
      "refusal_count": 35,
@@ -12178,10 +12243,13 @@
        2
       ]
      ],
+     "rugs_avoided": 0,
      "rule_ids": [
       "rule_R-sol_price_usd-ge-100.284"
      ],
      "rule_versions": 1,
+     "runners_missed": 0,
+     "scams_avoided": 0,
      "searches": 506,
      "skip_count": 0,
      "skips_by_kind": []
@@ -12189,119 +12257,144 @@
     {
      "candidates": 0,
      "cases": 506,
-     "mean_excess_when_proceed": 0.07889714981293465,
+     "held_out_cases": 101,
+     "held_out_mean_excess_when_proceed": -0.052970608306299,
+     "held_out_rugs_avoided": 0,
+     "held_out_runners_missed": 0,
+     "held_out_scams_avoided": 0,
+     "mean_excess_when_proceed": 0.07889714981293496,
      "name": "rules_no_checkback",
      "proposals": 0,
      "refusal_count": 0,
      "refusal_reasons": [],
+     "rugs_avoided": 0,
      "rule_ids": [],
      "rule_versions": 0,
+     "runners_missed": 0,
+     "scams_avoided": 0,
      "searches": 506,
      "skip_count": 0,
      "skips_by_kind": []
     },
     {
-     "candidates": 32,
+     "candidates": 33,
      "cases": 506,
-     "mean_excess_when_proceed": 0.0830707961544386,
+     "held_out_cases": 101,
+     "held_out_mean_excess_when_proceed": -0.15717302213753717,
+     "held_out_rugs_avoided": 0,
+     "held_out_runners_missed": 0,
+     "held_out_scams_avoided": 0,
+     "mean_excess_when_proceed": 0.23305774519059871,
      "name": "prior",
      "proposals": 40,
-     "refusal_count": 31,
+     "refusal_count": 32,
      "refusal_reasons": [
       [
-       "blanket:106/113",
+       "blanket:105/112",
        1
       ],
       [
-       "blanket:110/113",
+       "blanket:109/112",
        1
       ],
       [
-       "blanket:111/113",
+       "blanket:110/112",
        1
       ],
       [
-       "blanket:112/113",
+       "blanket:111/112",
        1
       ],
       [
-       "blanket:113/113",
+       "blanket:112/112",
        1
       ],
       [
-       "blanket:148/151",
+       "blanket:147/150",
        1
       ],
       [
-       "blanket:151/151",
+       "blanket:150/150",
        1
       ],
       [
-       "blanket:186/190",
+       "blanket:182/186",
        1
       ],
       [
-       "blanket:190/190",
+       "blanket:186/186",
        1
       ],
       [
-       "blanket:225/229",
+       "blanket:219/223",
        1
       ],
       [
-       "blanket:226/229",
+       "blanket:220/223",
        1
       ],
       [
-       "blanket:228/229",
+       "blanket:222/223",
        1
       ],
       [
-       "blanket:229/229",
+       "blanket:223/223",
        1
       ],
       [
-       "blanket:263/267",
+       "blanket:249/253",
        1
       ],
       [
-       "blanket:264/267",
+       "blanket:250/253",
        1
       ],
       [
-       "blanket:266/267",
+       "blanket:252/253",
        1
       ],
       [
-       "blanket:267/267",
+       "blanket:253/253",
        1
       ],
       [
-       "blanket:302/306",
+       "blanket:288/292",
        1
       ],
       [
-       "blanket:305/306",
+       "blanket:291/292",
        2
       ],
       [
-       "blanket:306/306",
+       "blanket:292/292",
        1
       ],
       [
-       "blanket:344/346",
+       "blanket:329/331",
        1
       ],
       [
-       "blanket:345/346",
+       "blanket:330/331",
        2
       ],
       [
-       "blanket:346/346",
+       "blanket:331/331",
        1
       ],
       [
-       "blanket:346/426",
+       "blanket:331/402",
+       1
+      ],
+      [
+       "blanket:367/369",
+       1
+      ],
+      [
+       "blanket:368/369",
+       2
+      ],
+      [
+       "blanket:369/369",
        1
       ],
       [
@@ -12313,39 +12406,27 @@
        1
       ],
       [
-       "blanket:384/386",
+       "blanket:400/402",
        1
       ],
       [
-       "blanket:385/386",
-       2
-      ],
-      [
-       "blanket:386/386",
-       1
-      ],
-      [
-       "blanket:424/426",
-       1
-      ],
-      [
-       "blanket:425/426",
+       "blanket:401/402",
        3
       ],
       [
-       "blanket:426/426",
+       "blanket:402/402",
        1
       ],
       [
-       "blanket:463/465",
+       "blanket:438/440",
        2
       ],
       [
-       "blanket:464/465",
+       "blanket:439/440",
        2
       ],
       [
-       "blanket:465/465",
+       "blanket:440/440",
        1
       ],
       [
@@ -12357,16 +12438,16 @@
        1
       ],
       [
-       "blanket:91/113",
+       "blanket:91/112",
        1
       ],
       [
        "fdr",
-       19
+       20
       ],
       [
        "holdout_sign",
-       11
+       8
       ],
       [
        "interval",
@@ -12377,23 +12458,31 @@
        3
       ]
      ],
+     "rugs_avoided": 0,
      "rule_ids": [
       "rule_R-sol_price_usd-ge-100.284"
      ],
      "rule_versions": 1,
+     "runners_missed": 0,
+     "scams_avoided": 0,
      "searches": 506,
-     "skip_count": 1,
+     "skip_count": 32,
      "skips_by_kind": [
       [
        "neighbours",
-       1
+       32
       ]
      ]
     },
     {
      "candidates": 32,
      "cases": 506,
-     "mean_excess_when_proceed": 0.07889714981293465,
+     "held_out_cases": 101,
+     "held_out_mean_excess_when_proceed": -0.052970608306299,
+     "held_out_rugs_avoided": 0,
+     "held_out_runners_missed": 0,
+     "held_out_scams_avoided": 0,
+     "mean_excess_when_proceed": 0.07889714981293496,
      "name": "shuffled",
      "proposals": 40,
      "refusal_count": 31,
@@ -12567,10 +12656,13 @@
        3
       ]
      ],
+     "rugs_avoided": 0,
      "rule_ids": [
       "rule_R-sol_price_usd-ge-100.284"
      ],
      "rule_versions": 1,
+     "runners_missed": 0,
+     "scams_avoided": 0,
      "searches": 506,
      "skip_count": 0,
      "skips_by_kind": []
@@ -12579,57 +12671,763 @@
    "cases": 506,
    "changes": [
     {
-     "case_id": "case_replay_spot_act_i_the_ai_prophecy_20260914",
+     "case_id": "case_replay_spot_pippin_20260914",
      "decided_at": "2026-09-14T00:00:00Z",
-     "excess_pct": -2.028794252646554,
+     "excess_pct": -1.4422079201208522,
+     "outcome": "win"
+    },
+    {
+     "case_id": "case_replay_spot_anonymous_cat_20260921",
+     "decided_at": "2026-09-21T00:00:00Z",
+     "excess_pct": -16.19838523882067,
+     "outcome": "loss"
+    },
+    {
+     "case_id": "case_replay_spot_dogwifcoin_20261005",
+     "decided_at": "2026-10-05T00:00:00Z",
+     "excess_pct": -0.40101928065706305,
+     "outcome": "loss"
+    },
+    {
+     "case_id": "case_replay_spot_goatseus_maximus_20261005",
+     "decided_at": "2026-10-05T00:00:00Z",
+     "excess_pct": -1.2541495971215149,
+     "outcome": "loss"
+    },
+    {
+     "case_id": "case_replay_spot_slerf_20261005",
+     "decided_at": "2026-10-05T00:00:00Z",
+     "excess_pct": -1.643717761909235,
+     "outcome": "loss"
+    },
+    {
+     "case_id": "case_replay_spot_book_of_meme_20261012",
+     "decided_at": "2026-10-12T00:00:00Z",
+     "excess_pct": -23.851262345117195,
+     "outcome": "loss"
+    },
+    {
+     "case_id": "case_replay_spot_super_inu_2_20261012",
+     "decided_at": "2026-10-12T00:00:00Z",
+     "excess_pct": -23.160402842519666,
+     "outcome": "loss"
+    },
+    {
+     "case_id": "case_replay_spot_baby_doge_coin_20261019",
+     "decided_at": "2026-10-19T00:00:00Z",
+     "excess_pct": 0.6320690183957386,
+     "outcome": "win"
+    },
+    {
+     "case_id": "case_replay_spot_book_of_meme_20261019",
+     "decided_at": "2026-10-19T00:00:00Z",
+     "excess_pct": -3.941616621659615,
+     "outcome": "loss"
+    },
+    {
+     "case_id": "case_replay_spot_dogwifcoin_20261019",
+     "decided_at": "2026-10-19T00:00:00Z",
+     "excess_pct": 0.37032339023538186,
+     "outcome": "win"
+    },
+    {
+     "case_id": "case_replay_spot_fartboy_20261019",
+     "decided_at": "2026-10-19T00:00:00Z",
+     "excess_pct": -4.290831152066222,
+     "outcome": "loss"
+    },
+    {
+     "case_id": "case_replay_spot_gigachad_2_20261019",
+     "decided_at": "2026-10-19T00:00:00Z",
+     "excess_pct": -2.687026111509142,
+     "outcome": "loss"
+    },
+    {
+     "case_id": "case_replay_spot_moo_deng_20261019",
+     "decided_at": "2026-10-19T00:00:00Z",
+     "excess_pct": 1.314059571316319,
+     "outcome": "win"
+    },
+    {
+     "case_id": "case_replay_spot_super_inu_2_20261019",
+     "decided_at": "2026-10-19T00:00:00Z",
+     "excess_pct": 3.6356386708661823,
+     "outcome": "win"
+    },
+    {
+     "case_id": "case_replay_spot_the_black_bull_20261019",
+     "decided_at": "2026-10-19T00:00:00Z",
+     "excess_pct": -0.7204269211320036,
+     "outcome": "flat"
+    },
+    {
+     "case_id": "case_replay_spot_pippin_20261102",
+     "decided_at": "2026-11-02T00:00:00Z",
+     "excess_pct": -0.4544511138424947,
+     "outcome": "loss"
+    },
+    {
+     "case_id": "case_replay_spot_the_black_bull_20261109",
+     "decided_at": "2026-11-09T00:00:00Z",
+     "excess_pct": -10.676724627792757,
+     "outcome": "loss"
+    },
+    {
+     "case_id": "case_replay_spot_troll_2_20261109",
+     "decided_at": "2026-11-09T00:00:00Z",
+     "excess_pct": 5.295618076057805,
+     "outcome": "win"
+    },
+    {
+     "case_id": "case_replay_spot_baby_doge_coin_20261116",
+     "decided_at": "2026-11-16T00:00:00Z",
+     "excess_pct": 0.18338739312425645,
+     "outcome": "loss"
+    },
+    {
+     "case_id": "case_replay_spot_cat_in_a_dogs_world_20261116",
+     "decided_at": "2026-11-16T00:00:00Z",
+     "excess_pct": 0.7431895741009057,
+     "outcome": "flat"
+    },
+    {
+     "case_id": "case_replay_spot_comedian_20261116",
+     "decided_at": "2026-11-16T00:00:00Z",
+     "excess_pct": -0.00716031637755199,
+     "outcome": "loss"
+    },
+    {
+     "case_id": "case_replay_spot_gigachad_2_20261116",
+     "decided_at": "2026-11-16T00:00:00Z",
+     "excess_pct": -0.9450308340289864,
+     "outcome": "loss"
+    },
+    {
+     "case_id": "case_replay_spot_slerf_20261116",
+     "decided_at": "2026-11-16T00:00:00Z",
+     "excess_pct": 0.06340815989439985,
+     "outcome": "loss"
+    },
+    {
+     "case_id": "case_replay_spot_theros_20261116",
+     "decided_at": "2026-11-16T00:00:00Z",
+     "excess_pct": -0.26983602096176873,
+     "outcome": "loss"
+    },
+    {
+     "case_id": "case_replay_spot_troll_2_20261116",
+     "decided_at": "2026-11-16T00:00:00Z",
+     "excess_pct": 2.990486425445063,
+     "outcome": "win"
+    },
+    {
+     "case_id": "case_replay_spot_haroldonsol_20261123",
+     "decided_at": "2026-11-23T00:00:00Z",
+     "excess_pct": -1.6231552241157852,
+     "outcome": "flat"
+    },
+    {
+     "case_id": "case_replay_spot_cat_in_a_dogs_world_20261130",
+     "decided_at": "2026-11-30T00:00:00Z",
+     "excess_pct": 2.163395554984267,
+     "outcome": "win"
+    },
+    {
+     "case_id": "case_replay_spot_catwifhat_2_20261130",
+     "decided_at": "2026-11-30T00:00:00Z",
+     "excess_pct": 6.392837220660171,
+     "outcome": "win"
+    },
+    {
+     "case_id": "case_replay_spot_chill_guy_20261130",
+     "decided_at": "2026-11-30T00:00:00Z",
+     "excess_pct": -1.5709315070784522,
+     "outcome": "flat"
+    },
+    {
+     "case_id": "case_replay_spot_haroldonsol_20261130",
+     "decided_at": "2026-11-30T00:00:00Z",
+     "excess_pct": -0.6439403731457696,
+     "outcome": "flat"
+    },
+    {
+     "case_id": "case_replay_spot_moo_deng_20261130",
+     "decided_at": "2026-11-30T00:00:00Z",
+     "excess_pct": 0.6980095940100055,
+     "outcome": "win"
+    },
+    {
+     "case_id": "case_replay_spot_pudgy_penguins_20261130",
+     "decided_at": "2026-11-30T00:00:00Z",
+     "excess_pct": 0.752439745887552,
      "outcome": "win"
     }
    ],
    "delta": {
-    "ci_high": 0.012124268442110835,
-    "ci_low": 0.0,
-    "delta": 0.004009474807601901,
+    "ci_high": 0.3608377239200392,
+    "ci_low": -0.0025520295326986226,
+    "delta": 0.13942176564228992,
     "dropped_pair_count": 0,
     "metric": "paired mean weighted excess, % per case both arms took, pairs either arm could not price dropped",
     "reason": "paired per case over the pairs both arms took, 1000 block bootstrap resamples by decision day, 95%"
    },
    "examples": [
     {
-     "case_id": "case_replay_spot_act_i_the_ai_prophecy_20260914",
+     "case_id": "case_replay_spot_pippin_20260914",
      "condition": null,
      "decided_at": "2026-09-14T00:00:00Z",
      "evidence": [
-      "case_replay_spot_anonymous_cat_20260907",
-      "case_replay_spot_baby_doge_coin_20260907",
-      "case_replay_spot_bertram_the_pomeranian_20260907"
+      "case_replay_spot_moonbirds_20260907",
+      "case_replay_spot_fartboy_20260907",
+      "case_replay_spot_ponke_20260907"
      ],
-     "excess_pct": -2.028794252646554,
+     "excess_pct": -1.4422079201208522,
      "handle": null,
      "held_out": false,
      "neighbours": [
-      "case_replay_spot_anonymous_cat_20260907",
-      "case_replay_spot_baby_doge_coin_20260907",
-      "case_replay_spot_bertram_the_pomeranian_20260907"
+      "case_replay_spot_moonbirds_20260907",
+      "case_replay_spot_fartboy_20260907",
+      "case_replay_spot_ponke_20260907"
      ],
      "outcome": "loss avoided",
      "rule_id": null,
      "rule_version": null,
      "source": "neighbours",
      "subject_id": null
+    },
+    {
+     "case_id": "case_replay_spot_anonymous_cat_20260921",
+     "condition": null,
+     "decided_at": "2026-09-21T00:00:00Z",
+     "evidence": [
+      "case_replay_spot_troll_2_20260907",
+      "case_replay_spot_moonbirds_20260914"
+     ],
+     "excess_pct": -16.19838523882067,
+     "handle": null,
+     "held_out": false,
+     "neighbours": [
+      "case_replay_spot_troll_2_20260907",
+      "case_replay_spot_moonbirds_20260914"
+     ],
+     "outcome": "loss avoided",
+     "rule_id": null,
+     "rule_version": null,
+     "source": "neighbours",
+     "subject_id": null
+    },
+    {
+     "case_id": "case_replay_spot_baby_doge_coin_20261019",
+     "condition": null,
+     "decided_at": "2026-10-19T00:00:00Z",
+     "evidence": [
+      "case_replay_spot_anonymous_cat_20261012",
+      "case_replay_spot_book_of_meme_20260928",
+      "case_replay_spot_peanut_the_squirrel_20260928"
+     ],
+     "excess_pct": 0.6320690183957386,
+     "handle": null,
+     "held_out": false,
+     "neighbours": [
+      "case_replay_spot_anonymous_cat_20261012",
+      "case_replay_spot_book_of_meme_20260928",
+      "case_replay_spot_peanut_the_squirrel_20260928"
+     ],
+     "outcome": "runner missed",
+     "rule_id": null,
+     "rule_version": null,
+     "source": "neighbours",
+     "subject_id": null
     }
    ],
+   "held_out_outcomes": {
+    "cases": 101,
+    "rugs": 0,
+    "runners_missed": 0,
+    "scams": 0
+   },
+   "outcomes": {
+    "cases": 506,
+    "rugs": 0,
+    "runners_missed": 0,
+    "scams": 0
+   },
    "refused_cases": [
     {
-     "case_id": "case_replay_spot_act_i_the_ai_prophecy_20260914",
+     "case_id": "case_replay_spot_pippin_20260914",
      "counterfactual_pct": -3.209278224610375,
      "decided_at": "2026-09-14T00:00:00Z",
-     "excess_pct": -2.028794252646554,
+     "excess_pct": -1.4422079201208522,
      "held_out": false,
      "kind": "spot",
      "refusal_evidence": [
-      "case_replay_spot_anonymous_cat_20260907",
-      "case_replay_spot_baby_doge_coin_20260907",
+      "case_replay_spot_moonbirds_20260907",
+      "case_replay_spot_fartboy_20260907",
+      "case_replay_spot_ponke_20260907"
+     ],
+     "refused_by": "neighbour:loss",
+     "screen_margins": {}
+    },
+    {
+     "case_id": "case_replay_spot_anonymous_cat_20260921",
+     "counterfactual_pct": -6.9435155092651035,
+     "decided_at": "2026-09-21T00:00:00Z",
+     "excess_pct": -16.19838523882067,
+     "held_out": false,
+     "kind": "spot",
+     "refusal_evidence": [
+      "case_replay_spot_troll_2_20260907",
+      "case_replay_spot_moonbirds_20260914"
+     ],
+     "refused_by": "neighbour:loss",
+     "screen_margins": {}
+    },
+    {
+     "case_id": "case_replay_spot_dogwifcoin_20261005",
+     "counterfactual_pct": 0.6193226855680146,
+     "decided_at": "2026-10-05T00:00:00Z",
+     "excess_pct": -0.40101928065706305,
+     "held_out": false,
+     "kind": "spot",
+     "refusal_evidence": [
+      "case_replay_spot_fartcoin_20260928",
+      "case_replay_spot_bonk_20260928",
+      "case_replay_spot_the_black_bull_20260928"
+     ],
+     "refused_by": "neighbour:loss",
+     "screen_margins": {}
+    },
+    {
+     "case_id": "case_replay_spot_goatseus_maximus_20261005",
+     "counterfactual_pct": 0.6193226855680146,
+     "decided_at": "2026-10-05T00:00:00Z",
+     "excess_pct": -1.2541495971215149,
+     "held_out": false,
+     "kind": "spot",
+     "refusal_evidence": [
+      "case_replay_spot_bertram_the_pomeranian_20260928",
+      "case_replay_spot_gigachad_2_20260907",
+      "case_replay_spot_neet_20260907"
+     ],
+     "refused_by": "neighbour:loss",
+     "screen_margins": {}
+    },
+    {
+     "case_id": "case_replay_spot_slerf_20261005",
+     "counterfactual_pct": 0.6193226855680146,
+     "decided_at": "2026-10-05T00:00:00Z",
+     "excess_pct": -1.643717761909235,
+     "held_out": false,
+     "kind": "spot",
+     "refusal_evidence": [
+      "case_replay_spot_jobcoin_2_20260907",
+      "case_replay_spot_ponke_20260907",
+      "case_replay_spot_big_dog_fink_20260907"
+     ],
+     "refused_by": "neighbour:loss",
+     "screen_margins": {}
+    },
+    {
+     "case_id": "case_replay_spot_book_of_meme_20261012",
+     "counterfactual_pct": 5.047885537754344,
+     "decided_at": "2026-10-12T00:00:00Z",
+     "excess_pct": -23.851262345117195,
+     "held_out": false,
+     "kind": "spot",
+     "refusal_evidence": [
+      "case_replay_spot_cat_in_a_dogs_world_20261005",
+      "case_replay_spot_bonk_20261005",
+      "case_replay_spot_the_black_bull_20261005"
+     ],
+     "refused_by": "neighbour:loss",
+     "screen_margins": {}
+    },
+    {
+     "case_id": "case_replay_spot_super_inu_2_20261012",
+     "counterfactual_pct": 5.047885537754344,
+     "decided_at": "2026-10-12T00:00:00Z",
+     "excess_pct": -23.160402842519666,
+     "held_out": false,
+     "kind": "spot",
+     "refusal_evidence": [
+      "case_replay_spot_anonymous_cat_20260928",
+      "case_replay_spot_zerebro_20260914",
+      "case_replay_spot_dog_go_to_the_moon_rune_20260928"
+     ],
+     "refused_by": "neighbour:loss",
+     "screen_margins": {}
+    },
+    {
+     "case_id": "case_replay_spot_baby_doge_coin_20261019",
+     "counterfactual_pct": -0.9402310374148842,
+     "decided_at": "2026-10-19T00:00:00Z",
+     "excess_pct": 0.6320690183957386,
+     "held_out": false,
+     "kind": "spot",
+     "refusal_evidence": [
+      "case_replay_spot_anonymous_cat_20261012",
+      "case_replay_spot_book_of_meme_20260928",
+      "case_replay_spot_peanut_the_squirrel_20260928"
+     ],
+     "refused_by": "neighbour:loss",
+     "screen_margins": {}
+    },
+    {
+     "case_id": "case_replay_spot_book_of_meme_20261019",
+     "counterfactual_pct": -0.9402310374148842,
+     "decided_at": "2026-10-19T00:00:00Z",
+     "excess_pct": -3.941616621659615,
+     "held_out": false,
+     "kind": "spot",
+     "refusal_evidence": [
+      "case_replay_spot_popcat_20260928",
+      "case_replay_spot_peanut_the_squirrel_20260928",
+      "case_replay_spot_moo_deng_20260928"
+     ],
+     "refused_by": "neighbour:loss",
+     "screen_margins": {}
+    },
+    {
+     "case_id": "case_replay_spot_dogwifcoin_20261019",
+     "counterfactual_pct": -0.9402310374148842,
+     "decided_at": "2026-10-19T00:00:00Z",
+     "excess_pct": 0.37032339023538186,
+     "held_out": false,
+     "kind": "spot",
+     "refusal_evidence": [
+      "case_replay_spot_useless_3_20261012",
+      "case_replay_spot_bonk_20261012",
+      "case_replay_spot_fartcoin_20260928"
+     ],
+     "refused_by": "neighbour:loss",
+     "screen_margins": {}
+    },
+    {
+     "case_id": "case_replay_spot_fartboy_20261019",
+     "counterfactual_pct": -0.9402310374148842,
+     "decided_at": "2026-10-19T00:00:00Z",
+     "excess_pct": -4.290831152066222,
+     "held_out": false,
+     "kind": "spot",
+     "refusal_evidence": [
+      "case_replay_spot_gigachad_2_20260928",
+      "case_replay_spot_pippin_20260928",
+      "case_replay_spot_goatseus_maximus_20260928"
+     ],
+     "refused_by": "neighbour:loss",
+     "screen_margins": {}
+    },
+    {
+     "case_id": "case_replay_spot_gigachad_2_20261019",
+     "counterfactual_pct": -0.9402310374148842,
+     "decided_at": "2026-10-19T00:00:00Z",
+     "excess_pct": -2.687026111509142,
+     "held_out": false,
+     "kind": "spot",
+     "refusal_evidence": [
+      "case_replay_spot_chill_guy_20261005",
+      "case_replay_spot_pippin_20261012",
+      "case_replay_spot_moonbirds_20261012"
+     ],
+     "refused_by": "neighbour:loss",
+     "screen_margins": {}
+    },
+    {
+     "case_id": "case_replay_spot_moo_deng_20261019",
+     "counterfactual_pct": -0.9402310374148842,
+     "decided_at": "2026-10-19T00:00:00Z",
+     "excess_pct": 1.314059571316319,
+     "held_out": false,
+     "kind": "spot",
+     "refusal_evidence": [
+      "case_replay_spot_peanut_the_squirrel_20260928",
+      "case_replay_spot_book_of_meme_20260928",
+      "case_replay_spot_goatseus_maximus_20260928"
+     ],
+     "refused_by": "neighbour:loss",
+     "screen_margins": {}
+    },
+    {
+     "case_id": "case_replay_spot_super_inu_2_20261019",
+     "counterfactual_pct": -0.9402310374148842,
+     "decided_at": "2026-10-19T00:00:00Z",
+     "excess_pct": 3.6356386708661823,
+     "held_out": false,
+     "kind": "spot",
+     "refusal_evidence": [
+      "case_replay_spot_ponke_20260928",
+      "case_replay_spot_goatseus_maximus_20261012",
+      "case_replay_spot_moonbirds_20260928"
+     ],
+     "refused_by": "neighbour:loss",
+     "screen_margins": {}
+    },
+    {
+     "case_id": "case_replay_spot_the_black_bull_20261019",
+     "counterfactual_pct": -0.9402310374148842,
+     "decided_at": "2026-10-19T00:00:00Z",
+     "excess_pct": -0.7204269211320036,
+     "held_out": false,
+     "kind": "spot",
+     "refusal_evidence": [
+      "case_replay_spot_super_inu_2_20261012",
+      "case_replay_spot_troll_2_20260928",
+      "case_replay_spot_anonymous_cat_20260928"
+     ],
+     "refused_by": "neighbour:loss",
+     "screen_margins": {}
+    },
+    {
+     "case_id": "case_replay_spot_pippin_20261102",
+     "counterfactual_pct": 2.788368090044724,
+     "decided_at": "2026-11-02T00:00:00Z",
+     "excess_pct": -0.4544511138424947,
+     "held_out": false,
+     "kind": "spot",
+     "refusal_evidence": [
+      "case_replay_spot_troll_2_20261026",
+      "case_replay_spot_neet_20261026",
+      "case_replay_spot_bertram_the_pomeranian_20261026"
+     ],
+     "refused_by": "neighbour:loss",
+     "screen_margins": {}
+    },
+    {
+     "case_id": "case_replay_spot_the_black_bull_20261109",
+     "counterfactual_pct": -0.22058861285708434,
+     "decided_at": "2026-11-09T00:00:00Z",
+     "excess_pct": -10.676724627792757,
+     "held_out": false,
+     "kind": "spot",
+     "refusal_evidence": [
+      "case_replay_spot_moonbirds_20260914",
+      "case_replay_spot_chill_guy_20260907",
+      "case_replay_spot_useless_3_20261026"
+     ],
+     "refused_by": "neighbour:loss",
+     "screen_margins": {}
+    },
+    {
+     "case_id": "case_replay_spot_troll_2_20261109",
+     "counterfactual_pct": -0.22058861285708434,
+     "decided_at": "2026-11-09T00:00:00Z",
+     "excess_pct": 5.295618076057805,
+     "held_out": false,
+     "kind": "spot",
+     "refusal_evidence": [
+      "case_replay_spot_neet_20261102",
+      "case_replay_spot_moo_deng_20261102",
+      "case_replay_spot_neet_20261026"
+     ],
+     "refused_by": "neighbour:loss",
+     "screen_margins": {}
+    },
+    {
+     "case_id": "case_replay_spot_baby_doge_coin_20261116",
+     "counterfactual_pct": 1.6375169510752992,
+     "decided_at": "2026-11-16T00:00:00Z",
+     "excess_pct": 0.18338739312425645,
+     "held_out": false,
+     "kind": "spot",
+     "refusal_evidence": [
+      "case_replay_spot_troll_2_20261005",
+      "case_replay_spot_goatseus_maximus_20261012",
+      "case_replay_spot_cat_in_a_dogs_world_20261012"
+     ],
+     "refused_by": "neighbour:loss",
+     "screen_margins": {}
+    },
+    {
+     "case_id": "case_replay_spot_cat_in_a_dogs_world_20261116",
+     "counterfactual_pct": 1.6375169510752992,
+     "decided_at": "2026-11-16T00:00:00Z",
+     "excess_pct": 0.7431895741009057,
+     "held_out": false,
+     "kind": "spot",
+     "refusal_evidence": [
+      "case_replay_spot_troll_2_20261005",
+      "case_replay_spot_goatseus_maximus_20261012",
       "case_replay_spot_bertram_the_pomeranian_20260907"
+     ],
+     "refused_by": "neighbour:loss",
+     "screen_margins": {}
+    },
+    {
+     "case_id": "case_replay_spot_comedian_20261116",
+     "counterfactual_pct": 1.6375169510752992,
+     "decided_at": "2026-11-16T00:00:00Z",
+     "excess_pct": -0.00716031637755199,
+     "held_out": false,
+     "kind": "spot",
+     "refusal_evidence": [
+      "case_replay_spot_cat_in_a_dogs_world_20261012",
+      "case_replay_spot_neet_20261012",
+      "case_replay_spot_troll_2_20261012"
+     ],
+     "refused_by": "neighbour:loss",
+     "screen_margins": {}
+    },
+    {
+     "case_id": "case_replay_spot_gigachad_2_20261116",
+     "counterfactual_pct": 1.6375169510752992,
+     "decided_at": "2026-11-16T00:00:00Z",
+     "excess_pct": -0.9450308340289864,
+     "held_out": false,
+     "kind": "spot",
+     "refusal_evidence": [
+      "case_replay_spot_goatseus_maximus_20261012",
+      "case_replay_spot_bertram_the_pomeranian_20260907",
+      "case_replay_spot_ponke_20260907"
+     ],
+     "refused_by": "neighbour:loss",
+     "screen_margins": {}
+    },
+    {
+     "case_id": "case_replay_spot_slerf_20261116",
+     "counterfactual_pct": 1.6375169510752992,
+     "decided_at": "2026-11-16T00:00:00Z",
+     "excess_pct": 0.06340815989439985,
+     "held_out": true,
+     "kind": "spot",
+     "refusal_evidence": [
+      "case_replay_spot_jobcoin_2_20260907",
+      "case_replay_spot_catwifhat_2_20260907",
+      "case_replay_spot_theros_20261102"
+     ],
+     "refused_by": "neighbour:loss",
+     "screen_margins": {}
+    },
+    {
+     "case_id": "case_replay_spot_theros_20261116",
+     "counterfactual_pct": 1.6375169510752992,
+     "decided_at": "2026-11-16T00:00:00Z",
+     "excess_pct": -0.26983602096176873,
+     "held_out": true,
+     "kind": "spot",
+     "refusal_evidence": [
+      "case_replay_spot_big_dog_fink_20260907",
+      "case_replay_spot_catwifhat_2_20260907",
+      "case_replay_spot_goatseus_maximus_20261012"
+     ],
+     "refused_by": "neighbour:loss",
+     "screen_margins": {}
+    },
+    {
+     "case_id": "case_replay_spot_troll_2_20261116",
+     "counterfactual_pct": 1.6375169510752992,
+     "decided_at": "2026-11-16T00:00:00Z",
+     "excess_pct": 2.990486425445063,
+     "held_out": true,
+     "kind": "spot",
+     "refusal_evidence": [
+      "case_replay_spot_bertram_the_pomeranian_20260907",
+      "case_replay_spot_goatseus_maximus_20261012",
+      "case_replay_spot_the_black_bull_20261012"
+     ],
+     "refused_by": "neighbour:loss",
+     "screen_margins": {}
+    },
+    {
+     "case_id": "case_replay_spot_haroldonsol_20261123",
+     "counterfactual_pct": -1.9652643631456093,
+     "decided_at": "2026-11-23T00:00:00Z",
+     "excess_pct": -1.6231552241157852,
+     "held_out": true,
+     "kind": "spot",
+     "refusal_evidence": [
+      "case_replay_spot_slerf_20260928",
+      "case_replay_spot_slerf_20261012",
+      "case_replay_spot_theros_20261116"
+     ],
+     "refused_by": "neighbour:loss",
+     "screen_margins": {}
+    },
+    {
+     "case_id": "case_replay_spot_cat_in_a_dogs_world_20261130",
+     "counterfactual_pct": -1.6153627749201842,
+     "decided_at": "2026-11-30T00:00:00Z",
+     "excess_pct": 2.163395554984267,
+     "held_out": true,
+     "kind": "spot",
+     "refusal_evidence": [
+      "case_replay_spot_pippin_20260928",
+      "case_replay_spot_zerebro_20260928",
+      "case_replay_spot_peanut_the_squirrel_20260928"
+     ],
+     "refused_by": "neighbour:loss",
+     "screen_margins": {}
+    },
+    {
+     "case_id": "case_replay_spot_catwifhat_2_20261130",
+     "counterfactual_pct": -1.6153627749201842,
+     "decided_at": "2026-11-30T00:00:00Z",
+     "excess_pct": 6.392837220660171,
+     "held_out": true,
+     "kind": "spot",
+     "refusal_evidence": [
+      "case_replay_spot_fartboy_20261005",
+      "case_replay_spot_slerf_20260928",
+      "case_replay_spot_haroldonsol_20261005"
+     ],
+     "refused_by": "neighbour:loss",
+     "screen_margins": {}
+    },
+    {
+     "case_id": "case_replay_spot_chill_guy_20261130",
+     "counterfactual_pct": -1.6153627749201842,
+     "decided_at": "2026-11-30T00:00:00Z",
+     "excess_pct": -1.5709315070784522,
+     "held_out": true,
+     "kind": "spot",
+     "refusal_evidence": [
+      "case_replay_spot_pippin_20260928",
+      "case_replay_spot_vine_20260928",
+      "case_replay_spot_goatseus_maximus_20260928"
+     ],
+     "refused_by": "neighbour:loss",
+     "screen_margins": {}
+    },
+    {
+     "case_id": "case_replay_spot_haroldonsol_20261130",
+     "counterfactual_pct": -1.6153627749201842,
+     "decided_at": "2026-11-30T00:00:00Z",
+     "excess_pct": -0.6439403731457696,
+     "held_out": true,
+     "kind": "spot",
+     "refusal_evidence": [
+      "case_replay_spot_slerf_20261005",
+      "case_replay_spot_slerf_20261012",
+      "case_replay_spot_catwifhat_2_20261012"
+     ],
+     "refused_by": "neighbour:loss",
+     "screen_margins": {}
+    },
+    {
+     "case_id": "case_replay_spot_moo_deng_20261130",
+     "counterfactual_pct": -1.6153627749201842,
+     "decided_at": "2026-11-30T00:00:00Z",
+     "excess_pct": 0.6980095940100055,
+     "held_out": true,
+     "kind": "spot",
+     "refusal_evidence": [
+      "case_replay_spot_goatseus_maximus_20260928",
+      "case_replay_spot_peanut_the_squirrel_20260928",
+      "case_replay_spot_book_of_meme_20260928"
+     ],
+     "refused_by": "neighbour:loss",
+     "screen_margins": {}
+    },
+    {
+     "case_id": "case_replay_spot_pudgy_penguins_20261130",
+     "counterfactual_pct": -1.6153627749201842,
+     "decided_at": "2026-11-30T00:00:00Z",
+     "excess_pct": 0.752439745887552,
+     "held_out": true,
+     "kind": "spot",
+     "refusal_evidence": [
+      "case_replay_spot_bonk_20260928",
+      "case_replay_spot_dogwifcoin_20261005",
+      "case_replay_spot_bonk_20261005"
      ],
      "refused_by": "neighbour:loss",
      "screen_margins": {}
@@ -12640,22 +13438,32 @@
     "by_kind": [
      [
       "neighbours",
-      1
+      32
      ]
     ],
-    "test": [],
-    "test_cases": 101,
-    "test_mean_excess": null,
-    "test_skipped": 0,
-    "train": [
+    "test": [
      {
-      "cases": 1,
+      "cases": 10,
       "flat": 0,
       "kind": "neighbours",
-      "right": 1,
+      "right": 4,
       "rules": [],
       "unpriced": 0,
-      "wrong": 0
+      "wrong": 6
+     }
+    ],
+    "test_cases": 101,
+    "test_mean_excess": 0.8952713575579683,
+    "test_skipped": 10,
+    "train": [
+     {
+      "cases": 22,
+      "flat": 0,
+      "kind": "neighbours",
+      "right": 15,
+      "rules": [],
+      "unpriced": 0,
+      "wrong": 7
      }
     ],
     "train_cases": 405
@@ -12673,40 +13481,40 @@
     {
      "blocks": 13,
      "cases": 506,
-     "ci_high": 0.012124268442110835,
-     "ci_low": 0.0,
-     "delta": 0.004009474807601901,
+     "ci_high": 0.3608377239200392,
+     "ci_low": -0.0025520295326986226,
+     "delta": 0.13942176564228992,
      "first": "2026-09-07T00:00:00Z",
      "label": "whole set",
      "last": "2026-11-30T00:00:00Z",
-     "refusals": 1
+     "refusals": 32
     },
     {
      "blocks": 11,
      "cases": 405,
-     "ci_high": 0.015729129708679318,
-     "ci_low": 0.0,
-     "delta": 0.005009368525053209,
+     "ci_high": 0.43042726483498467,
+     "ci_low": 0.0392729537182705,
+     "delta": 0.19629660985327996,
      "first": "2026-09-07T00:00:00Z",
      "label": "tuning weeks",
      "last": "2026-11-16T00:00:00Z",
-     "refusals": 1
+     "refusals": 22
     },
     {
      "blocks": 3,
      "cases": 101,
-     "ci_high": 0.0,
-     "ci_low": 0.0,
-     "delta": 0.0,
+     "ci_high": 0.040578880602894635,
+     "ci_low": -0.18367679035013235,
+     "delta": -0.08864072847108596,
      "first": "2026-11-16T00:00:00Z",
      "label": "held-out weeks",
      "last": "2026-11-30T00:00:00Z",
-     "refusals": 0
+     "refusals": 10
     }
    ]
   }
  ],
- "as_of": "2026-12-05T09:50:23.158960Z",
+ "as_of": "2026-12-12T11:28:12.008228Z",
  "attribution": "Data by Coingecko API",
  "audit": {
   "cases_audited": 2869,
@@ -12718,9 +13526,9 @@
  },
  "built_at": "2026-12-05T00:08:52.278865Z",
  "cases": 2869,
- "commit": "84545bc7e31cdb6b510a08871426faca88b9df08",
+ "commit": "854fe4b356b73fa9f594befaa60b183b8555f46e",
  "decision_sources": 3375,
- "fingerprint": "246cfdaa34c5589f9cb7dc0cc463f5ad4bc562e59cec747ab2d7b908db42fd7e",
+ "fingerprint": "3aa4192f1f73eb9aa0cab32c314b5abbc89b42ab712ed8f5496d8f5f42659a73",
  "name": "Prior replay set, 2869 cases, read from `evals/dataset.json` and `evals/prediction-set.json`",
  "notes": [
   "frames: evals/dataset.json then evals/prediction-set.json. Each file is a frame for the agents inside it, so an agent carried by more than one file takes its cases from the last file that names it; nothing is mixed or patched.",

@@ -559,13 +559,26 @@ def _recall_lines(result: RecallResult) -> None:
 
 
 def _audit_lines(audit: ReplayAudit) -> None:
+    print(f"passed\t{str(bool(audit.passed)).lower()}")
     print(f"replay_match\t{str(audit.replay_match).lower()}")
     print(f"cutoff\t{audit.cutoff.isoformat().replace('+00:00', 'Z')}")
     known = audit.max_known_at.isoformat().replace("+00:00", "Z") if audit.max_known_at else "-"
     print(f"max_known_at\t{known}")
+    print(f"objects_touched\t{audit.objects_touched if audit.objects_touched is not None else '-'}")
     print(f"violations\t{len(audit.violations)}")
     for item in audit.violations:
         print(f"violation\t{json.dumps(item, sort_keys=True)}")
+    excluded = audit.excluded_as_future or {}
+    print(
+        "excluded_as_future\t"
+        f"outcomes\t{excluded.get('outcomes', 0)}\t"
+        f"rule_versions\t{excluded.get('rule_versions', 0)}\t"
+        f"cases\t{excluded.get('cases', 0)}"
+    )
+    for item in getattr(audit, "visible", None) or []:
+        print(f"visible\t{item.get('kind', '-')}\t{item.get('id', '-')}\t{item.get('handle') or '-'}")
+    for item in getattr(audit, "excluded", None) or []:
+        print(f"excluded\t{item.get('kind', '-')}\t{item.get('id', '-')}\t{item.get('handle') or '-'}")
 
 
 def _leak_lines(report: LeakTestReport) -> None:

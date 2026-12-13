@@ -28,8 +28,10 @@ from prior.api.routes.common import (
     keyset_page,
     limit,
     page,
+    replay_payload,
     sse_response,
     step,
+    stored_replay,
     wants_stream,
 )
 from prior.services.decisions import record_decision
@@ -150,7 +152,9 @@ def get_case(ctx: Context, case_id: str) -> JSONResponse:
     found = ctx.store.get_case(case_id, as_of(ctx.query))
     if found is None or found.agent_id != ctx.agent_id:
         raise PriorError("not_found", f"no case {case_id}")
-    return JSONResponse(case_out(found, audit=audit_out(ctx.store, found.id)))
+    return JSONResponse(
+        case_out(found, audit=audit_out(ctx.store, found.id), replay=stored_replay(ctx.store, found.id))
+    )
 
 
 def similar_cases(ctx: Context, case_id: str) -> JSONResponse:
@@ -332,11 +336,7 @@ def replay_case(ctx: Context, case_id: str) -> JSONResponse:
         raise PriorError("not_found", f"no case {case_id}")
     if wants_stream(ctx.query):
         return _replay_stream(ctx, case_id)
-    audit = audit_case(ctx.store, case_id)
-    dumped = audit.model_dump(mode="json")
-    dumped["violations"] = [{"detail": item} for item in dumped.get("violations", [])]
-    dumped["trace_id"] = f"tr_replay_{case_id}"
-    return JSONResponse(dumped)
+    return JSONResponse(replay_payload(audit_case(ctx.store, case_id)))
 
 
 def _replay_stream(ctx: Context, case_id: str) -> Any:

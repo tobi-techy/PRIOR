@@ -12,6 +12,7 @@ import threading
 import time
 import unittest
 from datetime import timedelta
+from pathlib import Path
 from unittest import mock
 
 from starlette.testclient import TestClient
@@ -248,6 +249,39 @@ class EvalsApiTest(unittest.TestCase):
         prior_rows = [row for row in series if row.arm == TREATMENT]
         arms = {arm.name: arm.metrics for arm in report.arms}
         self.assertEqual(prior_rows[-1].cumulative_excess_pct, arms[TREATMENT]["total_excess_pct"])
+
+    def test_published_comparison_is_the_calling_agents_only(self) -> None:
+        from evals.report import public_report, read
+
+        frozen = read(Path(__file__).resolve().parents[2] / "evals" / "report.json")
+        spot = next(agent for agent in frozen.agents if agent.agent_id == "ag_replay_spot")
+        self.store.publish_eval("ag_replay_spot", public_report(frozen, "ag_replay_spot"), frozen.as_of)
+        _, secret = self.store.issue_key(
+            name="spot reader",
+            env="test",
+            scopes=("read",),
+            agent_id="ag_replay_spot",
+            synthetic=True,
+            now=NOW,
+        )
+        body = self.client.get("/v1/evals/published", headers={"Authorization": f"Bearer {secret}"}).json()
+        self.assertEqual([arm["name"] for arm in body["arms"]], ["no_memory", "raw_notes", "rules_no_checkback", "prior", "shuffled"])
+        self.assertEqual([arm["name"] for arm in body["holdout"]], ["no_memory", "raw_notes", "rules_no_checkback", "prior", "shuffled"])
+        prior = next(arm for arm in body["holdout"] if arm["name"] == "prior")
+        self.assertEqual(prior["metrics"]["prior_minus_no_memory_pct"], spot.window("held-out weeks").delta)
+        self.assertEqual(prior["metrics"]["ci_low"], spot.window("held-out weeks").ci_low)
+        self.assertEqual(prior["metrics"]["ci_high"], spot.window("held-out weeks").ci_high)
+        self.assertEqual(prior["metrics"]["rugs_avoided"], 0)
+        self.assertEqual(prior["metrics"]["runners_missed"], 0)
+        self.assertIn("does not separate", body["note"])
+        self.assertFalse(body["separates_arms"])
+        other = self.client.get("/v1/evals/published", headers=self.reader)
+        self.assertEqual(other.status_code, 404)
+        early = self.client.get(
+            "/v1/evals/published?as_of=2020-01-01T00:00:00Z",
+            headers={"Authorization": f"Bearer {secret}"},
+        )
+        self.assertEqual(early.status_code, 404)
 
     def test_run_needs_admin(self) -> None:
         denied = self.client.post("/v1/evals/run", headers=self.reader, json={"mode": "walk_forward"})

@@ -93,6 +93,8 @@ class CheckbacksJoinedTest(unittest.TestCase):
                 "known_at",
                 "attempts",
                 "error",
+                "source",
+                "next_retry_at",
                 "case",
                 "decided_by",
                 "price",
