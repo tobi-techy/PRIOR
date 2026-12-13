@@ -75,7 +75,7 @@ def horizon_delta(horizon: str) -> timedelta | None:
 def stated_horizons(case: Case, horizons: Sequence[str] | None) -> tuple[str, ...]:
     """The caller's cadence for one case, or the kind's defaults when it states none."""
     if horizons is None:
-        return DEFAULT_HORIZONS[case.kind]
+        return _with_intent_horizon(case, DEFAULT_HORIZONS[case.kind])
     if isinstance(horizons, str):
         raise PriorError("invalid_request", "horizons takes a sequence of names, not one string", "horizons")
     names = tuple(horizons)
@@ -111,7 +111,41 @@ def stated_horizons(case: Case, horizons: Sequence[str] | None) -> tuple[str, ..
             f"a {case.kind} cadence keeps its primary horizon {primary}, the one its outcome settles at",
             "horizons",
         )
-    return names
+    return _with_intent_horizon(case, names)
+
+
+def _with_intent_horizon(case: Case, names: tuple[str, ...]) -> tuple[str, ...]:
+    """The cadence plus the intent horizon settlement waits on.
+
+    Settlement labels at the intent horizon whenever `_primary_name` reads it:
+    every spot case, and a perp *skip* (a perp take settles at `close`, while the
+    position is actually closed). A cadence that never schedules that horizon
+    would leave the case partially_settled forever, so the horizon is added here
+    for exactly the kinds whose primary is the intent horizon.
+    """
+    reads_intent = case.kind == "spot" or (case.kind == "perp" and case.action == "skip")
+    if not reads_intent or case.intent is None:
+        return names
+    intent = case.intent.horizon
+    if not intent or intent in names:
+        return names
+    # An intent horizon the cadence cannot spell (timed names and event horizons
+    # only) can never be scheduled, yet `_primary_name` would still return it and
+    # strand the case partially_settled. Reject it here, the way an unusable
+    # cadence name is rejected above.
+    if horizon_delta(intent) is None and intent != EVENT_HORIZONS.get(case.kind):
+        raise PriorError(
+            "invalid_request",
+            f"intent horizon {intent!r} is not a horizon on a {case.kind} case; timed names read like 90m, 72h, 7d",
+            "intent.horizon",
+        )
+    if len(names) + 1 > MAX_HORIZONS:
+        raise PriorError(
+            "invalid_horizon",
+            f"a case states at most {MAX_HORIZONS} horizons, intent horizon {intent!r} included",
+            "horizons",
+        )
+    return (*names, intent)
 
 
 def schedule_checkbacks(case: Case, horizons: Sequence[str] | None = None) -> tuple[CheckBack, ...]:
