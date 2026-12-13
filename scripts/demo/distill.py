@@ -173,7 +173,7 @@ def render(distillation: Distillation, attribution: str = ATTRIBUTION) -> str:
     lines.extend(f"error\t{item}" for item in distillation.errors)
     lines.extend(f"violation\t{item}" for item in distillation.violations)
     for gate in distillation.gates:
-        rejected = ",".join(gate.rejected) or "none"
+        rejected = ",".join(gate.rejected or gate.soft_rejected) or "none"
         lines.append(
             f"gate\t{gate.handle}\tp\t{_number(gate.p_value)}\tq\t{_number(gate.q_value)}"
             f"\taccepted\t{_flag(gate.accepted)}\trejected\t{rejected}"
@@ -214,6 +214,8 @@ def as_dict(distillation: Distillation, attribution: str = ATTRIBUTION) -> dict[
                 "q_value": gate.q_value,
                 "accepted": gate.accepted,
                 "rejected": list(gate.rejected),
+                "soft_rejected": list(gate.soft_rejected),
+                "tier": gate.tier,
                 "evidence": [case.id for case in gate.evidence],
             }
             for gate in distillation.gates

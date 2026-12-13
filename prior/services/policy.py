@@ -66,6 +66,8 @@ def decide(
     if not preferred and _lost(neighbours, clock):
         return SKIP, None
     if multiplier is not None and multiplier < 1.0:
+        if provisional_skip:
+            return SIZE_DOWN, min(multiplier, 0.5)
         return SIZE_DOWN, multiplier
     if provisional_skip:
         # A provisional or regime-mismatched skip is evidence, not a refusal: halve the
@@ -100,8 +102,8 @@ def _usable(rule: RuleVersion, clock: datetime) -> bool:
         return False
     if getattr(rule, "expires_at", None) is not None and clock >= rule.expires_at:
         return False
-    if getattr(rule, "review_at", None) is not None and clock >= rule.review_at:
-        return False
+    # review_at is a surfacing prompt for a human, not a hard stop: the rule keeps
+    # working until expires_at retires it, so the 90d expiry branch can fire.
     return True
 
 
@@ -109,13 +111,21 @@ def regime_mismatched(rule: RuleVersion, facts: dict[str, Any]) -> bool:
     """True when the rule was learned under regimes the current facts do not carry.
 
     A rule with no regime tags matches every regime (historical behaviour). A tagged
-    rule whose tags are all absent from `regime_tags: [...]` in facts is mismatched:
-    the caller surfaces it as evidence rather than a hard skip.
+    rule is mismatched only when the current facts carry regime tags and none of
+    them are the rule's: facts with no `regime_tags` at all describe an unknown
+    regime, not a different one, so they cannot demote the rule. Malformed current
+    tags (non-string entries) still mismatch, since a present-but-unreadable
+    regime is a regime we cannot claim to match.
     """
     tags = getattr(rule, "regime_tags", ()) or ()
     if not tags:
         return False
     current = facts.get("regime_tags")
-    if not isinstance(current, (list, tuple)) or not current:
+    if current is None or (isinstance(current, (list, tuple)) and not current):
+        return False
+    if not isinstance(current, (list, tuple)):
         return True
-    return not (set(tags) & set(current))
+    if any(not isinstance(item, str) for item in current):
+        return True
+    wanted = {tag for tag in tags if isinstance(tag, str)}
+    return not (wanted & set(current))

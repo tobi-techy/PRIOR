@@ -240,8 +240,18 @@ class PricedSearchTests(_StoreMixin, unittest.TestCase):
         store = self._store()
         _record(store, _priced_book())
         result = consolidate(store, now=LATER, agent_id=AGENT, draft=lambda condition, cases: DRAFT_TEXT)
-        self.assertEqual((result.family, result.candidates_tried), (2, 2))
-        priced = {screen.handle: screen for screen in result.screened}["R-liquidity_usd-ge-20000"]
+        # The conjunction (liquidity >= 20000 and holders >= 70) is priced in the
+        # family too: its fired set is the eight losses alone, strictly purer
+        # than either parent and evidence-qualified on the claimed side, so it
+        # pays for the correction like any other hypothesis.
+        self.assertEqual((result.family, result.candidates_tried), (3, 3))
+        # The conjunction shares the parent's handle (its first leaf), so select
+        # the parent screen by its single-leaf condition, not by handle.
+        priced = next(
+            screen
+            for screen in result.screened
+            if screen.condition == {"all": [{"fact": "liquidity_usd", "op": ">=", "value": 20000.0}]}
+        )
         self.assertEqual(len(priced.evidence), MIN_EVIDENCE)
         self.assertLessEqual(priced.p_value or 1.0, FDR_Q)
         self.assertGreater(priced.q_value or 0.0, FDR_Q)

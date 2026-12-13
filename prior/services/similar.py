@@ -39,7 +39,15 @@ def shares_fact(case: Case, other: Case) -> bool:
 
 
 def _numbers(facts: dict[str, Any]) -> dict[str, float]:
-    return {key: float(facts[key]) for key in numeric_facts(facts)}
+    found: dict[str, float] = {}
+    for key in numeric_facts(facts):
+        try:
+            value = float(facts[key])
+        except (OverflowError, ValueError):
+            continue
+        if value == value and value not in (float("inf"), float("-inf")):
+            found[key] = value
+    return found
 
 
 def _closeness(left: float, right: float) -> float:
@@ -93,7 +101,16 @@ def fact_weights(cases: tuple[Case, ...], *, as_of: datetime) -> dict[str, float
         if as_utc(getattr(outcome, "known_at", case.known_at)) > cutoff:
             continue
         label = getattr(outcome, "label", None)
-        bucket = losses if label in ("loss", "rug", "dump_avoided") else wins if label in ("win", "resolved_yes") else None
+        # Buckets follow the decision, not the entry: a correct skip (`dump_avoided`,
+        # positive excess) and a correct bet_no (`resolved_no`) are wins; a skip that
+        # missed a runner (`runner_missed`) is a loss.
+        bucket = (
+            losses
+            if label in ("loss", "rug", "runner_missed")
+            else wins
+            if label in ("win", "resolved_yes", "resolved_no", "dump_avoided")
+            else None
+        )
         if bucket is None:
             continue
         for key, value in _numbers(case.snapshot.facts).items():

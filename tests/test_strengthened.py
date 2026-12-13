@@ -11,6 +11,8 @@ from prior.core.conditions import validate_condition
 from prior.core.errors import PriorError
 from prior.core.models import (
     Attribution,
+    # Intent re-exported below
+
     Case,
     CheckBack,
     CheckBackReading,
@@ -90,10 +92,11 @@ class TierPolicyTests(unittest.TestCase):
         hint, mult = decide({"top10_holders_pct": 80}, rules=(r,), neighbours=(), cutoff=LATER)
         self.assertEqual((hint, mult), ("proceed", None))
 
-    def test_review_due_rule_is_not_usable(self) -> None:
-        r = self._rule(review_at=WHEN + timedelta(hours=1))
+    def test_review_due_rule_still_usable_until_expiry(self) -> None:
+        # review_at is a surfacing prompt, not a hard stop: only expires_at retires.
+        r = self._rule(review_at=WHEN + timedelta(hours=1), expires_at=LATER + timedelta(days=30))
         hint, _ = decide({"top10_holders_pct": 80}, rules=(r,), neighbours=(), cutoff=LATER)
-        self.assertEqual(hint, "proceed")
+        self.assertEqual(hint, "skip")
 
     def test_regime_mismatched_rule_sizes_down(self) -> None:
         r = self._rule(regime_tags=("low_liquidity",))
@@ -326,3 +329,138 @@ class KillswitchResumeTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ReviewRoundTests(unittest.TestCase):
+    def test_in_op_requires_nonempty_list(self):
+        from prior.core.conditions import validate_condition
+        from prior.core.errors import PriorError
+        with self.assertRaises(PriorError):
+            validate_condition({"fact": "x", "op": "in", "value": 3})
+        validate_condition({"fact": "x", "op": "in", "value": [3]})  # valid
+
+    def test_numbers_omit_overflow(self):
+        from prior.services.similar import _numbers
+        got = _numbers({"a": 10 ** 400, "b": 1.5})
+        self.assertNotIn("a", got)
+        self.assertEqual(got.get("b"), 1.5)
+
+    def test_dump_avoided_is_win_bucket(self):
+        from prior.services.similar import fact_weights
+        def mk(cid, label, v):
+            c = case(cid, WHEN, facts={"f1": v}, action="skip" if label == "dump_avoided" else "buy")
+            o = Outcome(case_id=cid, version=1, settled_at=WHEN, settled_by="manual",
+                        label=label, known_at=WHEN, status="settled", synthetic=True, inputs=(cid,))
+            return c.model_copy(update={"outcome": o})
+        cases = tuple([mk(f"d{i}", "dump_avoided", 10.0) for i in range(3)]
+                      + [mk(f"l{i}", "loss", 0.0) for i in range(3)])
+        w = fact_weights(cases, as_of=WHEN + timedelta(days=1))
+        self.assertIn("f1", w)
+
+    def test_provisional_surfaces_with_multiplier(self):
+        from prior.services.policy import decide
+        from prior.core.models import RuleVersion
+        rule = RuleVersion.model_validate({
+            "id": "r1", "rule_id": "rr1", "handle": "h", "agent_id": "a1",
+            "kind": "rule", "condition": {"fact": "x", "op": ">=", "value": 1},
+            "effect": {"type": "skip"}, "text": "t", "evidence": ["e1"],
+            "valid_from": WHEN.isoformat(), "known_at": WHEN.isoformat(),
+            "status": "current", "synthetic": True, "tier": "provisional",
+        })
+        mult = RuleVersion.model_validate({
+            "id": "r2", "rule_id": "rr2", "handle": "h2", "agent_id": "a1",
+            "kind": "rule", "condition": {"fact": "x", "op": ">=", "value": 1},
+            "effect": {"type": "size_multiplier", "value": 0.8}, "text": "t",
+            "evidence": ["e1"], "valid_from": WHEN.isoformat(),
+            "known_at": WHEN.isoformat(), "status": "current", "synthetic": True,
+        })
+        hint, value = decide({"x": 2}, rules=(rule, mult), neighbours=(), cutoff=WHEN + timedelta(days=1))
+        self.assertEqual(hint, "size_down")
+        self.assertEqual(value, 0.5)  # min(0.8, 0.5)
+
+    def test_regime_tags_unhashable_no_crash(self):
+        from prior.services.policy import regime_mismatched
+        from prior.core.models import RuleVersion
+        rule = RuleVersion.model_validate({
+            "id": "r1", "rule_id": "rr1", "handle": "h", "agent_id": "a1",
+            "kind": "rule", "condition": {"fact": "x", "op": ">=", "value": 1},
+            "effect": {"type": "skip"}, "text": "t", "evidence": ["e1"],
+            "valid_from": WHEN.isoformat(), "known_at": WHEN.isoformat(),
+            "status": "current", "synthetic": True, "regime_tags": ["bull"],
+        })
+        self.assertTrue(regime_mismatched(rule, {"regime_tags": [{}]}))
+
+    def test_review_due_still_usable_until_expiry(self):
+        from prior.services.policy import decide
+        from prior.core.models import RuleVersion
+        rule = RuleVersion.model_validate({
+            "id": "r1", "rule_id": "rr1", "handle": "h", "agent_id": "a1",
+            "kind": "rule", "condition": {"fact": "x", "op": ">=", "value": 1},
+            "effect": {"type": "skip"}, "text": "t", "evidence": ["e1"],
+            "valid_from": WHEN.isoformat(), "known_at": WHEN.isoformat(),
+            "status": "current", "synthetic": True, "tier": "provisional",
+            "review_at": (WHEN + timedelta(days=10)).isoformat(),
+            "expires_at": (WHEN + timedelta(days=90)).isoformat(),
+        })
+        hint, _ = decide({"x": 2}, rules=(rule,), neighbours=(), cutoff=WHEN + timedelta(days=11))
+        self.assertEqual(hint, "size_down")  # review due, not expired: still surfaces
+        hint2, _ = decide({"x": 2}, rules=(rule,), neighbours=(), cutoff=WHEN + timedelta(days=91))
+        self.assertEqual(hint2, "proceed")  # expired: retired
+
+    def test_received_at_unconditional(self):
+        d = tempfile.TemporaryDirectory(); self.addCleanup(d.cleanup)
+        store = Store(Path(d.name) / "p.db"); self.addCleanup(store.close)
+        c = case("rc1", WHEN, facts={"price_usd": 1.0}).model_copy(
+            update={"received_at": WHEN - timedelta(days=1)})
+        stored = store.record_case(c)
+        self.assertEqual(stored.received_at, stored.recorded_at)
+
+    def test_closed_rules_lifecycle(self):
+        from prior.store.sqlite import _closed_rules
+        from prior.core.models import RuleVersion, RuleChange
+        base = {
+            "id": "v1", "rule_id": "r1", "handle": "h", "agent_id": "a1",
+            "kind": "rule", "condition": {"fact": "x", "op": ">=", "value": 1},
+            "effect": {"type": "skip"}, "text": "t", "evidence": ["e1"],
+            "valid_from": WHEN.isoformat(), "known_at": WHEN.isoformat(),
+            "status": "current", "synthetic": True,
+        }
+        t = lambda d: WHEN + timedelta(days=d)
+        def chg(cid, kind, d):
+            return RuleChange.model_validate({
+                "id": cid, "rule_version_id": "v1", "change": kind,
+                "at": t(d).isoformat(), "known_at": t(d).isoformat(), "synthetic": True,
+            })
+        rule = RuleVersion.model_validate(base)
+        # paused t1 -> resumed t2 -> paused t3: valid_to is t3, not t1
+        out = _closed_rules([rule], [chg("c1", "paused", 1), chg("c2", "resumed", 2), chg("c3", "paused", 3)], t(10))
+        self.assertEqual(out[0].status, "paused")
+        self.assertEqual(out[0].valid_to, t(3))
+        # replaced is terminal; a later resumed must not resurrect
+        out = _closed_rules([rule], [chg("c1", "paused", 1), chg("c4", "replaced", 2), chg("c5", "resumed", 3)], t(10))
+        self.assertEqual(out[0].status, "replaced")
+        # paused payload resumed -> current, valid_to cleared
+        paused_rule = rule.model_copy(update={"status": "paused"})
+        out = _closed_rules([paused_rule], [chg("c6", "resumed", 2)], t(10))
+        self.assertEqual(out[0].status, "current")
+        self.assertIsNone(out[0].valid_to)
+
+    def test_stated_horizons_includes_intent(self):
+        from prior.services.checkback import stated_horizons
+        c = case("sh1", WHEN, facts={"price_usd": 1.0}).model_copy(
+            update={"intent": Intent(horizon="72h", target_pct=10.0, stop_pct=-5.0)})
+        names = stated_horizons(c, ("24h",))
+        self.assertIn("72h", names)
+        self.assertIn("24h", names)
+
+    def test_perp_settles_at_close_not_timed_intent(self):
+        from prior.services.settle import _primary_name
+        c = case("pp1", WHEN, facts={"price_usd": 1.0}, action="open_long").model_copy(
+            update={"kind": "perp", "intent": Intent(horizon="1h", target_pct=10.0, stop_pct=-5.0)})
+        self.assertEqual(_primary_name(c), "close")
+
+    def test_conjunction_guard_purity(self):
+        import pathlib
+        src = pathlib.Path(__file__).resolve().parent.parent / "prior" / "services" / "consolidate.py"
+        src = src.read_text() if src.exists() else ""
+        self.assertNotIn("_side_count(fired_a, side_both) >= min_evidence", src)

@@ -167,6 +167,10 @@ def consolidate(
         )
     for screen in gate.accepted():
         proposed.append(_write(store, screen, clock, agent_id))
+    # Provisional screens are written too (tier + review/expiry pinned in _write):
+    # they surface as size_down evidence in the live policy, not as hard skips.
+    for screen in gate.provisional():
+        proposed.append(_write(store, screen, clock, agent_id))
     return ConsolidationResult(
         considered=considered,
         proposed=tuple(proposed),
@@ -204,12 +208,34 @@ def _cited_leaves(condition: dict[str, Any]) -> tuple[dict[str, Any], ...]:
 
 
 def _regime_tags(evidence: tuple[Case, ...]) -> tuple[str, ...]:
-    tags: list[str] = []
+    """Regime tags every evidence case carried — the intersection, not the union.
+
+    A tag that only some of the evidence cases stood in is not the regime the
+    rule was learned under, and tagging the rule with it would soften the rule
+    (via `policy.regime_mismatched`) on facts it genuinely covers. Only tags
+    present on every evidence case describe the rule; a case with no regime
+    facts contributes no tags, so the intersection is empty and the rule is
+    regime-agnostic, exactly as a rule learned from untagged cases was.
+    """
+
+    if not evidence:
+        return ()
+    common: set[str] | None = None
     for case in evidence:
-        for name, value in case.snapshot.facts.items():
-            if name.startswith("regime_") and (value is True or value == 1) and name[7:] not in tags:
-                tags.append(name[7:])
-    return tuple(sorted(tags))
+        facts = case.snapshot.facts
+        carried = facts.get("regime_tags")
+        if isinstance(carried, (list, tuple)):
+            tags = {tag for tag in carried if isinstance(tag, str)}
+        else:
+            tags = {
+                name[7:]
+                for name, value in facts.items()
+                if name.startswith("regime_") and (value is True or value == 1)
+            }
+        common = tags if common is None else common & tags
+        if not common:
+            break
+    return tuple(sorted(common or ()))
 
 
 def _write(store: CaseStore, screen: Screen, clock: datetime, agent_id: str) -> RuleVersion:
@@ -294,7 +320,7 @@ def _conditions(
         fired_sets.add(fired)
         hypotheses.append(_Hypothesis(condition=condition, side=side))
 
-    for fact in _numeric_facts(tuning):
+    for fact in _numeric_facts(tuning, min_evidence=min_evidence):
         levels: dict[float, tuple[int, int]] = {}
         for case in tuning:
             value = _number(case.snapshot.facts.get(fact))
@@ -394,10 +420,11 @@ def _bool_candidates(tuning, considered, sides, register, fired_sets, min_eviden
     for name in sorted(names):
         for wanted, op in ((True, "=="), (False, "==")):
             fired = [c for c in considered if c.snapshot.facts.get(name) is wanted or c.snapshot.facts.get(name) == wanted]
-            if len(fired) < min_evidence:
+            tuning_fired = [c for c in fired if c.id in sides]
+            if len(tuning_fired) < min_evidence:
                 continue
-            under_n = sum(1 for c in fired if sides.get(c.id))
-            over_n = len(fired) - under_n
+            under_n = sum(1 for c in tuning_fired if sides.get(c.id))
+            over_n = len(tuning_fired) - under_n
             if max(under_n, over_n) <= min(under_n, over_n):
                 continue
             fired_ids = frozenset(c.id for c in fired)
@@ -421,12 +448,19 @@ def _conjunctions(tuning, considered, sides, hypotheses, fired_sets, register, m
     strictly-purer conjunction exists.
     """
 
-    def share(ids: frozenset) -> tuple[str, float]:
-        if not ids:
-            return ("", 0.0)
-        under_n = sum(1 for i in ids if sides.get(i))
-        share_under = under_n / len(ids)
-        return (_UNDER, share_under) if share_under >= 0.5 else (_OVER, 1.0 - share_under)
+    def share(ids: frozenset) -> tuple[str, float, int]:
+        # Majority is counted over tuning cases only: held-out/unclassified cases in
+        # `considered` must not be counted as winners of the side they subtract to.
+        # The third element is the claimed side's own count, which the gate's
+        # evidence floor is measured against.
+        under_n = sum(1 for i in ids if sides.get(i) is True)
+        over_n = sum(1 for i in ids if sides.get(i) is False)
+        if under_n + over_n == 0:
+            return ("", 0.0, 0)
+        share_under = under_n / (under_n + over_n)
+        if share_under >= 0.5:
+            return (_UNDER, share_under, under_n)
+        return (_OVER, 1.0 - share_under, over_n)
 
     singles = list(hypotheses)
     leaves: list[tuple[dict, str, frozenset]] = []
@@ -447,21 +481,17 @@ def _conjunctions(tuning, considered, sides, hypotheses, fired_sets, register, m
                 continue
             if both == fired_a or both == fired_b:
                 continue
-            side_both, share_both = share(both)
-            _, share_a = share(fired_a)
-            _, share_b = share(fired_b)
+            side_both, share_both, claimed_both = share(both)
+            _, share_a, _ = share(fired_a)
+            _, share_b, _ = share(fired_b)
             if not share_both > max(share_a, share_b):
                 continue
-            # A conjunction only enters the family when at least one parent ALONE
-            # could not clear the evidence floor on its majority side — i.e. the
-            # narrower hypothesis is needed to see the pattern at all. When both
-            # parents already fire a pass-sized pure set, the conjunction is an
-            # incidental refinement and stays out (preserving historical families).
-            def _side_count(ids, side):
-                return sum(1 for i in ids if (sides.get(i) or False) == (side == _UNDER))
-            if _side_count(fired_a, side_both) >= min_evidence and _side_count(fired_b, side_both) >= min_evidence:
-                continue
-            if len(both) < min_evidence:
+            # Evidence-qualified on its claimed side (the floor the gate measures):
+            # both parents are supersets of the intersection on that side, so a
+            # parent-count floor would discard every conjunction that could pass.
+            # Admission rests on the intersection being strictly purer than either
+            # parent (above) with enough of its own side to be priced honestly.
+            if claimed_both < min_evidence:
                 continue
             register({"all": [dict(leaf_a), dict(leaf_b)]}, side_both)
 

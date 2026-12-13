@@ -116,6 +116,13 @@ class Screen:
     realized: Stats | None = None
     counterfactual: Stats | None = None
     tier: str = "validated"
+    soft_rejected: tuple[str, ...] = ()
+    """Reasons a provisional screen failed the full gate, kept for reporting.
+
+    A provisional screen clears every hard reason but not every soft one, so
+    `rejected` stays empty (it surfaces as size_down evidence, not a refusal)
+    while these name what held it back from validated.
+    """
 
     @property
     def accepted(self) -> bool:
@@ -489,6 +496,14 @@ class Gate:
     def accepted(self) -> tuple[Screen, ...]:
         return tuple(screen for screen in self.screened() if screen.accepted)
 
+    def provisional(self) -> tuple[Screen, ...]:
+        """Screens cleared for provisional (size_down) surfacing, soft reasons kept."""
+        return tuple(
+            screen
+            for screen in self.screened()
+            if screen.tier == "provisional" and not screen.rejected
+        )
+
     def _screen_all(self) -> tuple[Screen, ...]:
         screens = [self._validate(candidate) for candidate in self._candidates]
         family = [
@@ -592,13 +607,16 @@ class Gate:
             ):
                 rejected.append("holdout_sign")
         # Tiered promotion: a family candidate failing ONLY soft statistical reasons
-        # (interval/n_effective/no_holdout/holdout_coverage/holdout_sign) is surfaced
-        # provisional (advises size_down) instead of vanishing. Hard reasons
-        # (blanket, evidence, undoing, text) stay rejected. FDR in _screen_all still applies.
+        # (n_effective / holdout_sign) is surfaced provisional (advises size_down)
+        # instead of vanishing. Every other reason (blanket, evidence, undoing,
+        # text, interval, no_holdout, holdout_coverage) stays a hard rejection,
+        # and FDR in _screen_all applies on top. Hard reasons stay rejected.
         soft_reasons = ("n_effective", "holdout_sign")
         tier = "validated"
+        soft_rejected: tuple[str, ...] = ()
         if candidate.family and rejected and all(reason in soft_reasons for reason in rejected):
             tier = "provisional"
+            soft_rejected = tuple(rejected)
             rejected = []
         return Screen(
             handle=candidate.handle,
@@ -614,6 +632,7 @@ class Gate:
             realized=realized,
             counterfactual=counterfactual,
             tier=tier,
+            soft_rejected=soft_rejected,
         )
 
 

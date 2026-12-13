@@ -75,7 +75,7 @@ def horizon_delta(horizon: str) -> timedelta | None:
 def stated_horizons(case: Case, horizons: Sequence[str] | None) -> tuple[str, ...]:
     """The caller's cadence for one case, or the kind's defaults when it states none."""
     if horizons is None:
-        return DEFAULT_HORIZONS[case.kind]
+        return _with_intent_horizon(case, DEFAULT_HORIZONS[case.kind])
     if isinstance(horizons, str):
         raise PriorError("invalid_request", "horizons takes a sequence of names, not one string", "horizons")
     names = tuple(horizons)
@@ -111,7 +111,29 @@ def stated_horizons(case: Case, horizons: Sequence[str] | None) -> tuple[str, ..
             f"a {case.kind} cadence keeps its primary horizon {primary}, the one its outcome settles at",
             "horizons",
         )
-    return names
+    return _with_intent_horizon(case, names)
+
+
+def _with_intent_horizon(case: Case, names: tuple[str, ...]) -> tuple[str, ...]:
+    """The cadence plus the intent horizon settlement waits on, for spot cases.
+
+    Settlement labels a spot case at its intent horizon when one was stated, so a
+    cadence that never schedules that horizon would leave the case
+    partially_settled forever. A perp settles at `close` regardless of a timed
+    intent, so only spot gains the horizon here.
+    """
+    if case.kind != "spot" or case.intent is None:
+        return names
+    intent = case.intent.horizon
+    if not intent or intent in names or horizon_delta(intent) is None:
+        return names
+    if len(names) + 1 > MAX_HORIZONS:
+        raise PriorError(
+            "invalid_horizon",
+            f"a case states at most {MAX_HORIZONS} horizons, intent horizon {intent!r} included",
+            "horizons",
+        )
+    return (*names, intent)
 
 
 def schedule_checkbacks(case: Case, horizons: Sequence[str] | None = None) -> tuple[CheckBack, ...]:

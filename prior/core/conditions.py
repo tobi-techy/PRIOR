@@ -44,7 +44,7 @@ def validate_condition(condition: Any) -> None:
             if node["op"] not in OPS:
                 fail(f"op must be one of {OPS}")
             value = node["value"]
-            if isinstance(value, list) and node["op"] == "in" and not value:
+            if node["op"] == "in" and (not isinstance(value, list) or not value):
                 fail("an 'in' leaf needs a non-empty value list")
             if isinstance(value, (dict,)):
                 fail("a leaf value must be a scalar or a list, not an object")

@@ -25,6 +25,10 @@ def _primary_name(case: Case) -> str:
     if case.action == "skip" and case.kind != "prediction":
         intent = case.intent.horizon if case.intent is not None else None
         return intent or "24h"
+    if case.kind == "perp":
+        # A perp settles at close, while the position is actually closed; a timed
+        # intent horizon read mid-position must not label it early.
+        return "close"
     if case.kind != "prediction" and case.intent is not None:
         return case.intent.horizon
     return PRIMARY_HORIZON[case.kind]
@@ -76,14 +80,9 @@ def settle_from_readings(
     primary_name = _primary_name(case)
     primary_reading = next((row for row in reversed(usable) if row.horizon == primary_name), None)
     primary = next((row for row in reversed(views) if row.horizon == primary_name), None)
-    if primary is None and case.kind == "perp" and any(v.horizon == "close" for v in views) is False:
-        # A perp with timed readings but no close yet: settle partially below via
-        # primary None. A perp whose stated horizons include a timed primary
-        # (intent horizon) with a reading settles there through _primary_name.
-        pass
-    if primary is None and case.intent is not None and case.kind != "prediction":
-        # Intent horizon never read: keep partially_settled (no early label).
-        pass
+    # If primary is None the case is only partially settled (handled below): no
+    # reading at the horizon this case settles at yet (intent horizon for a spot
+    # case, "close" for a perp), so never label early at another horizon.
     path = {row.horizon: row.price_usd for row in views if row.price_usd is not None}
     known_at = max(as_utc(row.known_at) for row in usable)
     blame = {
@@ -118,9 +117,6 @@ def settle_from_readings(
             inputs=inputs,
             synthetic=case.synthetic,
         )
-    if case.kind == "perp" and primary.horizon != "close":
-        # still settle from the latest usable reading (funding horizon), label from its path
-        pass
     label = _label(case, primary, path)
     entry = _entry(case)
     exit_price = primary.price_usd

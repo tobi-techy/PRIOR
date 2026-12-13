@@ -66,26 +66,46 @@ def _closed_rules(
     rule_changes: Sequence[RuleChange],
     cutoff: datetime,
 ) -> tuple[RuleVersion, ...]:
-    """Rule versions as they stood at the cutoff: a change known by then closes its version."""
+    """Rule versions as they stood at the cutoff: a proper lifecycle state machine.
+
+    Walk each version's changes in `(at, id)` order. `replaced`/`revoked` are
+    terminal — once either lands, no later change (including a stale `resumed`)
+    resurrects the version. `paused` closes it at that change's `at`; a later
+    `resumed` reopens ONLY a paused closure, clearing `valid_to` and restoring
+    `current` — which also reopens a payload written with `status="paused"`
+    (the API pause path), not just payloads stored as `current`. A second
+    `paused` after a resume closes at the LATEST pause, so `valid_to` never
+    regresses to an earlier pause the rule recovered from.
+    """
     changes: dict[str, list[RuleChange]] = {}
     for change in rule_changes:
         if change.known_at <= cutoff:
             changes.setdefault(change.rule_version_id, []).append(change)
     closed: list[RuleVersion] = []
     for rule in rules:
-        applicable = changes.get(rule.id, [])
+        applicable = sorted(changes.get(rule.id, []), key=lambda item: (item.at, item.id))
         if not applicable:
             closed.append(rule)
             continue
-        latest = max(applicable, key=lambda item: (item.at, item.id))
-        if latest.change == "resumed":
+        status = rule.status
+        valid_to = rule.valid_to
+        for change in applicable:
+            if change.change in ("replaced", "revoked"):
+                status = "revoked" if change.change == "revoked" else "replaced"
+                valid_to = change.at
+                break  # terminal: later changes never resurrect this version
+            if change.change == "paused":
+                if status != "paused":
+                    status = "paused"
+                    valid_to = change.at
+                continue
+            if change.change == "resumed" and status == "paused":
+                status = "current"
+                valid_to = None
+        if (status, valid_to) == (rule.status, rule.valid_to):
             closed.append(rule)
-            continue
-        closing = [item for item in applicable if item.change != "resumed"]
-        earliest = min(closing, key=lambda item: item.at) if closing else latest
-        kinds = {item.change for item in applicable}
-        status = "revoked" if "revoked" in kinds else "paused" if "paused" in kinds else "replaced"
-        closed.append(rule.model_copy(update={"valid_to": earliest.at, "status": status}))
+        else:
+            closed.append(rule.model_copy(update={"valid_to": valid_to, "status": status}))
     return tuple(closed)
 
 _TOKEN_PREFIX = {"session": "pr_ses_", "service": "pr_svc_"}
@@ -801,6 +821,16 @@ class Store:
         horizons: Sequence[str] | None = None,
         trace: dict[str, Any] | None = None,
     ) -> Case:
+        with self._lock:
+            return self._record_case_locked(case, horizons=horizons, trace=trace)
+
+    def _record_case_locked(
+        self,
+        case: Case,
+        *,
+        horizons: Sequence[str] | None = None,
+        trace: dict[str, Any] | None = None,
+    ) -> Case:
         if case.snapshot.seen_at > case.decided_at:
             raise PriorError(
                 "time_order_violation",
@@ -846,12 +876,10 @@ class Store:
             )
         if trace is None:
             trace = self._decision_trace(case)
-        if case.received_at is None:
-            # Deterministic receipt stamp: recording time. Wall-clock stamping made
-            # rebuilds non-reproducible (fingerprints must match across rebuilds);
-            # a server receipt at or after recorded_at that is not recorded_at would
-            # need a clock-injected store, which the port does not carry.
-            case = case.model_copy(update={"received_at": case.recorded_at})
+        # Deterministic receipt stamp, applied unconditionally: recording time.
+        # Caller-supplied values are discarded so a case cannot claim receipt before
+        # its decision, and wall-clock stamping would break reproducible rebuilds.
+        case = case.model_copy(update={"received_at": case.recorded_at})
         stored = case.model_copy(update={"outcome": None, "check_backs": (), "warnings": ()})
         execution = case.execution
         scheduled = tuple(schedule_checkbacks(stored, horizons))
@@ -925,6 +953,10 @@ class Store:
         return {**trace, "trace_id": trace_id}
 
     def record_outcome(self, outcome: Outcome) -> Outcome:
+        with self._lock:
+            return self._record_outcome_locked(outcome)
+
+    def _record_outcome_locked(self, outcome: Outcome) -> Outcome:
         case = self._require_case(outcome.case_id)
         if outcome.known_at < outcome.settled_at:
             raise PriorError(
@@ -961,6 +993,10 @@ class Store:
         return outcome
 
     def record_rule(self, version: RuleVersion) -> RuleVersion:
+        with self._lock:
+            return self._record_rule_locked(version)
+
+    def _record_rule_locked(self, version: RuleVersion) -> RuleVersion:
         from prior.core.conditions import validate_condition
 
         validate_condition(version.condition)
@@ -986,6 +1022,10 @@ class Store:
         return version
 
     def record_subject(self, subject: Subject) -> Subject:
+        with self._lock:
+            return self._record_subject_locked(subject)
+
+    def _record_subject_locked(self, subject: Subject) -> Subject:
         if self._conn.execute("SELECT 1 FROM subjects WHERE id = ?", (subject.id,)).fetchone():
             raise PriorError("conflict", f"subject {subject.id} already exists", field="id")
         self._conn.execute(
@@ -1181,6 +1221,10 @@ class Store:
         }
 
     def append_checkback_reading(self, reading: CheckBackReading) -> None:
+        with self._lock:
+            return self._append_checkback_reading_locked(reading)
+
+    def _append_checkback_reading_locked(self, reading: CheckBackReading) -> None:
         if reading.known_at < reading.due_at:
             raise PriorError("time_order_violation", "known_at cannot be earlier than due_at", field="known_at")
         self._conn.execute(
@@ -1204,6 +1248,10 @@ class Store:
         return latest
 
     def record_execution(self, execution: Execution) -> Execution:
+        with self._lock:
+            return self._record_execution_locked(execution)
+
+    def _record_execution_locked(self, execution: Execution) -> Execution:
         self._require_case(execution.case_id)
         self._insert_execution(execution)
         self._commit()
@@ -1234,6 +1282,10 @@ class Store:
         )
 
     def append_warning(self, warning: CaseWarning) -> CaseWarning:
+        with self._lock:
+            return self._append_warning_locked(warning)
+
+    def _append_warning_locked(self, warning: CaseWarning) -> CaseWarning:
         self._require_case(warning.case_id)
         self._insert_warning(warning)
         self._commit()
@@ -1259,6 +1311,20 @@ class Store:
         return tuple(CaseWarning.model_validate_json(row["payload"]) for row in rows)
 
     def record_replay_audit(
+        self,
+        *,
+        case_id: str,
+        passed: bool,
+        replay_match: bool,
+        violations: int,
+        known_at: datetime,
+        store_version: int | None = None,
+        body: dict[str, Any] | None = None,
+    ) -> ReplayAudit:
+        with self._lock:
+            return self._record_replay_audit_locked(case_id=case_id, passed=passed, replay_match=replay_match, violations=violations, known_at=known_at, store_version=store_version, body=body)
+
+    def _record_replay_audit_locked(
         self,
         *,
         case_id: str,
@@ -1355,6 +1421,16 @@ class Store:
         known_at: datetime,
         payload: dict[str, Any],
     ) -> None:
+        with self._lock:
+            return self._record_recall_trace_locked(trace_id, case_id, known_at, payload)
+
+    def _record_recall_trace_locked(
+        self,
+        trace_id: str,
+        case_id: str,
+        known_at: datetime,
+        payload: dict[str, Any],
+    ) -> None:
         """One timeline per trace id, known when its case is known."""
         self._conn.execute(
             "INSERT OR IGNORE INTO recall_traces (trace_id, case_id, known_at, payload) VALUES (?, ?, ?, ?)",
@@ -1394,6 +1470,10 @@ class Store:
         )
 
     def record_rule_change(self, change: RuleChange) -> RuleChange:
+        with self._lock:
+            return self._record_rule_change_locked(change)
+
+    def _record_rule_change_locked(self, change: RuleChange) -> RuleChange:
         self._conn.execute(
             "INSERT OR IGNORE INTO rule_changes (id, rule_version_id, known_at, payload) VALUES (?, ?, ?, ?)",
             (
@@ -1411,6 +1491,10 @@ class Store:
         return int(row["n"])
 
     def record_agent(self, agent: Agent) -> Agent:
+        with self._lock:
+            return self._record_agent_locked(agent)
+
+    def _record_agent_locked(self, agent: Agent) -> Agent:
         """Upsert by id: naming the same agent again renames it and keeps its first `created_at`."""
         held = self.agent(agent.id)
         stored = agent if held is None else agent.model_copy(
@@ -1444,6 +1528,17 @@ class Store:
         return None if row is None else Agent.model_validate_json(row["payload"])
 
     def upsert_account(
+        self,
+        *,
+        external_id: str,
+        email: str | None,
+        name: str | None,
+        now: datetime,
+    ) -> Account:
+        with self._lock:
+            return self._upsert_account_locked(external_id=external_id, email=email, name=name, now=now)
+
+    def _upsert_account_locked(
         self,
         *,
         external_id: str,
@@ -1567,6 +1662,23 @@ class Store:
         kind: str | None = None,
         expires_at: datetime | None = None,
     ) -> tuple[ApiKey, str]:
+        with self._lock:
+            return self._issue_key_locked(name=name, env=env, scopes=scopes, agent_id=agent_id, synthetic=synthetic, now=now, secret=secret, created_by=created_by, kind=kind, expires_at=expires_at)
+
+    def _issue_key_locked(
+        self,
+        *,
+        name: str,
+        env: str,
+        scopes: tuple[str, ...],
+        agent_id: str | None,
+        synthetic: bool,
+        now: datetime,
+        secret: str | None = None,
+        created_by: KeyCreator | None = None,
+        kind: str | None = None,
+        expires_at: datetime | None = None,
+    ) -> tuple[ApiKey, str]:
         if env not in {"test", "live"}:
             raise PriorError("invalid_request", "env must be test or live", field="env")
         if kind is not None and kind not in {"user", "session", "service", "bootstrap", "guest"}:
@@ -1634,6 +1746,10 @@ class Store:
         return None if row is None else ApiKey.model_validate_json(row["payload"])
 
     def revoke_key(self, key_id: str, at: datetime) -> ApiKey:
+        with self._lock:
+            return self._revoke_key_locked(key_id, at)
+
+    def _revoke_key_locked(self, key_id: str, at: datetime) -> ApiKey:
         row = self._conn.execute("SELECT payload FROM api_keys WHERE id = ?", (key_id,)).fetchone()
         if row is None:
             raise PriorError("not_found", f"no key {key_id}", field="key_id")
@@ -1675,6 +1791,10 @@ class Store:
         return {row["key_id"]: as_utc(datetime.fromisoformat(row["last"])) for row in rows}
 
     def write_heartbeat(self, beat: Heartbeat, *, now: datetime) -> Heartbeat:
+        with self._lock:
+            return self._write_heartbeat_locked(beat, now=now)
+
+    def _write_heartbeat_locked(self, beat: Heartbeat, *, now: datetime) -> Heartbeat:
         self._conn.execute(
             """
             INSERT INTO worker_heartbeat (id, known_at, payload) VALUES ('worker', ?, ?)
@@ -1719,6 +1839,10 @@ class Store:
         return int(row["recorded"]), int(row["settled"])
 
     def write_counts(self, counts: StoreCounts) -> StoreCounts:
+        with self._lock:
+            return self._write_counts_locked(counts)
+
+    def _write_counts_locked(self, counts: StoreCounts) -> StoreCounts:
         """Record the counts the worker just took, so health can answer without touching cases."""
         self._conn.execute(
             """
@@ -1746,6 +1870,19 @@ class Store:
         )
 
     def record_api_call(
+        self,
+        *,
+        key_id: str,
+        agent_id: str | None,
+        method: str,
+        path: str,
+        status: int,
+        now: datetime,
+    ) -> ApiCall | None:
+        with self._lock:
+            return self._record_api_call_locked(key_id=key_id, agent_id=agent_id, method=method, path=path, status=status, now=now)
+
+    def _record_api_call_locked(
         self,
         *,
         key_id: str,
@@ -1798,6 +1935,10 @@ class Store:
         return tuple(found)
 
     def save_eval(self, report: EvalSummary) -> EvalSummary:
+        with self._lock:
+            return self._save_eval_locked(report)
+
+    def _save_eval_locked(self, report: EvalSummary) -> EvalSummary:
         empty = {name for name in ("series", "cases") if getattr(report, name) is None}
         self._conn.execute(
             "INSERT INTO eval_reports (id, known_at, payload) VALUES (?, ?, ?)",
@@ -1825,6 +1966,10 @@ class Store:
         return EvalSummary.model_validate_json(row["payload"])
 
     def publish_eval(self, agent_id: str, report: dict, known_at: datetime) -> None:
+        with self._lock:
+            return self._publish_eval_locked(agent_id, report, known_at)
+
+    def _publish_eval_locked(self, agent_id: str, report: dict, known_at: datetime) -> None:
         """Record the frozen public comparison for one agent. A second publish of the same agent is a no-op."""
 
         self._conn.execute(
@@ -1858,6 +2003,10 @@ class Store:
         return max(visible, key=lambda item: item.known_at)
 
     def remember_idempotency(self, key_id: str, idem_key: str, body_hash: str, status: int, response_json: str, now: datetime) -> None:
+        with self._lock:
+            return self._remember_idempotency_locked(key_id, idem_key, body_hash, status, response_json, now)
+
+    def _remember_idempotency_locked(self, key_id: str, idem_key: str, body_hash: str, status: int, response_json: str, now: datetime) -> None:
         self._conn.execute(
             """
             INSERT INTO idempotency (key_id, idem_key, body_hash, status, response_json, known_at)

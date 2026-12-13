@@ -13,7 +13,7 @@ from prior.sdk.models import new_id
 from prior.services.consolidate import MIN_EVIDENCE, consolidate
 from prior.services.gate_stats import TAKEN
 from prior.services.policy import PROCEED, SKIP, DecisionHint, decide, excess
-from prior.services.similar import Neighbour, nearest, similarity
+from prior.services.similar import RECALL_K, Neighbour, fact_weights, nearest, similarity
 from prior.store.ports import CaseStore
 
 ARMS = ("no_memory", "raw_notes", "rules_no_checkback", "prior", "shuffled")
@@ -46,6 +46,7 @@ class _Memory:
         return tuple(rule for rule in self.stored_rules if as_utc(rule.known_at) <= cutoff)
 
     def record_rule(self, rule: RuleVersion) -> RuleVersion:
+        self.stored_rules = (*self.stored_rules, rule)
         return rule
 
 
@@ -148,30 +149,11 @@ def _run_arm(
         result = consolidate(memory, now=cutoff, agent_id=agent_id, min_evidence=floor)
         for proposal in result.proposed:
             adopted.setdefault(proposal.id, proposal.model_copy(update={"status": "current"}))
-        # Adopt provisional screens too: the eval measures the shipped graded
-        # policy (size_down), so a provisional skip must reach decide().
-        for screen in result.screened:
-            if screen.rejected:
-                continue
-            pid = f"prov-{screen.handle}"
-            if pid in adopted:
-                continue
-            adopted[pid] = RuleVersion(
-                id=pid,
-                rule_id=f"rule-{screen.handle}",
-                handle=screen.handle,
-                agent_id=agent_id,
-                kind="playbook" if screen.statistic == TAKEN else "rule",
-                condition=screen.condition,
-                effect=RuleEffect(type="prefer") if screen.statistic == TAKEN else RuleEffect(type="skip"),
-                text=screen.text,
-                evidence=tuple(c.id for c in screen.evidence),
-                valid_from=cutoff,
-                known_at=cutoff,
-                status="current",
-                synthetic=all(c.synthetic for c in screen.evidence) if screen.evidence else True,
-                tier=getattr(screen, "tier", "validated"),
-            )
+        # `result.proposed` now carries accepted AND provisional rules (consolidate
+        # writes both), so the loop adopts exactly what the live store writes —
+        # nothing stronger, nothing duplicated under a second id.
+        for rule in memory.stored_rules:
+            adopted.setdefault(rule.id, rule.model_copy(update={"status": "current"}))
     return decisions
 
 
@@ -182,12 +164,18 @@ def _neighbours(
         return ()
     pool = tuple(other for other in cases if other.id != case.id and as_utc(other.decided_at) <= cutoff)
     if name == TREATMENT:
+        # Live retrieval config: RECALL_K, learned fact weights, recency — the eval
+        # measures the policy as shipped, not a historical k=3 neighbour search.
+        weights = fact_weights(pool, as_of=cutoff)
         return nearest(
             case.snapshot.facts,
             pool,
             as_of=cutoff,
+            k=RECALL_K,
             mint=case.instrument.mint,
             subject_id=case.subject_id,
+            weights=weights or None,
+            recency=True,
         )
     other = next((item for item in pool if item.id == pairing.get(case.id)), None)
     if other is None:

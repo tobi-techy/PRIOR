@@ -94,7 +94,9 @@ def retrieve(
     rules_done = time.perf_counter()
     # Neighbours are this agent's cases. A caller that already scoped visible_at is unchanged;
     # one that did not must not retrieve, or persist, another agent's case.
-    own_cases = tuple(case for case in visible.cases if case.agent_id == agent_id)
+    own_cases = tuple(
+        case for case in visible.cases if case.agent_id == agent_id and case.id not in exclude_case_ids
+    )
     weights = similar.fact_weights(own_cases, as_of=cutoff)
     neighbours = similar.nearest(
         snapshot.facts,
