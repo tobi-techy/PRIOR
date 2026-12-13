@@ -127,8 +127,18 @@ def _with_intent_horizon(case: Case, names: tuple[str, ...]) -> tuple[str, ...]:
     if not reads_intent or case.intent is None:
         return names
     intent = case.intent.horizon
-    if not intent or intent in names or horizon_delta(intent) is None:
+    if not intent or intent in names:
         return names
+    # An intent horizon the cadence cannot spell (timed names and event horizons
+    # only) can never be scheduled, yet `_primary_name` would still return it and
+    # strand the case partially_settled. Reject it here, the way an unusable
+    # cadence name is rejected above.
+    if horizon_delta(intent) is None and intent != EVENT_HORIZONS.get(case.kind):
+        raise PriorError(
+            "invalid_request",
+            f"intent horizon {intent!r} is not a horizon on a {case.kind} case; timed names read like 90m, 72h, 7d",
+            "intent.horizon",
+        )
     if len(names) + 1 > MAX_HORIZONS:
         raise PriorError(
             "invalid_horizon",

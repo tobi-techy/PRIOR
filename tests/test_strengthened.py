@@ -457,6 +457,17 @@ class ReviewRoundTests(unittest.TestCase):
         self.assertIn("72h", names)
         self.assertIn("24h", names)
 
+    def test_unspellable_intent_horizon_is_rejected(self):
+        # `Intent.horizon` is a free string, but a horizon the cadence cannot
+        # spell (e.g. "close" on a spot case) can never be scheduled while
+        # `_primary_name` still returns it — reject it at scheduling.
+        from prior.services.checkback import stated_horizons
+        from prior.core.errors import PriorError
+        c = case("sh2", WHEN, facts={"price_usd": 1.0}).model_copy(
+            update={"intent": Intent(horizon="close", target_pct=10.0, stop_pct=-5.0)})
+        with self.assertRaises(PriorError):
+            stated_horizons(c, ("24h",))
+
     def test_perp_settles_at_close_not_timed_intent(self):
         from prior.services.settle import _primary_name
         c = case("pp1", WHEN, facts={"price_usd": 1.0}, action="open_long").model_copy(
@@ -518,3 +529,38 @@ class ReviewRoundTests(unittest.TestCase):
         statuses = {v.id: v.status for v in store.memory_versions(later)}
         self.assertEqual(statuses["rv1"], "paused")
         self.assertEqual(statuses["rv1_paused"], "paused")
+
+    def test_proposal_does_not_block_resume_of_paused_live_version(self):
+        # Consolidation re-proposes a paused handle at version 1 with the same
+        # rule_id. That proposal must not supersede the paused live version:
+        # only newer *live* versions do. The paused version is the one the
+        # policy ran under, so its wins still resume it.
+        from prior.core.models import Recalled, RetrievedItem
+        d = tempfile.TemporaryDirectory(); self.addCleanup(d.cleanup)
+        store = Store(Path(d.name) / "p.db"); self.addCleanup(store.close)
+        store.record_case(case("seed", WHEN, facts={}))
+        store.record_rule(rule("rv1", WHEN, ("seed",)).model_copy(
+            update={"rule_id": "rule_R-x"}))
+        pause_at = WHEN + timedelta(days=1)
+        store.record_rule_change(RuleChange(
+            id="ch_pause", rule_version_id="rv1", change="paused",
+            at=pause_at, known_at=pause_at, synthetic=True,
+        ))
+        proposed_at = WHEN + timedelta(days=2)
+        store.record_rule(rule("rv1_reproposal", proposed_at, ("seed",)).model_copy(
+            update={"rule_id": "rule_R-x", "status": "proposed"}))
+        later = WHEN + timedelta(days=10)
+        for i in range(MIN_FIRES + 2):
+            when = later - timedelta(hours=i)
+            c = case(f"win{i}", when, facts={"price_usd": 1.0}).model_copy(update={
+                "recalled": Recalled(trace_id="tr", cutoff=when, retrieved=(
+                    RetrievedItem(type="rule", id="rv1", known_at=WHEN, matched=True),)),
+            })
+            store.record_case(c)
+            store.record_outcome(Outcome(
+                case_id=f"win{i}", version=1, settled_at=when, settled_by="manual", label="win",
+                known_at=when, status="settled", synthetic=True, inputs=(f"win{i}",),
+                attribution=Attribution(excess_return_pct=10.0, decision_return_pct=10.0),
+            ))
+        resumed = resume_passing(store, now=later, agent_id=AGENT, window=timedelta(days=30))
+        self.assertEqual({c.rule_version_id for c in resumed}, {"rv1"})
