@@ -12,6 +12,7 @@ from typing import Any, Mapping
 
 from prior.core.errors import PriorError
 from prior.core.models import Execution
+from prior.services.quote_gate import quote_warning
 from prior.store import Store
 
 # Solana signatures are base58 and always 87 or 88 characters. A shorter string is not a signature.
@@ -67,4 +68,15 @@ def append_execution(
     except (KeyError, ValueError, TypeError) as exc:
         raise PriorError("invalid_request", str(exc)) from exc
     store.record_execution(execution)
+    filled = execution.fill_price is not None
+    warning = quote_warning(
+        case_id=case_id,
+        price_usd=execution.fill_price if filled else execution.quote_price,
+        filled=filled,
+        facts=record.snapshot.facts,
+        known_at=execution.known_at,
+        synthetic=synthetic,
+    )
+    if warning is not None:
+        store.append_warning(warning)
     return execution, True
