@@ -474,7 +474,7 @@ Prior is being built in the open for the Solana **Perps and Prediction** hackath
 | Prediction-market demo path | One prediction Case recorded and scored | ✅ In the replay set and tests |
 | MCP server | `/mcp` for Claude, Cursor and Codex, ten tools incl. `prior_check` | 🟡 In review · #31 |
 
-The published comparison is the table under [Evals](#evals). On the held-out weeks, `prior` minus `no_memory` is 0 for both agents, interval [0, 0]. On the whole set the spot agent reads 0.00400947, interval [0, 0.0121243], and the prediction agent reads 0, interval [0, 0]. Every interval includes zero. The gate refused the conditions it priced, so this is not a win.
+The published comparison is the table under [Evals](#evals). On the held-out weeks, `prior` minus `no_memory` is -0.0886407 for the spot agent, interval [-0.183677, 0.0405789], and 0 for the prediction agent, interval [0, 0]. On the whole set the spot agent reads 0.139422, interval [-0.00255203, 0.360838], and the prediction agent reads 0, interval [0, 0]. Every interval includes zero. The gate refused the conditions it priced, so this is not a win.
 
 **What is not claimed.** Hosted production readiness. The API, worker and console run self-hosted and in the demo; the hosted deployment is a Fly.io path with its own secrets, not a service with an uptime commitment. Every price, volume and regime input on the spot arm is CoinGecko: `COINGECKO_API_KEY` plus a `COINGECKO_TIER` the key answers on. Without them the spot arm records no price and says so; it does not substitute a number.
 
