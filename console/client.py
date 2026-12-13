@@ -8,12 +8,23 @@ from datetime import datetime
 from typing import Any
 from urllib import error, parse, request
 
-from pydantic import TypeAdapter, ValidationError
+from pydantic import ConfigDict, TypeAdapter, ValidationError
 
 from prior.core.models import ApiKey, Case, EvalSummary, MemoryItem, Page
 from prior.core.time import format_utc
 
 AsOf = datetime | str
+
+
+class CaseRead(Case):
+    """A case as this client reads it back.
+
+    The API adds read-only blocks to the case body that the domain model does not carry (the
+    market at decision time), so a reader ignores the keys it does not model instead of failing
+    the whole read.
+    """
+
+    model_config = ConfigDict(extra="ignore", frozen=True)
 
 
 class ApiError(Exception):
@@ -33,11 +44,11 @@ class ConsoleClient:
         self.base_url = base_url.rstrip("/")
         self._timeout = timeout
 
-    def list_cases(self, *, as_of: AsOf, filters: Mapping[str, str] | None = None) -> Page[Case]:
-        return self._read(Page[Case], "/cases", as_of, filters)
+    def list_cases(self, *, as_of: AsOf, filters: Mapping[str, str] | None = None) -> Page[CaseRead]:
+        return self._read(Page[CaseRead], "/cases", as_of, filters)
 
-    def get_case(self, case_id: str, *, as_of: AsOf) -> Case:
-        return self._read(Case, f"/cases/{parse.quote(case_id, safe='')}", as_of, None)
+    def get_case(self, case_id: str, *, as_of: AsOf) -> CaseRead:
+        return self._read(CaseRead, f"/cases/{parse.quote(case_id, safe='')}", as_of, None)
 
     def list_memory(self, *, as_of: AsOf, filters: Mapping[str, str] | None = None) -> Page[MemoryItem]:
         return self._read(Page[MemoryItem], "/memory", as_of, filters)
