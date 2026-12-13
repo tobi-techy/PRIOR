@@ -1,0 +1,162 @@
+---
+title: "One demo case, end to end"
+description: "A take that lost, the rule its losses left behind, and the same facts refused seven days later, with the replay audit that proves nothing from the future was used."
+icon: "flask-conical"
+---
+
+**In short:** one command builds a store from the frozen replay set, and that store then shows the whole loop on one token: a losing take, the memory it left behind, and Prior refusing the same setup once the memory exists.
+
+Every number on this page is output from a single run against a real store. Nothing was typed in and nothing was fetched: prices, volumes and market caps are the recorded CoinGecko readings already in the replay set.
+
+## Build the store
+
+```bash
+python -m scripts.demo.e2e --db demo.db --now 2026-12-01T00:00:00Z
+```
+
+`--now` pins the clock, and that is what makes the ids here reproducible: drop it and every stamped id carries the wall clock instead.
+
+The run prints its own record as it goes:
+
+```text
+1 seed          48 replayed cases, 2 recorded, 48 settled, 12 rules
+2 skip          case_demo_skip_case_replay_spot_anonymous_cat_20261102 settled flat on the 7d path (-67.89%)
+   note         the frozen set's 24h paths are mild, so a skip on them settles flat; the label is not rewritten to dump_avoided. A live store settles its own real 24h path.
+3 consolidate   considered 48 settled cases, tried 0 candidates, proposed 0
+4 promote       the gate proposed no rule on this set, so there is nothing to promote
+   kill switch  0 rules paused on a negative rolling edge
+5 recall        hint before `proceed`, after `skip`
+```
+
+Two of those lines are not dressed up. The gate proposed nothing on this book, so the 12 rules the store starts with are the demo seed's own, distilled from the set's facts. They did not come out of a live gate run, and this page does not claim they did. What the gate does propose, and how a proposal is approved, is on [Learning](concepts/learning).
+
+## The take that lost
+
+`case_replay_spot_vine_20261123`: 100 USDC of VINE, decided `2026-11-23T00:00:00Z`.
+
+| Fact, as read at decision | Value |
+|---|---|
+| market cap | $9,105,411 |
+| 24h volume | $10,841,090 |
+| price | $0.009106 |
+| 7-day return at decision | -25.99% |
+
+It settled a loss: -2.93% against the position.
+
+Ask Prior for a hint at that moment, with memory exactly as it stood on 23 November:
+
+```bash
+python -m prior.cli recall --db demo.db --facts vine.json --agent ag_demo --as-of 2026-11-23T00:00:00Z
+```
+
+```text
+decision_hint	proceed
+```
+
+No rule fired. There was nothing yet to know.
+
+## The rule the losses left behind
+
+A week later the book holds a rule about exactly this shape:
+
+```text
+rv_R-market_cap_usd-lt-17234800_20261201T000000000000
+```
+
+| Field | Value |
+|---|---|
+| handle | `R-market_cap_usd-lt-17234800` |
+| status | `current` |
+| effect | `skip` |
+| condition | `{"all":[{"fact":"market_cap_usd","op":"<","value":17234800.0}]}` |
+| text | Skip a token whose market cap in dollars is under 17,234,800: 23 of 48 demo cases sit below that line. |
+| `known_at` | `2026-12-01T00:00:00Z` |
+| evidence | 23 cases, VINE among them |
+
+On 1 December the memory said what it did not say on 23 November. That difference is the only thing that changes below.
+
+## The same facts, decided later
+
+Same facts, same agent, a decision taken on 2 December instead:
+
+```bash
+python -m prior.cli recall --db demo.db --facts vine.json --agent ag_demo --as-of 2026-12-02T00:00:00Z
+```
+
+```text
+decision_hint	skip
+rule	R-market_cap_usd-lt-17234800	Skip a token whose market cap in dollars is under 17,234,800: 23 of 48 demo cases sit below that line.
+rule	R-return_7d_pct-le--0_37	Halve the size when 7-day return, in percent is -0.37 or lower: 23 of 48 demo cases sit at or below that line.
+rule	R-return_24h_pct-le-1_19	Halve the size when 24-hour return, in percent is 1.19 or lower: 22 of 48 demo cases sit at or below that line.
+rule	R-return_24h_pct-le--0_91	Halve the size when 24-hour return, in percent is -0.91 or lower: 12 of 48 demo cases sit at or below that line.
+rule	R-market_cap_usd-lt-10853000	Skip a token whose market cap in dollars is under 10,853,000: 11 of 48 demo cases sit below that line.
+rule	R-return_7d_pct-le--4_09	Halve the size when 7-day return, in percent is -4.09 or lower: 11 of 48 demo cases sit at or below that line.
+```
+
+That output is trimmed to the hint and the rules; the run also lists the earlier cases it read.
+
+The hint flipped from `proceed` to `skip`, and the flip is entirely the memory: the facts are identical, the only input that changed is what Prior knows. The same happens on a neighbouring loss, `case_replay_spot_dogwifjob_20261130` (market cap $2,311,343, 24h volume $807,755, settled -6.13%): `proceed` at its own cutoff, `skip` at 2 December.
+
+## A refusal settled against a real path
+
+A skip is a decision too, so the demo settles one. `case_demo_skip_case_replay_spot_anonymous_cat_20261102` is marked `synthetic: true` in the store and labelled as such in the console: the action was chosen for the demo, the prices are not.
+
+| | |
+|---|---|
+| entry, 2 Nov 2026 | 0.03647416873059904 |
+| 7-day reading, 9 Nov 2026 | 0.011712150993387443 |
+| move | -67.89% |
+| settled label | `flat` |
+
+That last row is worth reading twice, because it is the honest one. A skip has no position to mark against, so it settles on its own horizons, and the frozen set's 24h paths are mild. The label stays `flat`; the run says so in its own note rather than rewriting the label to look better. The 7-day path behind the note is real recorded data, from `api.coingecko.com/api/v3/coins/anonymous-cat/market_chart/range`, and the reading carries its source and `known_at` in the store.
+
+## The audit
+
+The claim this page makes is that the 23 November recall knew nothing from 1 December. Audit it:
+
+```bash
+python -m prior.cli replay --db demo.db case_replay_spot_vine_20261123 --audit
+```
+
+```text
+passed	true
+replay_match	true
+cutoff	2026-11-23T00:00:00Z
+max_known_at	2026-11-23T00:00:00Z
+objects_touched	1
+violations	0
+excluded_as_future	outcomes	48	rule_versions	12	cases	45
+```
+
+All 12 rule versions, including the market-cap rule this page is about, are listed as excluded-as-future: they existed later and were hidden. The whole store is swept the same way, every cutoff:
+
+```bash
+python -m prior.cli leak-test --db demo.db
+```
+
+```text
+passed	true
+cutoffs_checked	53
+violations	0
+```
+
+## What is real here
+
+| Piece | Where it comes from |
+|---|---|
+| Prices, volume, market cap, returns | The recorded CoinGecko readings in the frozen replay set |
+| The 48 cases and their settlements | Replayed from that set, ids deterministic under `--now` |
+| The 12 rules | Distilled by the demo seed from the same 48 cases' facts |
+| The skip case | Synthetic action, clearly marked, on a real recorded price path |
+| Times and cutoffs | Recorded values; nothing generated |
+
+The ids to look up in the console or the store:
+
+```text
+case_replay_spot_vine_20261123
+case_replay_spot_dogwifjob_20261130
+case_demo_skip_case_replay_spot_anonymous_cat_20261102
+rv_R-market_cap_usd-lt-17234800_20261201T000000000000
+```
+
+Data by CoinGecko API.

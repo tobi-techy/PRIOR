@@ -32,7 +32,7 @@ from prior.core.models import RuleChange, RuleVersion
 from prior.core.time import as_utc
 from prior.demo.seed import DEMO_AGENT, DEMO_DATASET, DEMO_FIXTURE, _write_replay_case, seed
 from prior.recall import recall
-from prior.sdk.time import utc_now
+from prior.sdk.time import parse_cutoff, utc_now
 from prior.services.consolidate import consolidate
 from prior.services.killswitch import pause_failing
 from prior.store.sqlite import Store
@@ -45,7 +45,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     dataset = Path(args.dataset)
     fixture = Path(args.fixture)
-    clock = as_utc(args.now) if args.now else utc_now()
+    clock = parse_cutoff(args.now) if args.now else utc_now()
     temporary = tempfile.TemporaryDirectory(prefix="prior-e2e-") if args.db is None else None
     path = Path(args.db) if args.db else Path(temporary.name) / "demo.db"  # type: ignore[union-attr]
     store = Store(path)
