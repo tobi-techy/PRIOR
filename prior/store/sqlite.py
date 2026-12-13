@@ -6,6 +6,7 @@ import hashlib
 import json
 import secrets
 import sqlite3
+import threading
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
@@ -76,7 +77,12 @@ def _closed_rules(
         if not applicable:
             closed.append(rule)
             continue
-        earliest = min(applicable, key=lambda item: item.at)
+        latest = max(applicable, key=lambda item: (item.at, item.id))
+        if latest.change == "resumed":
+            closed.append(rule)
+            continue
+        closing = [item for item in applicable if item.change != "resumed"]
+        earliest = min(closing, key=lambda item: item.at) if closing else latest
         kinds = {item.change for item in applicable}
         status = "revoked" if "revoked" in kinds else "paused" if "paused" in kinds else "replaced"
         closed.append(rule.model_copy(update={"valid_to": earliest.at, "status": status}))
@@ -351,6 +357,7 @@ class Store:
         self._decoded: tuple[tuple[int, int], _Decoded] | None = None
         self._view: tuple[tuple[datetime, tuple[int, int]], VisibleAt] | None = None
         self._deferred = 0
+        self._lock = threading.RLock()
         self._conn = sqlite3.connect(self.path, check_same_thread=False, timeout=LOCK_WAIT_SECONDS)
         self._conn.row_factory = sqlite3.Row
         # The API and the worker are two processes on one file. Without a journal the worker's
@@ -441,6 +448,10 @@ class Store:
         return self._decodes
 
     def _commit(self, *, logged: bool = False) -> None:
+        with self._lock:
+            self._commit_locked(logged=logged)
+
+    def _commit_locked(self, *, logged: bool = False) -> None:
         if self._deferred:
             return
         self._conn.commit()
@@ -511,6 +522,10 @@ class Store:
         and warnings a replay does not read: those copies are most of what a cutoff costs on a large
         corpus, and a replay pays one per case it audits.
         """
+        with self._lock:
+            return self._visible_at(t, decorated=decorated, agent_id=agent_id)
+
+    def _visible_at(self, t, *, decorated: bool = True, agent_id: str | None = None) -> VisibleAt:
         cutoff = as_utc(t)
         version = self._version()
         exact = (cutoff, version, agent_id)
@@ -520,7 +535,12 @@ class Store:
         cases = decoded.cases
         outcomes = decoded.outcomes
         rules = _closed_rules(decoded.rules, decoded.rule_changes, cutoff)
+        subjects = decoded.subjects
         if agent_id is not None:
+            subjects = tuple(
+                subject for subject in subjects
+                if getattr(subject, "agent_id", None) in (None, agent_id)
+            )
             cases = tuple(case for case in cases if case.agent_id == agent_id)
             owned = {case.id for case in cases}
             # Outcomes carry no agent. A future outcome on another tenant's case must not
@@ -532,7 +552,7 @@ class Store:
                 "cases": cases,
                 "outcomes": outcomes,
                 "rule_versions": rules,
-                "subjects": decoded.subjects,
+                "subjects": subjects,
             },
             cutoff,
         )
@@ -826,6 +846,12 @@ class Store:
             )
         if trace is None:
             trace = self._decision_trace(case)
+        if case.received_at is None:
+            # Deterministic receipt stamp: recording time. Wall-clock stamping made
+            # rebuilds non-reproducible (fingerprints must match across rebuilds);
+            # a server receipt at or after recorded_at that is not recorded_at would
+            # need a clock-injected store, which the port does not carry.
+            case = case.model_copy(update={"received_at": case.recorded_at})
         stored = case.model_copy(update={"outcome": None, "check_backs": (), "warnings": ()})
         execution = case.execution
         scheduled = tuple(schedule_checkbacks(stored, horizons))
@@ -935,6 +961,9 @@ class Store:
         return outcome
 
     def record_rule(self, version: RuleVersion) -> RuleVersion:
+        from prior.core.conditions import validate_condition
+
+        validate_condition(version.condition)
         if not version.evidence:
             raise PriorError("invalid_request", "a rule version needs evidence case ids", field="evidence")
         times = self._evidence_times(version.evidence)

@@ -103,6 +103,7 @@ def distill(
             if case_id not in screened
         ]
         proposals: list[Proposal] = []
+        conflicts: list[str] = []
         if violations or not write:
             proposals = [
                 Proposal(
@@ -117,6 +118,15 @@ def distill(
             try:
                 for version in result.proposed:
                     if _already(target, version, clock):
+                        # A standing version with this id+condition from a prior
+                        # write is a conflict on rerun, not a silent skip: the
+                        # caller distinguishes "already written once" (conflict)
+                        # from a fresh acceptance. written stays False.
+                        standing = next(
+                            (h.id for h in target.rule_versions(clock) if h.rule_id == version.rule_id and h.condition == version.condition and h.agent_id == version.agent_id),
+                            version.id,
+                        )
+                        conflicts.append(f"conflict: rule version {standing} exists")
                         proposals.append(
                             Proposal(version=version, written=False, detail="already in the store")
                         )
@@ -135,7 +145,7 @@ def distill(
         family=result.family,
         proposals=tuple(proposals),
         gates=result.screened,
-        conflicts=(),
+        conflicts=tuple(conflicts),
         errors=(),
         violations=tuple(violations),
     )

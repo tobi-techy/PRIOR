@@ -545,6 +545,14 @@ Raw PnL punishes the agent for market-wide moves it couldn't control. Prior scor
 **What does "time-honest" really mean?**
 For any past decision you can prove which memory it used, and that all of it existed before the decision. Run `prior replay <case> --audit` and check.
 
+**What changed in the strengthened build (13 Dec 2026)?**
+- Attribution now grades decisions: `luck_flag` is computed from intent vs excess (good/bad decision × good/bad outcome) and `decision_quality` reflects it, so consolidation can down-weight lucky losses instead of treating every win as skill.
+- The learning gate is tiered: a candidate failing only soft statistical reasons (interval, effective-n, holdout) surfaces as a **provisional** rule that advises `size_down` (0.5) rather than vanishing, with a 30-day review date and 90-day expiry. Validated rules still skip outright; blanket/evidence/text/FDR failures stay rejected. Prediction candidates whose skipped excess is identically zero are screened on a **Brier edge** (worse-than-coin calibration) instead of a constant.
+- Candidate search is broader but guarded: facts present in ≥80% of the tuning book (not only fully-covered books), bool/regime facts (`regime_low_liquidity == true`) when they add a distinct majority set, and depth-2 conjunctions only when strictly purer than both parents and needed to clear the evidence floor — existing family counts on covered books are unchanged.
+- Retrieval weights facts by loss-vs-win separation learned from the agent's own settled cases and decays old neighbours (30-day half-life); recall returns up to 12 neighbours with tier, regime tags, screen stats and evidence counts.
+- Settlement honours the case's intent horizon, per-case skip thresholds (diagnostics or facts, spec defaults otherwise), keeps every horizon in `price_path`, and passes perp funding through.
+- The store is thread-safe (one lock around reads/writes on the shared connection), stamps a deterministic `received_at` at record time, scopes subjects by agent, validates every rule condition at write, and the kill switch can **resume** a paused rule once its rolling edge turns passing again (`change="resumed"`). The local SDK `list_cases` accepts optional `limit`/`cursor` paging.
+
 **Can a rule go live by itself?**
 No. Consolidation only proposes. A person promotes, and any rule can be paused or revoked at any time.
 

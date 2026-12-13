@@ -10,6 +10,9 @@ from prior.core.models import Case
 from prior.core.time import as_utc, format_utc
 
 SIMILARITY_FLOOR = 0.5
+DEFAULT_K = 3
+RECALL_K = 12
+RECENCY_HALFLIFE_DAYS = 30.0
 
 
 @dataclass(frozen=True)
@@ -47,7 +50,7 @@ def _closeness(left: float, right: float) -> float:
     return max(0.0, 1.0 - abs(left - right) / scale)
 
 
-def similarity(facts: dict[str, Any], other: dict[str, Any]) -> float:
+def similarity(facts: dict[str, Any], other: dict[str, Any], weights: dict[str, float] | None = None) -> float:
     """Shared non-price numeric facts, each weighted by how close its two values are.
 
     A fact the two cases share scores `1 - |a - b| / (|a| + |b|)`: 1.0 when the values
@@ -55,14 +58,68 @@ def similarity(facts: dict[str, Any], other: dict[str, Any]) -> float:
     and divided by the union of numeric keys, so a fact only one side carries still
     dilutes the score, and two cases agreeing on every shared value score 1.0 as the
     plain Jaccard overlap did. Zero when either side has no numeric fact.
+
+    `weights` (per-fact multipliers, e.g. learned from gate importance) scale both the
+    numerator and the denominator, so unweighted callers keep the historical score exactly.
     """
     left = _numbers(facts)
     right = _numbers(other)
     if not left or not right:
         return 0.0
     shared = left.keys() & right.keys()
+    if weights:
+        closeness = sum(weights.get(key, 1.0) * _closeness(left[key], right[key]) for key in shared)
+        union_mass = sum(weights.get(key, 1.0) for key in (left.keys() | right.keys()))
+        return closeness / union_mass if union_mass > 0 else 0.0
     closeness = sum(_closeness(left[key], right[key]) for key in shared)
     return closeness / len(left.keys() | right.keys())
+
+
+def fact_weights(cases: tuple[Case, ...], *, as_of: datetime) -> dict[str, float]:
+    """Per-fact weights from how strongly each fact separated losses from wins in settled cases.
+
+    For each numeric non-price fact, the absolute difference between its mean on settled
+    losses and settled wins, scaled by the pooled spread, clamped to [0.25, 4]. Facts that
+    never separated anything stay at 1.0; with fewer than two settled cases on either side
+    every fact is 1.0. Pure function of the settled view — deterministic, no clock reads.
+    """
+    cutoff = as_utc(as_of)
+    losses: dict[str, list[float]] = {}
+    wins: dict[str, list[float]] = {}
+    for case in cases:
+        outcome = case.outcome
+        if outcome is None or getattr(outcome, "status", None) != "settled":
+            continue
+        if as_utc(getattr(outcome, "known_at", case.known_at)) > cutoff:
+            continue
+        label = getattr(outcome, "label", None)
+        bucket = losses if label in ("loss", "rug", "dump_avoided") else wins if label in ("win", "resolved_yes") else None
+        if bucket is None:
+            continue
+        for key, value in _numbers(case.snapshot.facts).items():
+            bucket.setdefault(key, []).append(value)
+    if not losses or not wins:
+        return {}
+    weights: dict[str, float] = {}
+    for key in sorted(set(losses) | set(wins)):
+        lo, wi = losses.get(key, []), wins.get(key, [])
+        if len(lo) < 2 or len(wi) < 2:
+            continue
+        mean_lo = sum(lo) / len(lo)
+        mean_wi = sum(wi) / len(wi)
+        pooled = (sum(abs(v - mean_lo) for v in lo) + sum(abs(v - mean_wi) for v in wi)) / (len(lo) + len(wi))
+        scale = pooled if pooled > 0 else (abs(mean_lo) + abs(mean_wi)) / 2.0
+        if scale <= 0:
+            continue
+        separation = abs(mean_lo - mean_wi) / scale
+        weights[key] = min(4.0, max(0.25, 1.0 + separation))
+    return weights
+
+
+def _recency(case: Case, cutoff: datetime) -> float:
+    """Exponential recency weight, halving every RECENCY_HALFLIFE_DAYS before the cutoff."""
+    age_days = max(0.0, (cutoff - as_utc(case.decided_at)).total_seconds() / 86400.0)
+    return 0.5 ** (age_days / RECENCY_HALFLIFE_DAYS)
 
 
 def nearest(
@@ -70,12 +127,19 @@ def nearest(
     cases: tuple[Case, ...],
     *,
     as_of: datetime,
-    k: int = 3,
+    k: int = DEFAULT_K,
     mint: str | None = None,
     subject_id: str | None = None,
     exclude_ids: tuple[str, ...] = (),
+    weights: dict[str, float] | None = None,
+    recency: bool = False,
 ) -> tuple[Neighbour, ...]:
-    """Cases knowable at as_of that share enough of facts. Deterministic order."""
+    """Cases knowable at as_of that share enough of facts. Deterministic order.
+
+    With `recency`, ranking is by similarity discounted by a 30-day half-life on
+    `decided_at`; the stored `similarity` stays the raw closeness either way. Callers
+    that pass no weights and no recency keep the historical ranking byte for byte.
+    """
     cutoff = as_utc(as_of)
     excluded = set(exclude_ids)
     found: list[Neighbour] = []
@@ -92,11 +156,14 @@ def nearest(
             continue
         if subject_id is not None and case.subject_id not in (None, subject_id):
             continue
-        score = similarity(facts, case.snapshot.facts)
+        score = similarity(facts, case.snapshot.facts, weights)
         if score < SIMILARITY_FLOOR:
             continue
         found.append(Neighbour(case=case, similarity=score))
-    found.sort(key=lambda item: (-item.similarity, item.case.id))
+    if recency:
+        found.sort(key=lambda item: (-(item.similarity * _recency(item.case, cutoff)), -item.similarity, item.case.id))
+    else:
+        found.sort(key=lambda item: (-item.similarity, item.case.id))
     return tuple(found[: max(k, 0)])
 
 
@@ -108,6 +175,7 @@ def _summary(neighbour: Neighbour) -> dict[str, Any]:
     case = neighbour.case
     outcome = case.outcome
     settled = outcome is not None and getattr(outcome, "status", None) == "settled"
+    attribution = getattr(outcome, "attribution", None) if settled else None
     return {
         "id": case.id,
         "symbol": case.instrument.symbol,
@@ -115,4 +183,7 @@ def _summary(neighbour: Neighbour) -> dict[str, Any]:
         "pnl_pct": getattr(outcome, "pnl_pct", None) if settled else None,
         "similarity": neighbour.similarity,
         "known_at": format_utc(as_utc(getattr(outcome, "known_at", None) or case.known_at)),
+        "excess_pct": getattr(attribution, "excess_return_pct", None) if attribution is not None else None,
+        "decision_quality": getattr(attribution, "decision_quality", None) if attribution is not None else None,
+        "decided_at": format_utc(as_utc(case.decided_at)),
     }

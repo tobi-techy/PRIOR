@@ -9,13 +9,14 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any
 
 from prior.core.conditions import matches
 from prior.core.models import Case, RuleEffect, RuleScreen, RuleVersion
 from prior.core.time import as_utc
 from prior.services.gate_stats import (
+    BRIER_EDGE,
     FDR_Q,
     MIN_EVIDENCE,
     SKIPPED,
@@ -131,6 +132,10 @@ def consolidate(
             if matches(hypothesis.condition, case.snapshot.facts, case.decided_at)
         )
         statistic = SKIPPED if hypothesis.side == _UNDER else TAKEN
+        if statistic == SKIPPED and evidence and all(c.kind == "prediction" for c in evidence):
+            from prior.services.gate_stats import _brier_value as _bv, skipped_excess as _se
+            if all((_se(c) or 0.0) == 0.0 for c in evidence) and any(_bv(c) is not None for c in evidence):
+                statistic = BRIER_EDGE
         family += 1
         gate.consider(
             hypothesis.condition,
@@ -172,8 +177,45 @@ def consolidate(
     )
 
 
+def _condition_key(condition: dict[str, Any], kind: str) -> tuple[Any, ...]:
+    leaves = tuple(sorted(
+        (str(leaf.get("fact")), str(leaf.get("op")), repr(leaf.get("value")))
+        for leaf in _cited_leaves(condition)
+    ))
+    return (kind, leaves)
+
+
+def _cited_leaves(condition: dict[str, Any]) -> tuple[dict[str, Any], ...]:
+    found: list[dict[str, Any]] = []
+    def walk(node: Any) -> None:
+        if not isinstance(node, dict):
+            return
+        if "fact" in node:
+            found.append(node)
+        for key in ("all", "any"):
+            parts = node.get(key)
+            if isinstance(parts, list):
+                for part in parts:
+                    walk(part)
+        if isinstance(node.get("not"), dict):
+            walk(node["not"])
+    walk(condition)
+    return tuple(found)
+
+
+def _regime_tags(evidence: tuple[Case, ...]) -> tuple[str, ...]:
+    tags: list[str] = []
+    for case in evidence:
+        for name, value in case.snapshot.facts.items():
+            if name.startswith("regime_") and (value is True or value == 1) and name[7:] not in tags:
+                tags.append(name[7:])
+    return tuple(sorted(tags))
+
+
 def _write(store: CaseStore, screen: Screen, clock: datetime, agent_id: str) -> RuleVersion:
     evidence = tuple(case.id for case in screen.evidence)
+    tier = getattr(screen, "tier", "validated")
+    provisional = tier == "provisional"
     takes = screen.statistic == TAKEN
     version = RuleVersion(
         id=f"rv_{screen.handle}_{clock.strftime('%Y%m%dT%H%M%S%f')}",
@@ -191,6 +233,13 @@ def _write(store: CaseStore, screen: Screen, clock: datetime, agent_id: str) -> 
         inputs=evidence,
         synthetic=all(case.synthetic for case in screen.evidence),
         screen=RuleScreen.of(screen),
+        tier=tier,  # type: ignore[arg-type]
+        review_at=clock + timedelta(days=30) if provisional else None,
+        expires_at=clock + timedelta(days=90) if provisional else None,
+        regime_tags=_regime_tags(screen.evidence),
+        inputs_versions=tuple(
+            f"{case.id}#{getattr(case.outcome, 'version', 1)}" for case in screen.evidence
+        ),
     )
     store.record_rule(version)
     return version
@@ -264,6 +313,8 @@ def _conditions(
         cut = _best_cut(levels, ordered, side=_UNDER, min_evidence=min_evidence)
         if cut is not None:
             register({"all": [{"fact": fact, "op": cut[1], "value": cut[0]}]}, _UNDER)
+    _bool_candidates(tuning, considered, sides, register, fired_sets, min_evidence)
+    _conjunctions(tuning, considered, sides, hypotheses, fired_sets, register, min_evidence)
     return tuple(hypotheses)
 
 
@@ -306,19 +357,113 @@ def _best_cut(
     return best[1], best[2]
 
 
-def _numeric_facts(book: tuple[Case, ...]) -> tuple[str, ...]:
-    """The facts every case in the tuning book answers with a number."""
+def _numeric_facts(book: tuple[Case, ...], min_evidence: int = MIN_EVIDENCE) -> tuple[str, ...]:
+    """Facts answered with a number by at least 80% of the tuning book (and >= min_evidence cases).
 
-    names = set(book[0].snapshot.facts)
-    for case in book[1:]:
-        names &= set(case.snapshot.facts)
-    return tuple(
-        sorted(
-            name
-            for name in names
-            if all(_number(case.snapshot.facts.get(name)) is not None for case in book)
-        )
-    )
+    On a fully-covered book this is exactly the historical intersection. Cases missing the
+    fact simply do not match the leaf, so no case is fabricated into evidence.
+    """
+
+    if not book:
+        return ()
+    names: set[str] = set()
+    for case in book:
+        names |= set(case.snapshot.facts)
+    floor = max(min_evidence, int(0.8 * len(book) + 0.999))
+    found = []
+    for name in names:
+        count = sum(1 for case in book if _number(case.snapshot.facts.get(name)) is not None)
+        if count >= floor:
+            found.append(name)
+    return tuple(sorted(found))
+
+
+def _bool_candidates(tuning, considered, sides, register, fired_sets, min_evidence) -> None:
+    """Bool/regime facts (`regime_low_liquidity == true`) whose fired set is majority one side.
+
+    Only registered when fired cases reach min_evidence over `considered` and a strict
+    majority belong to one side and the fired set is new (register dedupes). On books
+    with no bool/regime facts this adds nothing, preserving historical families.
+    """
+
+    names: set[str] = set()
+    for case in tuning:
+        for name, value in case.snapshot.facts.items():
+            if isinstance(value, bool) or name.startswith("regime_"):
+                names.add(name)
+    for name in sorted(names):
+        for wanted, op in ((True, "=="), (False, "==")):
+            fired = [c for c in considered if c.snapshot.facts.get(name) is wanted or c.snapshot.facts.get(name) == wanted]
+            if len(fired) < min_evidence:
+                continue
+            under_n = sum(1 for c in fired if sides.get(c.id))
+            over_n = len(fired) - under_n
+            if max(under_n, over_n) <= min(under_n, over_n):
+                continue
+            fired_ids = frozenset(c.id for c in fired)
+            # Skip a bool/regime cut that is 80% contained in an already-registered
+            # numeric cut: regime tags are derived from those same numbers, so such
+            # a candidate restates a hypothesis rather than adding one.
+            if any(len(fired_ids & existing) >= 0.8 * min(len(fired_ids), len(existing)) for existing in fired_sets):
+                continue
+            side = _UNDER if under_n > over_n else _OVER
+            truthy = name.startswith("regime_") or isinstance(fired[0].snapshot.facts.get(name), bool)
+            value: Any = wanted if truthy else wanted
+            register({"all": [{"fact": name, "op": op, "value": value}]}, side)
+
+
+def _conjunctions(tuning, considered, sides, hypotheses, fired_sets, register, min_evidence) -> None:
+    """Depth-2 `all` of two registered single-fact leaves, only when strictly purer.
+
+    A conjunction is registered only if its fired set is a strict subset of at least
+    one parent's and its majority side share strictly exceeds both parents' shares,
+    so existing single-leaf families (and their exact counts) are untouched when no
+    strictly-purer conjunction exists.
+    """
+
+    def share(ids: frozenset) -> tuple[str, float]:
+        if not ids:
+            return ("", 0.0)
+        under_n = sum(1 for i in ids if sides.get(i))
+        share_under = under_n / len(ids)
+        return (_UNDER, share_under) if share_under >= 0.5 else (_OVER, 1.0 - share_under)
+
+    singles = list(hypotheses)
+    leaves: list[tuple[dict, str, frozenset]] = []
+    for hyp in singles:
+        leaf = _leaf(hyp.condition)
+        if leaf is None:
+            continue
+        fired = frozenset(c.id for c in considered if matches(hyp.condition, c.snapshot.facts, c.decided_at))
+        leaves.append((leaf, hyp.side, fired))
+    for i in range(len(leaves)):
+        for j in range(i + 1, len(leaves)):
+            leaf_a, _, fired_a = leaves[i]
+            leaf_b, _, fired_b = leaves[j]
+            if leaf_a.get("fact") == leaf_b.get("fact"):
+                continue
+            both = fired_a & fired_b
+            if len(both) < min_evidence or both in fired_sets or not both:
+                continue
+            if both == fired_a or both == fired_b:
+                continue
+            side_both, share_both = share(both)
+            _, share_a = share(fired_a)
+            _, share_b = share(fired_b)
+            if not share_both > max(share_a, share_b):
+                continue
+            # A conjunction only enters the family when at least one parent ALONE
+            # could not clear the evidence floor on its majority side — i.e. the
+            # narrower hypothesis is needed to see the pattern at all. When both
+            # parents already fire a pass-sized pure set, the conjunction is an
+            # incidental refinement and stays out (preserving historical families).
+            def _side_count(ids, side):
+                return sum(1 for i in ids if (sides.get(i) or False) == (side == _UNDER))
+            if _side_count(fired_a, side_both) >= min_evidence and _side_count(fired_b, side_both) >= min_evidence:
+                continue
+            if len(both) < min_evidence:
+                continue
+            register({"all": [dict(leaf_a), dict(leaf_b)]}, side_both)
 
 
 def _handle(condition: dict[str, Any], *, playbook: bool = False) -> str:

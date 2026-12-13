@@ -64,7 +64,8 @@ def attribute(
         held = 0.0 if case.action == "skip" else decision_return
         if held is not None:
             excess = held - benchmark_return
-    quality = None if excess is None else max(-1.0, min(1.0, excess / 100.0))
+    intent_met = _intent_met(case, primary, entry=entry_price, path=path)
+    quality = _quality(excess, intent_met)
     skipped = -benchmark_return if case.action == "skip" and benchmark_return is not None else None
     return Attribution(
         benchmark=benchmark_name,
@@ -72,14 +73,44 @@ def attribute(
         excess_return_pct=excess,
         execution_cost_pct=_execution_cost(case),
         decision_return_pct=decision_return,
-        intent_met=_intent_met(case, primary, entry=entry_price, path=path),
-        luck_flag="unclear",
+        intent_met=intent_met,
+        luck_flag=_luck(excess, intent_met, case.action),
         decision_quality=quality,
         refused_by=refused_by,
         refusal_evidence=refusal_evidence,
         counterfactual_pct=skipped,
         screen_margins=screen_margins or {},
     )
+
+
+def _quality(excess: float | None, intent_met: bool | None) -> float | None:
+    """Decision quality in [-1, 1]: excess return, halved when intent disagrees.
+
+    Pure excess made luck indistinguishable from a good decision. When the runner measured
+    whether the move the case meant to make happened, agreement keeps the score and
+    disagreement halves it toward zero — that disagreement is the luck the gate down-weights.
+    """
+    if excess is None:
+        return None
+    score = max(-1.0, min(1.0, excess / 100.0))
+    if intent_met is None:
+        return score
+    agrees = (score > 0) == intent_met or score == 0.0
+    return score if agrees else score * 0.5
+
+
+def _luck(excess: float | None, intent_met: bool | None, action: str) -> str:
+    """Intent met with negative excess is a good decision with a bad outcome, and the mirror.
+
+    `unclear` when intent was never measured, excess is absent/zero, or the case is a skip
+    (a skip has no position to be lucky with). Never guessed."""
+    if intent_met is None or excess is None or excess == 0.0 or action == "skip":
+        return "unclear"
+    if intent_met and excess < 0:
+        return "good_decision_bad_outcome"
+    if not intent_met and excess > 0:
+        return "bad_decision_good_outcome"
+    return "consistent" if (excess > 0) == intent_met else "unclear"
 
 
 def _intent_met(

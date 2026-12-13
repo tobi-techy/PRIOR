@@ -77,7 +77,26 @@ class SpinePort:
         rows = [row.model_dump(mode="json") for row in self._spine.cases(cutoff) if _listed(row, query)]
         for row in rows:
             _stamp_trace(row)
-        return {"trace_id": new_id("tr"), "cases": rows, "next_cursor": None}
+        # Optional pagination: ?limit=N&cursor=<offset>. Absent limit returns all rows
+        # (historical behaviour); a cursor past the end returns an empty page.
+        limit_raw = query.get("limit")
+        if limit_raw is None:
+            return {"trace_id": new_id("tr"), "cases": rows, "next_cursor": None}
+        try:
+            limit = max(0, int(limit_raw))
+        except (TypeError, ValueError):
+            raise PriorValidationError("limit must be an integer")
+        cursor_raw = query.get("cursor")
+        offset = 0
+        if cursor_raw not in (None, ""):
+            try:
+                offset = max(0, int(cursor_raw))
+            except (TypeError, ValueError):
+                raise PriorValidationError("cursor must be an integer offset")
+        page = rows[offset : offset + limit] if limit else rows[offset:]
+        next_offset = offset + len(page)
+        next_cursor = str(next_offset) if limit and next_offset < len(rows) else None
+        return {"trace_id": new_id("tr"), "cases": page, "next_cursor": next_cursor, "total": len(rows)}
 
     def get_case(self, case_id: str, query: dict[str, Any]) -> dict[str, Any]:
         cutoff = _when(query["as_of"]) if query.get("as_of") else utc_now()

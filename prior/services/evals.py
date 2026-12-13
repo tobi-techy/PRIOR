@@ -7,10 +7,11 @@ from dataclasses import dataclass, field
 from datetime import date, datetime
 from random import Random
 
-from prior.core.models import ArmSummary, Case, EvalDaySeries, EvalSummary, RuleVersion
+from prior.core.models import ArmSummary, Case, EvalDaySeries, EvalSummary, RuleEffect, RuleVersion
 from prior.core.time import as_utc
 from prior.sdk.models import new_id
 from prior.services.consolidate import MIN_EVIDENCE, consolidate
+from prior.services.gate_stats import TAKEN
 from prior.services.policy import PROCEED, SKIP, DecisionHint, decide, excess
 from prior.services.similar import Neighbour, nearest, similarity
 from prior.store.ports import CaseStore
@@ -147,6 +148,30 @@ def _run_arm(
         result = consolidate(memory, now=cutoff, agent_id=agent_id, min_evidence=floor)
         for proposal in result.proposed:
             adopted.setdefault(proposal.id, proposal.model_copy(update={"status": "current"}))
+        # Adopt provisional screens too: the eval measures the shipped graded
+        # policy (size_down), so a provisional skip must reach decide().
+        for screen in result.screened:
+            if screen.rejected:
+                continue
+            pid = f"prov-{screen.handle}"
+            if pid in adopted:
+                continue
+            adopted[pid] = RuleVersion(
+                id=pid,
+                rule_id=f"rule-{screen.handle}",
+                handle=screen.handle,
+                agent_id=agent_id,
+                kind="playbook" if screen.statistic == TAKEN else "rule",
+                condition=screen.condition,
+                effect=RuleEffect(type="prefer") if screen.statistic == TAKEN else RuleEffect(type="skip"),
+                text=screen.text,
+                evidence=tuple(c.id for c in screen.evidence),
+                valid_from=cutoff,
+                known_at=cutoff,
+                status="current",
+                synthetic=all(c.synthetic for c in screen.evidence) if screen.evidence else True,
+                tier=getattr(screen, "tier", "validated"),
+            )
     return decisions
 
 

@@ -63,7 +63,8 @@ LUCK_WEIGHT = 0.5
 REALIZED = "realized"
 SKIPPED = "skipped"
 TAKEN = "taken"
-STATISTICS = (REALIZED, SKIPPED, TAKEN)
+BRIER_EDGE = "brier_edge"
+STATISTICS = (REALIZED, SKIPPED, TAKEN, BRIER_EDGE)
 BLANKET_FRACTION = 0.8
 LUCKY = ("good_decision_bad_outcome", "bad_decision_good_outcome")
 
@@ -114,10 +115,11 @@ class Screen:
     statistic: str = REALIZED
     realized: Stats | None = None
     counterfactual: Stats | None = None
+    tier: str = "validated"
 
     @property
     def accepted(self) -> bool:
-        return not self.rejected
+        return not self.rejected and self.tier == "validated"
 
 
 @dataclass(frozen=True)
@@ -224,9 +226,33 @@ def skipped_excess(case: Case) -> float | None:
     return -float(benchmark)
 
 
+def _brier_value(case: Case) -> float | None:
+    """The case's Brier score, from the outcome when kept, else from its stated probability."""
+    outcome = case.outcome
+    if outcome is None:
+        return None
+    kept = getattr(outcome, "brier", None)
+    if isinstance(kept, (int, float)) and not isinstance(kept, bool):
+        return float(kept)
+    label = getattr(outcome, "label", None)
+    if label not in ("resolved_yes", "resolved_no"):
+        return None
+    raw = case.size.probability if case.size is not None else None
+    if raw is None:
+        raw = case.snapshot.facts.get("implied_probability")
+    if isinstance(raw, bool) or not isinstance(raw, (int, float)):
+        return None
+    probability = min(1.0, max(0.0, float(raw)))
+    actual = 1.0 if label == "resolved_yes" else 0.0
+    return (probability - actual) ** 2
+
+
 def _edge(case: Case, statistic: str) -> float | None:
     if statistic == SKIPPED:
         return skipped_excess(case)
+    if statistic == BRIER_EDGE:
+        brier = _brier_value(case)
+        return None if brier is None else brier - 0.25
     return _excess(case)
 
 
@@ -475,7 +501,10 @@ class Gate:
             for index, q_value in zip(family, q_values):
                 screen = screens[index]
                 if q_value > self.fdr_q:
-                    screens[index] = replace(screen, q_value=q_value, rejected=screen.rejected + ("fdr",))
+                    # FDR failure is hard: a provisional candidate that fails the
+                    # correction becomes rejected outright (tier back to validated
+                    # semantics so accepted() stays False and no provisional leaks).
+                    screens[index] = replace(screen, q_value=q_value, rejected=screen.rejected + ("fdr",), tier="validated")
                 else:
                     screens[index] = replace(screen, q_value=q_value)
         return tuple(screens)
@@ -562,6 +591,15 @@ class Gate:
                 and claims_edge(in_holdout.mean_edge, statistic) != claims_edge(found.mean_edge, statistic)
             ):
                 rejected.append("holdout_sign")
+        # Tiered promotion: a family candidate failing ONLY soft statistical reasons
+        # (interval/n_effective/no_holdout/holdout_coverage/holdout_sign) is surfaced
+        # provisional (advises size_down) instead of vanishing. Hard reasons
+        # (blanket, evidence, undoing, text) stay rejected. FDR in _screen_all still applies.
+        soft_reasons = ("n_effective", "holdout_sign")
+        tier = "validated"
+        if candidate.family and rejected and all(reason in soft_reasons for reason in rejected):
+            tier = "provisional"
+            rejected = []
         return Screen(
             handle=candidate.handle,
             condition=candidate.condition,
@@ -575,6 +613,7 @@ class Gate:
             statistic=statistic,
             realized=realized,
             counterfactual=counterfactual,
+            tier=tier,
         )
 
 

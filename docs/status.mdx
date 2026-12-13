@@ -1,3 +1,13 @@
+<Update label="13 Dec 2026" description="Strengthened memory: tiered gate, real luck attribution, broader search, weighted recall, safer store">
+- Attribution: `luck_flag` and `decision_quality` are now computed from intent vs excess, so lucky losses stop counting as skill in consolidation.
+- Gate: soft-fail candidates surface as provisional (advise `size_down`, review in 30 days, expire in 90) instead of vanishing; FDR failure stays hard. Prediction candidates screen on a Brier edge when skipped excess is identically zero.
+- Search: 80%-coverage facts, bool/regime candidates and strictly-purer depth-2 conjunctions, guarded so covered-book families are unchanged. Written rules pin `inputs_versions` (`case_id#version`) and carry regime tags from their evidence.
+- Recall: per-fact weights from settled loss-vs-win separation, 30-day recency half-life, 12 neighbours, richer payload (tier, regime, screen, evidence count).
+- Settlement: intent horizon settles the label, per-case skip thresholds from diagnostics/facts, full `price_path`, perp funding passthrough.
+- Store/API: thread lock on the shared connection, deterministic `received_at`, agent-scoped subjects, condition validation at write, kill-switch resume (`resumed` change), optional `limit`/`cursor` on the local SDK `list_cases`.
+- Tests: 21 new coverage tests in `tests/test_strengthened.py`; full suite 1052 passed, 1 skipped.
+</Update>
+
 ---
 title: "Status and changelog"
 description: "What is merged, what is in review and what is next."
