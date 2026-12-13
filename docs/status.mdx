@@ -4,7 +4,7 @@ description: "What is merged, what is in review and what is next."
 icon: "list-todo"
 ---
 
-Prior is being built in the open for the Solana Perps and Prediction hackathon. Submissions close Tue 8 Dec 2026, 22:00 WAT.
+Prior is being built in the open. It was submitted to the Solana Perps and Prediction hackathon (closed Tue 8 Dec 2026, 22:00 WAT), and we are now building for the Superteam x CoinGecko Long Tail hackathon. Submissions close Tue 15 Dec 2026, 23:59 UTC.
 
 | Piece | State |
 |---|---|
@@ -32,6 +32,10 @@ Prior is being built in the open for the Solana Perps and Prediction hackathon. 
 **CoinGecko dependency.** The spot arm reads its price, volume and market cap from CoinGecko, and the check-back runner refuses to start without `COINGECKO_API_KEY` plus a `COINGECKO_TIER` its key answers on. A missing key or a rate limit is visible on the console Check-backs screen with the source's own error; the runner retries on its own. Without either variable the arm records no spot price and says `no_price_source` rather than filling in a number.
 
 ## Changelog
+
+<Update label="13 Dec 2026" description="Building for the CoinGecko Long Tail hackathon">
+- We are building Prior for the Superteam x CoinGecko Long Tail hackathon, with CoinGecko data driving what the agent remembers and how its trades are checked back. Submissions close 15 Dec 2026, 23:59 UTC.
+</Update>
 
 <Update label="12 Dec 2026" description="Replay audit as the hero view, a published comparison and one-command demo">
 - The stored replay audit is returned on `GET /cases/{id}` and is the first card on the case panel: cutoff, objects touched, max `known_at`, visible rules and rules excluded as future. The CLI and SDK print the same body.
