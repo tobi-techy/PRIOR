@@ -14,6 +14,54 @@ _RUNNER = 2.0
 _FLAT_BAND = 0.01
 
 
+def _primary_name(case: Case) -> str:
+    """The horizon the outcome settles at: the case's stated intent horizon when it was read.
+
+    Falls back to the kind default (24h for spot skips). A stated intent horizon settles the
+    label only if its check-back exists — `stated_horizons` guarantees the primary is kept, and
+    `settle_from_readings` only sees usable readings, so an intent horizon with no reading yet
+    yields a partially_settled version rather than an early label at the wrong horizon.
+    """
+    if case.action == "skip" and case.kind != "prediction":
+        intent = case.intent.horizon if case.intent is not None else None
+        return intent or "24h"
+    if case.kind == "perp":
+        # A perp settles at close, while the position is actually closed; a timed
+        # intent horizon read mid-position must not label it early.
+        return "close"
+    if case.kind != "prediction" and case.intent is not None:
+        return case.intent.horizon
+    return PRIMARY_HORIZON[case.kind]
+
+
+def _funding(case: Case) -> float | None:
+    if case.diagnostics is not None and case.diagnostics.funding_paid_usd is not None:
+        return case.diagnostics.funding_paid_usd
+    raw = case.snapshot.facts.get("funding_paid_usd")
+    if isinstance(raw, (int, float)) and not isinstance(raw, bool):
+        return float(raw)
+    return None
+
+
+def _skip_thresholds(case: Case) -> tuple[float, float]:
+    """(dump_fraction, runner_ratio) from diagnostics, then numeric facts, then spec defaults."""
+    dump, runner = _DUMP, _RUNNER
+    diag = case.diagnostics
+    if diag is not None:
+        if diag.dump_threshold_pct is not None and 0.0 < diag.dump_threshold_pct < 100.0:
+            dump = diag.dump_threshold_pct / 100.0
+        if diag.runner_threshold_pct is not None and diag.runner_threshold_pct > 0:
+            runner = diag.runner_threshold_pct
+    facts = case.snapshot.facts
+    raw_dump = facts.get("skip_dump_threshold_pct")
+    if isinstance(raw_dump, (int, float)) and not isinstance(raw_dump, bool) and 0.0 < float(raw_dump) < 100.0:
+        dump = float(raw_dump) / 100.0
+    raw_runner = facts.get("skip_runner_threshold_pct")
+    if isinstance(raw_runner, (int, float)) and not isinstance(raw_runner, bool) and float(raw_runner) > 0:
+        runner = float(raw_runner)
+    return dump, runner
+
+
 class NotSettleable(Exception):
     pass
 
@@ -29,14 +77,13 @@ def settle_from_readings(
     if not usable:
         return None
     views = tuple(_as_checkback(case, row) for row in usable)
-    primary_name = "24h" if case.action == "skip" and case.kind != "prediction" else PRIMARY_HORIZON[case.kind]
+    primary_name = _primary_name(case)
     primary_reading = next((row for row in reversed(usable) if row.horizon == primary_name), None)
     primary = next((row for row in reversed(views) if row.horizon == primary_name), None)
-    path = {
-        row.horizon: row.price_usd
-        for row in views
-        if row.horizon in {"1h", "6h", "24h", "7d"} and row.price_usd is not None
-    }
+    # If primary is None the case is only partially settled (handled below): no
+    # reading at the horizon this case settles at yet (intent horizon for a spot
+    # case, "close" for a perp), so never label early at another horizon.
+    path = {row.horizon: row.price_usd for row in views if row.price_usd is not None}
     known_at = max(as_utc(row.known_at) for row in usable)
     blame = {
         "refused_by": refusal.refused_by if refusal is not None else None,
@@ -52,6 +99,7 @@ def settle_from_readings(
             settled_at=known_at,
             settled_by=f"checkback:{usable[-1].horizon}",
             label="flat",
+            funding_paid_usd=_funding(case),
             price_path=path,
             known_at=known_at,
             status="partially_settled",
@@ -94,6 +142,7 @@ def settle_from_readings(
         label=label,
         brier=_brier(case, label),
         pnl_pct=pnl_pct,
+        funding_paid_usd=_funding(case),
         counterfactual_pnl_usd=counterfactual,
         price_path=path,
         known_at=known_at,
@@ -171,14 +220,17 @@ def _label(case: Case, primary: CheckBack, path: dict[str, float]) -> str:
             return "resolved_no"
         raise NotSettleable(case.id)
     entry = _entry(case)
-    exit_price = path.get("24h", primary.price_usd) if case.action == "skip" else primary.price_usd
+    exit_price = path.get(_primary_name(case), primary.price_usd) if case.action == "skip" else primary.price_usd
     if entry is None or exit_price is None or entry <= 0:
         raise NotSettleable(case.id)
     if case.action == "skip":
-        ratio = exit_price / entry
-        if ratio < (1 - _DUMP):
+        if exit_price == 0:
             return "dump_avoided"
-        if ratio > _RUNNER:
+        dump, runner = _skip_thresholds(case)
+        ratio = exit_price / entry
+        if ratio < (1 - dump):
+            return "dump_avoided"
+        if ratio > runner:
             return "runner_missed"
         return "flat"
     if primary.liquidity_usd == 0 or exit_price == 0:

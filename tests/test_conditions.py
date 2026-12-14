@@ -340,6 +340,16 @@ class InductionTests(unittest.TestCase):
         self.assertEqual(result.screened[0].stats.fired, MIN_EVIDENCE)
 
     def test_skipped_runner_misses_do_not_carry_the_gate(self) -> None:
+        """Runner-miss skips never carry a candidate over the gate.
+
+        The sixteen losses share one situation, so their candidate's effective
+        sample is one situation and fails `MIN_EFFECTIVE`. Since the tiered
+        gate, that soft-only failure surfaces as a written provisional rule
+        (advises `size_down`, never a hard skip) rather than vanishing — but
+        it is the sixteen losses, never the forty runner-miss skips, that get
+        it there: the fired count is the losses alone, because a skip is not
+        an observation of the rule. No candidate is validated.
+        """
         pairs = [
             self._loss(f"under_{index}", index, facts={"top10_holders_pct": 90, "liquidity_usd": 20000, "price_usd": 1})
             for index in range(2 * MIN_EVIDENCE)
@@ -362,8 +372,13 @@ class InductionTests(unittest.TestCase):
             result.screened[0].stats.fired,
             len([case for case in result.considered if case.id.startswith("under_")]),
         )
-        self.assertEqual(result.proposed, ())
-        self.assertEqual(store.rule_versions(LATER), ())
+        # Nothing validated: the only proposal is the provisional liquidity
+        # rule the sixteen losses carry on their own, soft-failing n_effective.
+        self.assertEqual([version.tier for version in result.proposed], ["provisional"])
+        self.assertEqual(result.proposed[0].handle, "R-liquidity_usd-ge-20000")
+        self.assertEqual(result.proposed[0].condition, {"all": [{"fact": "liquidity_usd", "op": ">=", "value": 20000.0}]})
+        self.assertEqual(result.screened[0].soft_rejected, ("n_effective",))
+        self.assertEqual([version.tier for version in store.rule_versions(LATER)], ["provisional"])
 
     def test_an_outcome_known_after_the_cutoff_is_not_evidence(self) -> None:
         pairs = [self._loss(f"case_{index}", index) for index in range(MIN_EVIDENCE)]

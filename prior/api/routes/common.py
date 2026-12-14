@@ -68,6 +68,8 @@ class Context:
     query: Mapping[str, str]
     started: float
     headers: Mapping[str, str] = field(default_factory=dict)
+    # The candle source an execution is measured against, when the deployment holds a key.
+    prices: Any = None
 
     @property
     def agent_id(self) -> str | None:
@@ -112,7 +114,15 @@ def include_routes(app) -> None:
     )
     for module in modules:
         for path, method, scope, handler in module.ROUTES:
-            register(app, path, method, scope, handler, limiter=app.state.limiter)
+            register(
+                app,
+                path,
+                method,
+                scope,
+                handler,
+                limiter=app.state.limiter,
+                prices=getattr(app.state, "prices", None),
+            )
 
 
 def handler_executor(app) -> ThreadPoolExecutor:
@@ -128,14 +138,23 @@ def handler_executor(app) -> ThreadPoolExecutor:
     return executor
 
 
-def register(app, path: str, method: str, scope: str, handler: Handler, *, limiter: KeyRateLimiter) -> None:
+def register(
+    app,
+    path: str,
+    method: str,
+    scope: str,
+    handler: Handler,
+    *,
+    limiter: KeyRateLimiter,
+    prices: Any = None,
+) -> None:
     executor = handler_executor(app)
     for prefix in ("", "/v1"):
         for suffix in ("", "/") if path != "/" else ("",):
             full = f"{prefix}{path}{suffix}" or "/"
             app.add_api_route(
                 full,
-                _endpoint(app.state.store, path, method, scope, handler, limiter, executor),
+                _endpoint(app.state.store, path, method, scope, handler, limiter, executor, prices),
                 methods=[method],
             )
 
@@ -148,6 +167,7 @@ def _endpoint(
     handler: Handler,
     limiter: KeyRateLimiter,
     executor: ThreadPoolExecutor,
+    prices: Any = None,
 ):
     """Wrap a sync handler so it runs on the handler thread, never on the event loop.
 
@@ -168,6 +188,7 @@ def _endpoint(
                 query=request.query_params,
                 started=time.perf_counter(),
                 headers=request.headers,
+                prices=prices,
             )
             return handler(context, **request.path_params)
 
@@ -179,7 +200,7 @@ def _endpoint(
 
         def post_work(request: Request, body: dict[str, Any]) -> JSONResponse | StreamingResponse:
             started = time.perf_counter()
-            context = _context(store, request, scope, body, started)
+            context = _context(store, request, scope, body, started, prices)
             limiter.hit(context.key, recall=route == RECALL_ROUTE)
             idempotency = request.headers.get("idempotency-key")
             if idempotency and route != "/keys":
@@ -207,7 +228,7 @@ def _endpoint(
 
     def get_work(request: Request) -> JSONResponse | StreamingResponse:
         started = time.perf_counter()
-        context = _context(store, request, scope, {}, started)
+        context = _context(store, request, scope, {}, started, prices)
         limiter.hit(context.key, recall=route == RECALL_ROUTE)
         response = handler(context, **request.path_params)
         _record_call(context, request, response)
@@ -231,7 +252,14 @@ def _parse_body(raw: bytes) -> dict[str, Any]:
     return loaded
 
 
-def _context(store: Store, request: Request, scope: str, body: dict[str, Any], started: float) -> Context:
+def _context(
+    store: Store,
+    request: Request,
+    scope: str,
+    body: dict[str, Any],
+    started: float,
+    prices: Any = None,
+) -> Context:
     header = request.headers.get("authorization", "")
     key = None
     if header.lower().startswith("bearer "):
@@ -241,7 +269,13 @@ def _context(store: Store, request: Request, scope: str, body: dict[str, Any], s
     if not _allows(key, scope):
         raise PriorError("forbidden_scope", f"{scope} scope is required")
     return Context(
-        store=store, key=key, body=body, query=request.query_params, started=started, headers=request.headers
+        store=store,
+        key=key,
+        body=body,
+        query=request.query_params,
+        started=started,
+        headers=request.headers,
+        prices=prices,
     )
 
 

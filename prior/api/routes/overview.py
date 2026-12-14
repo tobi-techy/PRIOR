@@ -9,6 +9,7 @@ from fastapi.responses import JSONResponse
 
 from prior.core.models import Case, Outcome, RuleChange, RuleVersion
 from prior.core.time import as_utc, format_utc
+from prior.services.execution_quality import window_summary
 from prior.services.runner import DEFERRED
 
 from prior.api.routes.common import (
@@ -63,6 +64,7 @@ def get_overview(ctx: Context) -> JSONResponse:
             "window": name,
             "metrics": metrics,
             "daily_saved": _daily_saved(current, outcomes),
+            "execution_quality": window_summary(ctx.store, current, name=name, cutoff=cutoff),
             "memory_health": _memory_health(ctx, rules, checkbacks, cutoff),
             "needs_input": _needs_input(rules, cases, outcomes, checkbacks, cutoff),
             "changes": _changes(changes, rules, cutoff - span, cutoff),

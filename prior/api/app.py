@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+from typing import Any
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -20,9 +21,15 @@ from prior.store.sqlite import Store
 DEFAULT_CONSOLE_ORIGIN = "http://localhost:3000"
 
 
-def create_app(store: Store, *, clock: Clock | None = None) -> FastAPI:
+def create_app(store: Store, *, clock: Clock | None = None, prices: Any = None) -> FastAPI:
+    """The HTTP surface. `prices` is the candle source a recorded fill is measured against.
+
+    Only a deployment that holds a CoinGecko key passes one; without it a fill is stored and
+    reported as pending, and no test or local run reaches the network on its own.
+    """
     app = FastAPI(title="Prior", version="0.2.0")
     app.state.store = store
+    app.state.prices = prices
     app.state.limiter = KeyRateLimiter(clock)
     bootstrap_admin_key(store)
     bootstrap_service_key(store)

@@ -49,10 +49,14 @@ def decide(
     clock = as_utc(cutoff)
     multiplier: float | None = None
     preferred = False
+    provisional_skip = False
     for rule in rules:
         if not _usable(rule, clock) or not matches(rule.condition, facts, clock):
             continue
         if rule.effect.type == "skip":
+            if getattr(rule, "tier", "validated") == "provisional" or regime_mismatched(rule, facts):
+                provisional_skip = True
+                continue
             return SKIP, None
         if rule.effect.type == "prefer":
             preferred = True
@@ -62,7 +66,13 @@ def decide(
     if not preferred and _lost(neighbours, clock):
         return SKIP, None
     if multiplier is not None and multiplier < 1.0:
+        if provisional_skip:
+            return SIZE_DOWN, min(multiplier, 0.5)
         return SIZE_DOWN, multiplier
+    if provisional_skip:
+        # A provisional or regime-mismatched skip is evidence, not a refusal: halve the
+        # size and let the caller see the matched rule in the evidence payload.
+        return SIZE_DOWN, 0.5
     return PROCEED, None
 
 
@@ -88,4 +98,34 @@ def _lost(neighbours: tuple[Neighbour, ...], clock: datetime) -> bool:
 def _usable(rule: RuleVersion, clock: datetime) -> bool:
     if rule.status != "current" or rule.known_at > clock or rule.valid_from > clock:
         return False
-    return rule.valid_to is None or clock < rule.valid_to
+    if rule.valid_to is not None and not clock < rule.valid_to:
+        return False
+    if getattr(rule, "expires_at", None) is not None and clock >= rule.expires_at:
+        return False
+    # review_at is a surfacing prompt for a human, not a hard stop: the rule keeps
+    # working until expires_at retires it, so the 90d expiry branch can fire.
+    return True
+
+
+def regime_mismatched(rule: RuleVersion, facts: dict[str, Any]) -> bool:
+    """True when the rule was learned under regimes the current facts do not carry.
+
+    A rule with no regime tags matches every regime (historical behaviour). A tagged
+    rule is mismatched only when the current facts carry regime tags and none of
+    them are the rule's: facts with no `regime_tags` at all describe an unknown
+    regime, not a different one, so they cannot demote the rule. Malformed current
+    tags (non-string entries) still mismatch, since a present-but-unreadable
+    regime is a regime we cannot claim to match.
+    """
+    tags = getattr(rule, "regime_tags", ()) or ()
+    if not tags:
+        return False
+    current = facts.get("regime_tags")
+    if current is None or (isinstance(current, (list, tuple)) and not current):
+        return False
+    if not isinstance(current, (list, tuple)):
+        return True
+    if any(not isinstance(item, str) for item in current):
+        return True
+    wanted = {tag for tag in tags if isinstance(tag, str)}
+    return not (wanted & set(current))

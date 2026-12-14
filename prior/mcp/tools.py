@@ -539,6 +539,12 @@ def _next_version(
         inputs=target.inputs or target.evidence,
         status=status,
         synthetic=target.synthetic,
+        screen=target.screen,
+        tier=target.tier,
+        review_at=target.review_at,
+        expires_at=target.expires_at,
+        regime_tags=target.regime_tags,
+        inputs_versions=target.inputs_versions,
     )
 
 

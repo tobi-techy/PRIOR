@@ -26,7 +26,15 @@ icon: "git-branch"
 - **No blanket rules.** A candidate that fires on more than 80% of the book says to behave one way everywhere, so the gate rejects it.
 - **Not too cautious.** If more of the skips a `current` skip rule caused would have beaten the benchmark than lost to it, Prior proposes a looser version. A skip counts against the rule that refused it.
 - **Excess return, not raw PnL.** Rules learn from how a decision did against the benchmark.
-- **Kill switch.** When a check-back settles a case, Prior pauses any `current` rule whose rolling 30-day edge is below zero. A rule needs at least 10 fired outcomes in the window before it can be paused.
+- **Kill switch.** When a check-back settles a case, Prior pauses any `current` rule whose rolling 30-day edge is below zero. A rule needs at least 10 fired outcomes in the window before it can be paused. On the same pass, Prior resumes a rule it paused once at least 10 fired outcomes in the window average a non-negative edge, and records the change as `resumed`. A rule you paused yourself stays paused until you resume it.
+
+## Validated and provisional rules
+
+A candidate that clears every check is proposed as `validated`. A candidate that fails only a soft check (too few effective samples, or a holdout whose sign disagrees) is proposed as `provisional` instead of being dropped. Hard failures, like a blanket condition, too little evidence or a failed false-discovery check, still reject it.
+
+A provisional proposal still needs your approval. Once live, a provisional `skip` rule never turns the hint to `skip`: it returns `size_down` with a multiplier of at most `0.5`. It carries a `review_at` 30 days out and an `expires_at` 90 days out, and stops counting toward the hint at `expires_at`.
+
+A rule also carries the [regime tags](/reference/conditions#regime-tags) every one of its evidence cases shared. When the current facts carry regime tags and none of them is the rule's, a matching `skip` rule is treated like a provisional one and returns `size_down`. Facts with no regime tags never demote a rule.
 
 ## Rule statuses
 
@@ -50,7 +58,7 @@ icon: "git-branch"
 
 Rules, playbooks and similar cases set `decision_hint`. Skip beats size down, and size down beats proceed:
 
-- A matching `skip` rule returns `skip`.
+- A matching validated `skip` rule returns `skip`. A provisional or regime-mismatched one returns `size_down`.
 - Similar cases return `skip` when at least two of them are settled and priced, and at least 80% of those settled as a loss below the benchmark. A matching `prefer` playbook overrides that skip. It never overrides a `skip` rule.
 - A matching `size_multiplier` below `1` returns `size_down`, with the smallest value in `size_multiplier`.
 

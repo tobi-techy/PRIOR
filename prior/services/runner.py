@@ -16,8 +16,8 @@ from prior.core.models import CheckBack, CheckBackReading
 from prior.core.time import as_utc
 from prior.services.benchmark import SOL_MINT
 from prior.services.checkback import MAX_ATTEMPTS, RETRY_BACKOFF, refusal_at
-from prior.services.killswitch import pause_failing
-from prior.services.settle import NotSettleable, settle_from_readings
+from prior.services.killswitch import pause_failing, resume_passing
+from prior.services.settle import NotSettleable, _primary_name, settle_from_readings
 from prior.store.ports import CaseStore
 
 
@@ -163,6 +163,7 @@ def run_due(
             failed += 1
     if settled:
         pause_failing(store, now=read_clock())
+        resume_passing(store, now=read_clock())
     return RunResult(
         ran=ran, settled=settled, deferred=deferred, failed=failed, skipped=skipped, expired=expired
     )
@@ -179,9 +180,10 @@ def _one_horizon_each(store: CaseStore, due: tuple[CheckBack, ...]) -> tuple[lis
             selected.append(items[0])
             continue
         case = store.decision_record(case_id)
-        from prior.services.checkback import PRIMARY_HORIZON
-
-        primary = "24h" if case.action == "skip" and case.kind != "prediction" else PRIMARY_HORIZON[case.kind]
+        # The kept horizon is the one settlement labels at (`_primary_name`), not a
+        # locally recomputed rule: expiring the settlement primary in favour of the
+        # latest due reading would strand the case partially_settled forever.
+        primary = _primary_name(case)
         keep = next((item for item in items if item.horizon == primary), max(items, key=lambda item: item.due_at))
         selected.append(keep)
         missed.extend(item for item in items if item.id != keep.id)

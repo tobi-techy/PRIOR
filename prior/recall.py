@@ -94,14 +94,20 @@ def retrieve(
     rules_done = time.perf_counter()
     # Neighbours are this agent's cases. A caller that already scoped visible_at is unchanged;
     # one that did not must not retrieve, or persist, another agent's case.
-    own_cases = tuple(case for case in visible.cases if case.agent_id == agent_id)
+    own_cases = tuple(
+        case for case in visible.cases if case.agent_id == agent_id and case.id not in exclude_case_ids
+    )
+    weights = similar.fact_weights(own_cases, as_of=cutoff)
     neighbours = similar.nearest(
         snapshot.facts,
         own_cases,
         as_of=cutoff,
+        k=similar.RECALL_K,
         mint=mint if isinstance(mint, str) else None,
         subject_id=subject_id,
         exclude_ids=exclude_case_ids,
+        weights=weights or None,
+        recency=True,
     )
     similar_done = time.perf_counter()
     hint, multiplier = decide(
@@ -152,6 +158,10 @@ def _view(version: RuleVersion, matched: bool) -> dict[str, Any]:
         "matched": matched,
         "known_at": version.known_at,
         "subject_id": version.subject_id,
+        "tier": getattr(version, "tier", "validated"),
+        "regime_tags": list(getattr(version, "regime_tags", ()) or ()),
+        "screen": version.screen.model_dump(mode="json") if version.screen is not None else None,
+        "evidence_n": len(version.evidence),
     }
 
 

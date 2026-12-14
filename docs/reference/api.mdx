@@ -19,6 +19,8 @@ python -m prior.api --db ./prior.db --host 127.0.0.1 --port 8000
 
 To settle check-backs and distill rules while the server runs, start `python -m prior.cli worker --db ./prior.db` next to it. The worker needs `COINGECKO_API_KEY` and `COINGECKO_TIER` (`demo` or `pro`). See the [CLI reference](/reference/cli).
 
+`python -m prior.cli serve` also measures each recorded fill against CoinGecko when `COINGECKO_API_KEY` and `COINGECKO_TIER` are set (see [execution quality](#execution-quality)). Without a key the server still runs and stores fills unmeasured. With a key but no `pro` or `demo` tier, it prints `execution quality off` and runs without measuring. `python -m prior.api` never measures fills.
+
 Browsers can call the API only from the origins in `PRIOR_CONSOLE_ORIGIN`, a comma-separated list that defaults to `http://localhost:3000`.
 
 Point a client at it. Every route is mounted both with and without a `/v1` prefix; keep the prefix to match the hosted API:
@@ -72,7 +74,7 @@ key, token = store.issue_key(
 print(token)  # shown once
 ```
 
-After that, an `admin` key can issue and revoke keys with `POST /keys` and `POST /keys/{key_id}/revoke`. A key only sees its own agent's data: list routes filter on the key's `agent_id`.
+After that, an `admin` key can issue and revoke keys with `POST /keys` and `POST /keys/{key_id}/revoke`. A key only sees its own agent's data: list routes filter on the key's `agent_id`. Recall neighbours, the overview, rule stats, joined check-backs, adapters and replay also read only that agent's cases, outcomes and rule versions.
 
 `POST /keys` follows these rules:
 
@@ -142,6 +144,7 @@ A guest key lasts one hour and only sees its own sandbox. It holds `read`, `reca
 | `GET` | `/usage/summary` | read |
 | `GET` | `/evals` | read |
 | `POST` | `/evals/run` | admin |
+| `GET` | `/evals/published` | read |
 | `GET` | `/evals/latest` | read |
 | `GET` | `/evals/{eval_id}` | read |
 | `POST` | `/distill/run` | admin |
@@ -164,11 +167,13 @@ A guest key lasts one hour and only sees its own sandbox. It holds `read`, `reca
 
 `GET /whoami` returns the calling key (`id`, `name`, `prefix`, `env`, `scopes`, never the token), its agent with a case count and first and last case times, the agent's owner, the console `account` the agent belongs to (or `null`), the `plan`, and the server version.
 
-`GET /usage/summary` returns the current calendar month as `period`, the `plan` with its `cases_per_month` and `calls_per_day` limits (`null` means unlimited), `used` (`cases` this month, `calls_today`, `errors_today`) and `resets_at`. `PRIOR_PLAN` names the plan: `dev` (the default) or `self-hosted`.
+`GET /usage/summary` returns the current calendar month as `period`, the `plan` with its `cases_per_month` and `calls_per_day` limits (`null` means unlimited), `used` (`cases` and `recalls` this month, `active_rules`, `calls_today`, `errors_today`) and `resets_at`. `active_rules` counts the agent's rules whose newest visible version is `current`, so proposed and paused rules do not count. `PRIOR_PLAN` names the plan: `dev` (the default) or `self-hosted`.
+
+`GET /overview` returns the agent's metrics for a window next to the window before it, plus an `execution_quality` block for the window's fills. See [execution quality](#execution-quality).
 
 `POST /cases` takes optional `horizons`, the check-backs to schedule for this case. Without it, the case gets its kind's defaults: `1h`, `6h`, `24h` and `7d` for spot, `1h`, `6h`, `24h` and `close` for perps, and `resolution` for predictions. Timed names read like `90m`, `72h` or `7d`. The list must keep the kind's primary horizon (`24h`, `close` or `resolution`). More than eight horizons, or one shorter than a minute, returns `422 invalid_horizon` with `field: "horizons"`.
 
-`POST /cases` and `GET /cases/{id}` return the case's replay `audit`: `state` (`pending`, `passed` or `failed`), `passed` and `violations`. Recording no longer audits inline. The worker audits the case on its next pass, and until then `audit` is `{"state": "pending"}`.
+`POST /cases` and `GET /cases/{id}` return the case's replay `audit`: `state` (`pending`, `passed` or `failed`), `passed` and `violations`. Recording no longer audits inline. The worker audits the case on its next pass, and until then `audit` is `{"state": "pending"}`. Once the stored audit exists, `GET /cases/{id}` also returns it as `replay`, in the same shape as [`POST /cases/{id}/replay`](#lookahead-audit-over-http).
 
 `GET /cases/{id}/similar` returns the agent's cases most similar to this one, as known when it was decided. Each item carries `case_id`, `symbol`, `similarity`, `action`, and for a settled case its `label`, `excess_return_pct` and `settled_at`. `k` sets how many come back: default `5`, at most `20`.
 
@@ -179,6 +184,8 @@ A guest key lasts one hour and only sees its own sandbox. It holds `read`, `reca
 `GET /rules/{id}` returns `stats` on the rule, including `fires_7d` (daily fire counts for the last seven days), the gate's confidence interval as `ci`, and `excess_30d_pct` over the last 30 days. `POST /rules/{id}/reject` retires a proposed version and takes an optional `reason`. When the newest version is not `proposed`, it returns `409`.
 
 `GET /evals` lists the agent's eval reports, each with its `prior_minus_no_memory_pct` and `ci_low` and `ci_high`. `/evals/latest` returns the newest eval report visible at `as_of`, or `404` when none is. `GET /evals/{eval_id}` returns one report. It returns `202` with `status: "running"` while that run is still going. `POST /evals/run` returns `409 conflict` when the agent has no decided cases to replay yet.
+
+`GET /evals/published` returns the agent's published comparison visible at `as_of`: the arms on the whole set (`arms`) and on held-out weeks (`holdout`), the `deltas` with their `ci_low` and `ci_high`, `separates_arms`, a `note` and the `disagreements` case IDs. It returns `404` when no published report for the calling agent is visible at `as_of`.
 
 `POST /evals/run` starts a walk-forward eval over the agent's cases and returns `202` with its `id`. Send `Accept: text/event-stream` to stream `progress` events (`done`, `total`) followed by a `done` or `error` event instead. An agent runs one eval at a time. A second run while one is going returns `409`.
 
@@ -206,7 +213,7 @@ A summary row carries `id`, `agent_id`, `subject_id`, `env`, `kind`, `action`, `
 
 ## Check-backs
 
-`GET /checkbacks` lists the raw check-backs on your agent's cases, filtered by `status`. Add `view=joined` to get each check-back with its case, the token and SOL prices at decision and at check, the excess move, the rule that decided the case and the dollar effect. Each joined row also carries `pnl_usd`, the case's realised P&L (`null` until its outcome settles), and `fees_usd` from the case's execution (`null` before any fill), so a per-rule total costs one page instead of a read per case. The joined view takes:
+`GET /checkbacks` lists the raw check-backs on your agent's cases, filtered by `status`. Add `view=joined` to get each check-back with its case, the token and SOL prices at decision and at check, the excess move, the rule that decided the case and the dollar effect. Each joined row also carries `pnl_usd`, the case's realised P&L (`null` until its outcome settles), and `fees_usd` from the case's execution (`null` before any fill), so a per-rule total costs one page instead of a read per case. Each joined row also names its price `source` and carries `next_retry_at`, the retry the last reading scheduled (`null` when none is scheduled). The joined view takes:
 
 | Parameter | Meaning |
 |---|---|
@@ -218,3 +225,17 @@ A summary row carries `id`, `agent_id`, `subject_id`, `env`, `kind`, `action`, `
 ## Lookahead audit over HTTP
 
 `POST /cases/{id}/replay` replays the case from its stored snapshot and returns the audit: whether the decision reproduces, the cutoff it replayed at, the newest memory item it used, and every violation. A `violation` in the response means some retrieved item was not known at the cutoff, which the store should never allow.
+
+The audit also carries `passed`, `replay_match`, `objects_touched`, `excluded_as_future` (counts of `outcomes`, `rule_versions` and `cases` hidden because they were not known yet), and the rules and playbooks the cutoff kept as `visible` and hid as `excluded`, each with `kind`, `id`, `handle`, `known_at` and `text`. `python -m prior.cli replay <case_id> --audit` prints the same fields.
+
+## Execution quality
+
+`GET /cases/{id}` returns `execution_quality`, what the case's fill cost against CoinGecko's onchain price for the minute it landed in:
+
+- `null` when the case has no `filled` or `partial` execution with a fill price.
+- `{"status": "pending"}` when the newest fill has not been measured yet.
+- Otherwise the stored record: `status` (`measured` or `not_measured`), `side`, `fill_price`, `fill_at`, `qty`, `notional_usd`, `reference_price` (the candle's close), `slippage_bps`, `slippage_usd`, `fees_usd`, `total_cost_usd`, `source`, `endpoint`, `candle_time`, `known_at`, `execution_version` and `version`.
+
+Slippage is signed from the trader's side, so a positive number always means the fill was worse than the market. `total_cost_usd` is the slippage plus the execution's fees. A minute with no candle, a refused read or a fill with no side to measure stores `not_measured` with a `reason` and no price. Prior never estimates a price or borrows a neighbouring minute. A later measurement appends a new `version` and never rewrites the earlier one, and a read at `as_of` only sees measurements known by then.
+
+`GET /overview` summarises the window's fills in `execution_quality`: `fills`, `measured`, `not_measured`, `pending`, `median_slippage_bps`, `total_slippage_usd`, `total_fees_usd` and `total_hidden_cost_usd`. The median and the totals cover measured fills only.
