@@ -1300,9 +1300,31 @@ class Store:
         )
 
     def record_execution_quality(self, quality: ExecutionQuality) -> ExecutionQuality:
-        """Append one measurement of one execution version. A re-measure is a new version, never a rewrite."""
+        """Append one measurement of one execution version. A re-measure is a new version, never a rewrite.
+
+        The version is assigned here rather than by the caller: a read of the newest version
+        followed by an insert is not one unit, so two writers measuring the same execution would
+        both claim the same number and the second insert would die on the primary key. The retry
+        covers the writers this process does not hold the lock for.
+        """
         with self._lock:
-            return self._record_quality_locked(quality)
+            for attempt in range(5):
+                numbered = quality.model_copy(update={"version": self._next_quality_version(quality)})
+                try:
+                    return self._record_quality_locked(numbered)
+                except sqlite3.IntegrityError:
+                    self._conn.rollback()
+                    if attempt == 4:
+                        raise
+            raise PriorError("conflict", f"no version of {quality.case_id} could be numbered")
+
+    def _next_quality_version(self, quality: ExecutionQuality) -> int:
+        row = self._conn.execute(
+            "SELECT COALESCE(MAX(version), 0) + 1 FROM execution_quality"
+            " WHERE case_id = ? AND execution_version = ?",
+            (quality.case_id, quality.execution_version),
+        ).fetchone()
+        return int(row[0])
 
     def _record_quality_locked(self, quality: ExecutionQuality) -> ExecutionQuality:
         self._require_case(quality.case_id)
@@ -1338,20 +1360,26 @@ class Store:
         ).fetchall()
         return tuple(ExecutionQuality.model_validate_json(row["payload"]) for row in rows)
 
-    def execution_quality(self, case_id: str) -> ExecutionQuality | None:
+    def execution_quality(self, case_id: str, *, as_of: datetime | None = None) -> ExecutionQuality | None:
         """The newest measurement: the newest execution version, measured as late as possible."""
         rows = self.quality_versions(case_id)
+        if as_of is not None:
+            rows = tuple(row for row in rows if row.known_at <= as_utc(as_of))
         return rows[-1] if rows else None
 
-    def execution_qualities(self, case_ids: Sequence[str]) -> dict[str, ExecutionQuality]:
+    def execution_qualities(
+        self, case_ids: Sequence[str], *, as_of: datetime | None = None
+    ) -> dict[str, ExecutionQuality]:
         """The newest measurement per case in one query, for a page or an aggregate."""
         if not case_ids:
             return {}
         marks = ", ".join("?" for _ in case_ids)
+        cutoff = "" if as_of is None else " AND known_at <= ?"
+        params = tuple(case_ids) if as_of is None else (*case_ids, as_utc(as_of).isoformat())
         rows = self._conn.execute(
             "SELECT case_id, payload FROM execution_quality"
-            f" WHERE case_id IN ({marks}) ORDER BY case_id, execution_version, version",
-            tuple(case_ids),
+            f" WHERE case_id IN ({marks}){cutoff} ORDER BY case_id, execution_version, version",
+            params,
         ).fetchall()
         latest: dict[str, ExecutionQuality] = {}
         for row in rows:

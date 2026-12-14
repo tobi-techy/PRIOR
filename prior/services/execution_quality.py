@@ -20,6 +20,7 @@ from statistics import median
 from typing import Any, Mapping, Protocol, Sequence
 
 from prior.adapters.prices.coingecko import SOURCE, CoinGeckoOnchainPrice, MinuteCandle, PriceSourceError
+from prior.core.errors import PriorError
 from prior.core.models import Case, Execution, ExecutionQuality
 from prior.core.time import as_utc
 from prior.store import Store
@@ -29,6 +30,7 @@ SELL_ACTIONS = frozenset({"sell", "close", "open_short"})
 FILLED = frozenset({"filled", "partial"})
 KEY_ENV = "COINGECKO_API_KEY"
 TIER_ENV = "COINGECKO_TIER"
+TIERS = frozenset({"pro", "demo"})
 
 
 class CandleSource(Protocol):
@@ -41,13 +43,22 @@ def prices_from_env(environ: Mapping[str, str] | None = None) -> CoinGeckoOnchai
     """The live candle source, or None when this deployment holds no CoinGecko key.
 
     A key of blank spaces counts as no key, and the leading newline a pasted key often keeps is
-    stripped here: an unstripped key is a 401 on every read.
+    stripped here: an unstripped key is a 401 on every read. The tier is never guessed: a key sent
+    to the other tier's host is refused, and that refusal is indistinguishable from a feed with no
+    candle for the minute, so a wrong guess would store `not_measured` for every fill.
     """
     source = os.environ if environ is None else environ
     key = (source.get(KEY_ENV) or "").strip()
     if not key:
         return None
-    tier = (source.get(TIER_ENV) or "pro").strip() or "pro"
+    tier = (source.get(TIER_ENV) or "").strip()
+    if tier not in TIERS:
+        raise PriorError(
+            "invalid_request",
+            f"set {TIER_ENV} to pro or demo: a Pro key against the demo host is refused, and every "
+            "fill would store as not_measured",
+            field=TIER_ENV,
+        )
     return CoinGeckoOnchainPrice(key, tier=tier)
 
 
@@ -95,6 +106,9 @@ def measure(
         candle = prices.fetch_minute_candle(chain=case.instrument.chain, mint=case.instrument.mint, at=fill_at)
     except PriceSourceError as exc:
         return unmeasured(f"coingecko answered {exc.status}")
+    except OSError as exc:
+        # A refused connection, a DNS failure or the read timeout: the fill is stored, unmeasured.
+        return unmeasured(f"coingecko read failed: {exc}")
     if candle is None:
         return unmeasured("coingecko has no minute candle for the fill minute")
     if candle.close <= 0:
@@ -131,26 +145,33 @@ def measure_case(
     execution = case.execution or store.latest_execution(case.id)
     if not _is_fill(execution):
         return None
-    source = prices if prices is not None else prices_from_env()
+    try:
+        source = prices if prices is not None else prices_from_env()
+    except PriorError:
+        return None
     if source is None:
         return None
-    record = measure(case, execution, source, now=now)
-    same = [row for row in store.quality_versions(case.id) if row.execution_version == execution.version]
-    return store.record_execution_quality(record.model_copy(update={"version": len(same) + 1}))
+    return store.record_execution_quality(measure(case, execution, source, now=now))
 
 
-def quality_out(store: Store, case: Case) -> dict[str, Any] | None:
-    """The case's execution quality: None without a fill, pending until the fill has been measured."""
+def quality_out(store: Store, case: Case, *, cutoff: datetime | None = None) -> dict[str, Any] | None:
+    """The case's execution quality: None without a fill, pending until the fill has been measured.
+
+    `cutoff` keeps a read at an `as_of` honest: a measurement stored after that instant is not
+    visible in it, exactly as a later execution or outcome is not.
+    """
     execution = case.execution
     if not _is_fill(execution):
         return None
-    latest = store.execution_quality(case.id)
+    latest = store.execution_quality(case.id, as_of=cutoff)
     if latest is None or latest.execution_version != execution.version:
         return {"status": "pending"}
     return latest.model_dump(mode="json")
 
 
-def window_summary(store: Store, cases: Sequence[Case], *, name: str) -> dict[str, Any]:
+def window_summary(
+    store: Store, cases: Sequence[Case], *, name: str, cutoff: datetime | None = None
+) -> dict[str, Any]:
     """The fills in this slice and what they cost, from the stored measurements only.
 
     A fill counts in `fills` whether or not it has been measured; only measured fills carry a
@@ -158,7 +179,7 @@ def window_summary(store: Store, cases: Sequence[Case], *, name: str) -> dict[st
     the rest are.
     """
     filled = [case for case in cases if _is_fill(case.execution)]
-    stored = store.execution_qualities([case.id for case in filled])
+    stored = store.execution_qualities([case.id for case in filled], as_of=cutoff)
     measured: list[tuple[Case, ExecutionQuality]] = []
     failed = 0
     pending = 0

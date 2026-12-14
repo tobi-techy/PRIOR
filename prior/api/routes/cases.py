@@ -151,14 +151,15 @@ def _pnl(case: Case) -> float | None:
 
 
 def get_case(ctx: Context, case_id: str) -> JSONResponse:
-    found = ctx.store.get_case(case_id, as_of(ctx.query))
+    cutoff = as_of(ctx.query)
+    found = ctx.store.get_case(case_id, cutoff)
     if found is None or found.agent_id != ctx.agent_id:
         raise PriorError("not_found", f"no case {case_id}")
     payload = case_out(
         found, audit=audit_out(ctx.store, found.id), replay=stored_replay(ctx.store, found.id)
     )
     # Filled against CoinGecko's price for the fill minute: null with no fill, pending until measured.
-    payload["execution_quality"] = quality_out(ctx.store, found)
+    payload["execution_quality"] = quality_out(ctx.store, found, cutoff=cutoff)
     return JSONResponse(payload)
 
 

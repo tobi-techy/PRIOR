@@ -400,7 +400,12 @@ def _serve(args: argparse.Namespace) -> int:
         return 2
     # A fill is measured against CoinGecko's minute candle as it is recorded. Without a key the
     # server still runs: the fill is stored and reported pending, and the backfill can measure it.
-    prices = prices_from_env()
+    # A key with no usable tier is reported here rather than per fill, and the server still runs.
+    try:
+        prices = prices_from_env()
+    except StoreError as exc:
+        print(f"execution quality off: {exc}", file=sys.stderr)
+        prices = None
     try:
         uvicorn.run(create_app(store, prices=prices), host=args.host, port=args.port, log_level="info")
     finally:

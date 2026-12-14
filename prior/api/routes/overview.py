@@ -64,7 +64,7 @@ def get_overview(ctx: Context) -> JSONResponse:
             "window": name,
             "metrics": metrics,
             "daily_saved": _daily_saved(current, outcomes),
-            "execution_quality": window_summary(ctx.store, current, name=name),
+            "execution_quality": window_summary(ctx.store, current, name=name, cutoff=cutoff),
             "memory_health": _memory_health(ctx, rules, checkbacks, cutoff),
             "needs_input": _needs_input(rules, cases, outcomes, checkbacks, cutoff),
             "changes": _changes(changes, rules, cutoff - span, cutoff),

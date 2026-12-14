@@ -9,11 +9,13 @@ from __future__ import annotations
 import json
 import sqlite3
 import tempfile
+import threading
 import unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from prior.adapters.prices.coingecko import CoinGeckoOnchainPrice, PriceSourceError, minute_candle_at
+from prior.core.errors import PriorError
 from prior.core.models import Case, Execution, ExecutionQuality, Fill
 from prior.services.execution_quality import (
     measure,
@@ -44,6 +46,16 @@ class Transport:
     def __call__(self, outgoing):
         self.seen.append(outgoing)
         return type("Response", (), {"status": self.status, "body": self.body})()
+
+
+class Failing:
+    """A source that fails at the transport rather than at the API: a refused connection, a timeout."""
+
+    def __init__(self, error: Exception) -> None:
+        self.error = error
+
+    def fetch_minute_candle(self, *, chain: str, mint: str, at: datetime):
+        raise self.error
 
 
 class Candles:
@@ -132,6 +144,17 @@ class MeasureTests(unittest.TestCase):
         self.assertEqual(record.status, "not_measured")
         self.assertIn("429", record.reason)
         self.assertIsNone(record.reference_price)
+
+    def test_a_failed_connection_stores_the_reason_and_no_price(self) -> None:
+        # The transport raises OSError for a refused connection or a timeout, never PriceSourceError:
+        # a read that fails must not fail the trader's write.
+        for error in (OSError("connection refused"), TimeoutError("timed out")):
+            record = measure(
+                self._case(), execution("case_fill", price=0.0011), Failing(error), now=FILL_AT
+            )
+            self.assertEqual(record.status, "not_measured")
+            self.assertIn(str(error), record.reason)
+            self.assertIsNone(record.reference_price)
 
     def test_fees_are_counted_next_to_slippage_not_inside_it(self) -> None:
         with_fees = measure(self._case(), execution("case_fill", price=0.0011, fees=0.5), Candles(0.0010), now=FILL_AT)
@@ -246,7 +269,59 @@ class StoreTests(unittest.TestCase):
     def test_no_key_means_no_source(self) -> None:
         self.assertIsNone(prices_from_env({}))
         self.assertIsNone(prices_from_env({"COINGECKO_API_KEY": "   "}))
-        self.assertIsNotNone(prices_from_env({"COINGECKO_API_KEY": "\ntest-key\n"}))
+        self.assertIsNotNone(prices_from_env({"COINGECKO_API_KEY": "\ntest-key\n", "COINGECKO_TIER": "pro"}))
+
+    def test_a_key_with_no_tier_is_refused_rather_than_guessed(self) -> None:
+        # A key sent to the other host's tier is refused, and that is indistinguishable in a pass
+        # from a feed with no candle: guessing would store not_measured for every fill.
+        for tier in ({}, {"COINGECKO_TIER": ""}, {"COINGECKO_TIER": "analyst"}):
+            env = {"COINGECKO_API_KEY": "test-key", **tier}
+            with self.assertRaises(PriorError) as caught:
+                prices_from_env(env)
+            self.assertEqual(caught.exception.field, "COINGECKO_TIER")
+        self.assertIsNotNone(prices_from_env({"COINGECKO_API_KEY": "test-key", "COINGECKO_TIER": "demo"}))
+
+    def test_a_measurement_stored_later_is_not_visible_in_an_earlier_read(self) -> None:
+        later = FILL_AT + timedelta(days=2)
+        measure_case(self.store, self._case(), prices=Candles(0.0010), now=later)
+        case_now = self.store.get_case("case_fill", later)
+        self.assertEqual(quality_out(self.store, case_now)["status"], "measured")
+        self.assertEqual(quality_out(self.store, case_now, cutoff=FILL_AT)["status"], "pending")
+        self.assertIsNone(self.store.execution_quality("case_fill", as_of=FILL_AT))
+        self.assertEqual(self.store.execution_qualities(["case_fill"], as_of=FILL_AT), {})
+        summary = window_summary(self.store, [case_now], name="7d", cutoff=FILL_AT)
+        self.assertEqual((summary["measured"], summary["pending"]), (0, 1))
+        self.assertIsNone(summary["median_slippage_bps"])
+
+    def test_a_taken_version_number_is_numbered_again(self) -> None:
+        self.store.record_execution_quality(measure(self._case(), execution("case_fill", price=0.0011), Candles(0.0010)))
+        again = measure(self._case(), execution("case_fill", price=0.0012), Candles(0.0011))
+        stored = self.store.record_execution_quality(again.model_copy(update={"version": 1}))
+        self.assertEqual(stored.version, 2)
+        self.assertEqual(len(self.store.quality_versions("case_fill")), 2)
+
+    def test_two_connections_measuring_the_same_fill_both_land(self) -> None:
+        other = Store(self.store.path)
+        self.addCleanup(other.close)
+        ready = threading.Barrier(2)
+        errors: list[BaseException] = []
+        versions: list[int] = []
+
+        def run(store: Store, close: float) -> None:
+            try:
+                ready.wait(timeout=5)
+                versions.append(measure_case(store, case("case_fill", FILL_AT), prices=Candles(close), now=FILL_AT).version)
+            except BaseException as exc:  # noqa: BLE001 - the assertion below reports it
+                errors.append(exc)
+
+        threads = [threading.Thread(target=run, args=(self.store, 0.0010)), threading.Thread(target=run, args=(other, 0.0012))]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(timeout=10)
+        self.assertEqual(errors, [])
+        self.assertEqual(sorted(versions), [1, 2])
+        self.assertEqual(len(self.store.quality_versions("case_fill")), 2)
 
     def test_the_window_summary_counts_measured_pending_and_cost(self) -> None:
         measured = measure_case(self.store, self._case(), prices=Candles(0.0010), now=FILL_AT)

@@ -8,8 +8,9 @@ has no measurement, a measurement of an older execution, or a measurement that c
     python -m scripts.backfill_execution_quality --db prior.db
     python -m scripts.backfill_execution_quality --db prior.db --dry-run
 
-The key is `COINGECKO_API_KEY` (and `COINGECKO_TIER`, `pro` by default), never an argument, so it
-stays out of shell history. `--min-interval` keeps the pass under the plan's rate limit: the
+The key is `COINGECKO_API_KEY`, with `COINGECKO_TIER` set to `pro` or `demo` — the tier is never
+guessed, because a key sent to the wrong host is refused and every fill would store `not_measured`.
+It comes from the environment and never from an argument, so it stays out of shell history. `--min-interval` keeps the pass under the plan's rate limit: the
 Analyst tier allows about 30 calls a minute, so the default 2.1 seconds between reads leaves room.
 A refused read or a missing candle is stored as `not_measured` with the reason rather than failing
 the pass, and the next pass picks that case up again: CoinGecko's minute candles are sparse, so a
@@ -23,6 +24,7 @@ import sys
 import time
 from datetime import datetime, timezone
 
+from prior.core.errors import PriorError
 from prior.core.models import Case
 from prior.services.bootstrap import open_store
 from prior.services.execution_quality import measure_case, prices_from_env
@@ -60,7 +62,11 @@ def main(argv: list[str] | None = None) -> int:
 
     store = open_store(args.db)
     try:
-        prices = prices_from_env()
+        try:
+            prices = prices_from_env()
+        except PriorError as exc:
+            print(exc.message, file=sys.stderr)
+            return 2
         if prices is None:
             print("COINGECKO_API_KEY is not set: nothing can be measured, so nothing is written", file=sys.stderr)
             return 2
