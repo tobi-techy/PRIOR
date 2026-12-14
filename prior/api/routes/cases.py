@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import time
+from datetime import datetime, timezone
 from typing import Any, Mapping
 
 from fastapi.responses import JSONResponse
@@ -16,6 +17,7 @@ from prior.sdk.models import new_id
 from prior.sdk.time import parse_cutoff
 from prior.services import similar
 from prior.services.audit import audit_case
+from prior.services.execution_quality import measure_case, quality_out
 from prior.services.executions import append_execution
 
 from prior.api.routes.common import (
@@ -149,12 +151,16 @@ def _pnl(case: Case) -> float | None:
 
 
 def get_case(ctx: Context, case_id: str) -> JSONResponse:
-    found = ctx.store.get_case(case_id, as_of(ctx.query))
+    cutoff = as_of(ctx.query)
+    found = ctx.store.get_case(case_id, cutoff)
     if found is None or found.agent_id != ctx.agent_id:
         raise PriorError("not_found", f"no case {case_id}")
-    return JSONResponse(
-        case_out(found, audit=audit_out(ctx.store, found.id), replay=stored_replay(ctx.store, found.id))
+    payload = case_out(
+        found, audit=audit_out(ctx.store, found.id), replay=stored_replay(ctx.store, found.id)
     )
+    # Filled against CoinGecko's price for the fill minute: null with no fill, pending until measured.
+    payload["execution_quality"] = quality_out(ctx.store, found, cutoff=cutoff)
+    return JSONResponse(payload)
 
 
 def similar_cases(ctx: Context, case_id: str) -> JSONResponse:
@@ -319,7 +325,12 @@ def _horizons(body: dict[str, Any]) -> tuple[str, ...] | None:
 
 
 def record_execution(ctx: Context, case_id: str) -> JSONResponse:
-    """Append one execution version. A repeated signature is the row already stored, not a new one."""
+    """Append one execution version. A repeated signature is the row already stored, not a new one.
+
+    The fill is measured against its CoinGecko minute candle straight away when this deployment
+    holds a key. A failed read never fails the write: the row is stored `not_measured` with the
+    reason, and a later read or the backfill appends the measurement.
+    """
     execution, appended = append_execution(
         ctx.store,
         case_id=case_id,
@@ -327,6 +338,10 @@ def record_execution(ctx: Context, case_id: str) -> JSONResponse:
         body=ctx.body,
         synthetic=ctx.key.synthetic,
     )
+    if appended and ctx.prices is not None:
+        case = ctx.store.get_case(case_id, datetime.now(timezone.utc))
+        if case is not None:
+            measure_case(ctx.store, case, prices=ctx.prices)
     return JSONResponse(execution_out(execution), status_code=201 if appended else 200)
 
 

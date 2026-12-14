@@ -16,6 +16,7 @@ from prior.core.models import (
     CheckBackReading,
     EvalSummary,
     Execution,
+    ExecutionQuality,
     Heartbeat,
     KeyCreator,
     Outcome,
@@ -34,6 +35,14 @@ class CaseStore(Protocol):
     def record_rule_change(self, change: RuleChange) -> RuleChange: ...
 
     def record_execution(self, execution: Execution) -> Execution: ...
+
+    def record_execution_quality(self, quality: ExecutionQuality) -> ExecutionQuality: ...
+
+    def execution_quality(self, case_id: str, *, as_of: datetime | None = None) -> ExecutionQuality | None: ...
+
+    def execution_qualities(
+        self, case_ids: Sequence[str], *, as_of: datetime | None = None
+    ) -> dict[str, ExecutionQuality]: ...
 
     def cases(self, as_of: datetime) -> tuple[Case, ...]: ...
 

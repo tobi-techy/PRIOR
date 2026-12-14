@@ -26,8 +26,23 @@
 
 ---
 
+## Try it
+
+| | |
+|---|---|
+| **Console** | <https://prior-console.omotadetobiloba.workers.dev> — Overview, Cases, Memory, Check-backs, Evals, Adapters and Usage, with the replay audit for any decision, all reading the deployed API below |
+| **API** | <https://prior-api.fly.dev> — `/livez` is open; every other route wants a `pr_live_` or `pr_test_` key |
+| **Locally, no server** | `python -m scripts.demo.e2e --promote` records, settles and learns in one command ([what it proves](#run-the-whole-loop-in-one-command)) |
+| **One live fill** | `COINGECKO_API_KEY=<key> COINGECKO_TIER=pro python -m scripts.demo.judge` prices a paper fill against CoinGecko's newest minute bars and prints what it cost ([how](#measure-a-fill-against-coingeckos-own-minute)) |
+| **Plain REST** | `curl https://prior-api.fly.dev/health` — version, cases recorded and settled, and when the worker last ran. Every route that touches memory wants `Authorization: Bearer pr_test_...` |
+
+Market data on the console and in these examples is Coingecko's: `Data by Coingecko API`.
+
+---
+
 ## Contents
 
+- [Try it](#try-it)
 - [Why Prior](#why-prior)
 - [How it works](#how-it-works)
 - [Core ideas](#core-ideas)
@@ -41,6 +56,7 @@
 - [Evals](#evals)
 - [Venues and adapters](#venues-and-adapters)
 - [Safety](#safety)
+- [Built for the CoinGecko Long Tail hackathon](#built-for-the-coingecko-long-tail-hackathon)
 - [Status](#status)
 - [CoinGecko Long Tail submission](#coingecko-long-tail-submission)
 - [Repo layout](#repo-layout)
@@ -257,6 +273,16 @@ It builds a temporary store, seeds the recorded cases, records one synthetic ski
 
 Consolidation may propose no rule on a given set. The command prints that result rather than inventing a proposal; the recall step still shows the seeded rules moving the hint across the cutoff.
 
+### Measure a fill against CoinGecko's own minute
+
+```bash
+COINGECKO_API_KEY=<key> COINGECKO_TIER=pro python -m scripts.demo.judge
+```
+
+It seeds a fresh store, reads the newest minute bars CoinGecko has for the token, records one paper buy at the open of the next bar — the price an order pays when it lands late — and measures it through the same service the API runs. It prints the decision minute and its close, the fill bar and its open, the close the measurement compared against, then slippage in bps, fees, and the total cost of the fill, each naming the candle it came from. The case is stored `synthetic`, because the fill is simulated even though both prices are CoinGecko's. Add `--token JUP` or `--token USDC` to price another Solana token, `--db ./demo.db` to keep the store, `--serve 8000` to leave its API running with a `pr_test_` read key it prints for the console, and `--json` for the same run as JSON.
+
+Without a key, or without two bars to price against, it exits 2 and measures nothing: this command never invents a reference price. `python -m scripts.demo.e2e` needs no key.
+
 ---
 
 ## SDK reference
@@ -451,6 +477,14 @@ A spot arm prices its token through CoinGecko onchain by mint, which needs `COIN
 
 Spot prices: Data by CoinGecko API.
 
+### Where Solana is
+
+- **Mints and networks.** A token is a Solana mint on a named network, and CoinGecko is asked for that mint's onchain price rather than for a ticker that could be a different token.
+- **Swaps.** The Jupiter adapter wraps your swap function: it reads the quote, the fill, the fees and the transaction signature the swap returned, and refuses anything that looks like a secret key. It never signs.
+- **Proof.** A stored signature becomes a Solscan link on the case (`execution.explorer_url`), so a judge can open the transaction behind a claim.
+- **Prediction markets.** The Jupiter Predict adapter carries Solana markets, YES / NO bets, resolution and a Brier score.
+- **Benchmark.** Excess return is measured against SOL, priced from CoinGecko, so a token that rose only with SOL scores zero.
+
 ---
 
 ## Safety
@@ -462,9 +496,46 @@ Spot prices: Data by CoinGecko API.
 
 ---
 
+## Built for the CoinGecko Long Tail hackathon
+
+Prior is an entry in the [Superteam x CoinGecko Long Tail](https://superteam.fun/earn/hackathon/long-tail/) hackathon (AI Agents track, build window 1–15 Dec 2026, submissions close Tue 15 Dec 2026, 23:59 UTC).
+
+**Everything in this repository was written inside that window.** The first commit is dated 1 Dec 2026 and `git log --reverse` walks forward from it; there is no earlier history and no separate product behind this one. The pieces below are the work the entry rests on, each built here, and each testable in this checkout.
+
+### What CoinGecko data decides
+
+Prior is only as honest as the prices it reads, so every CoinGecko reading is stored next to the decision it justified, with the source and the moment it came from, rather than reduced to a number with no provenance.
+
+| Where | Endpoint | What it decides |
+|---|---|---|
+| Check-backs | `GET /onchain/simple/networks/{network}/token_price/{addresses}` | How a decision actually turned out, hours after it was made: a skip that missed a runner, a buy's return, the outcome a rule learns from |
+| Execution quality | `GET /onchain/networks/{network}/tokens/{token}/ohlcv/minute` | What each real fill cost: the close of the minute the fill landed in, so slippage is measured against a published candle, then stored with the source, the endpoint and the candle's own timestamp |
+| Excess vs SOL | `GET /simple/price?ids=solana&vs_currencies=usd` | The benchmark: a token that rose only because SOL rose scores zero excess return |
+
+### Where it shows up
+
+- **`GET /cases/{id}`** carries `execution_quality`: reference price, fill price, slippage in bps and USD, fees, total cost, plus `source`, `endpoint` and `candle_time`. A fill whose minute has no published candle is stored as `not_measured` with the reason; the backfill pass retries it later. Nothing is estimated.
+- **`GET /overview`** carries the same thing as a window summary: fills, measured, not measured, median slippage and total hidden cost.
+- **`scripts/backfill_execution_quality.py`** measures the fills recorded before the measurement existed, at CoinGecko's public pacing, with `--dry-run` and `--limit`.
+- **`scripts/demo/judge.py`** (`python -m scripts.demo.judge`) is the one command a judge can run to see it work: it reads the token's newest minute bars, records one paper fill at the open of the next bar, measures it, and prints the two candles, the slippage and the total cost, each naming the CoinGecko number behind it.
+- **The console** (Prior-Web) shows it as an "Execution quality" block on the case panel and an "Execution cost" card on the overview, both under the required `Data by Coingecko API` attribution.
+
+### Sending one case to someone
+
+A case is the unit judges and reviewers argue about, so the console can hand one out: **Share** on a case mints a read-only `/share/case/{id}` link signed with `SHARE_SECRET` (falling back to `BETTER_AUTH_SECRET`) that expires seven days after it is minted and 404s for anyone without the signature. It needs a console in single-key mode, where one server credential can answer a visitor with no session; a multi-agent console refuses and says so rather than minting a link that cannot open. Which is why a local demo — `prior serve --db ./demo.db`, then the console against it — is also the way to hand someone a real case from your own store.
+
+### How the price path stays honest
+
+- A key is required. Without `COINGECKO_API_KEY` those paths record no price and say why: `no_price_source` on a case, `not_measured` with a reason on a fill.
+- `COINGECKO_TIER` must match the key (`demo` by default, `pro` for a Pro key), because a mismatch answers `401` and used to fail a check-back instead of reporting it.
+- A tick that could not be priced says so and is retried on the next pass; it is never settled as flat.
+- Tests never call CoinGecko: measurement only runs when a price client is injected, and the suites use stubs.
+
+---
+
 ## Status
 
-Prior is being built in the open. It was submitted to the Solana **Perps and Prediction** hackathon (closed 8 Dec 2026) and to the **CoinGecko Long Tail** hackathon (closes 15 Dec 2026, 23:59 UTC); the submission notes are in [docs/submission-longtail.md](docs/submission-longtail.md).
+Prior is being built in the open for the Superteam x CoinGecko **Long Tail** hackathon, with CoinGecko data driving what the agent remembers and how its trades are checked back. Submissions close Tue 15 Dec 2026, 23:59 UTC; the submission notes are in [docs/submission-longtail.md](docs/submission-longtail.md). It was previously entered in the Solana **Perps and Prediction** hackathon, which closed Tue 8 Dec 2026, 22:00 WAT.
 
 | Piece | What it does | State |
 |---|---|---|
@@ -472,6 +543,7 @@ Prior is being built in the open. It was submitted to the Solana **Perps and Pre
 | SDK and CLI | Non-blocking record, safe recall, replay, leak-test | ✅ Built, self-hosted |
 | Adapters | Jupiter and custom swap wrap, never signs | ✅ Built |
 | Check-back and settle | Check-backs for every Case, outcome versions, CoinGecko price | ✅ Built, needs a CoinGecko key |
+| Execution quality | Each real fill measured against CoinGecko's onchain minute candle: slippage, fees, total cost, and the source it came from | ✅ Built · #153 |
 | Consolidation | Proposes rules and playbooks, too-cautious loop, FDR | ✅ Built |
 | Walk-forward eval | Five arms, held-out and whole set, excess vs the harness benchmark | ✅ Published, and this set does not separate the arms |
 | Console client | Typed reads and the Prior-Web console (Cases, Memory, Replay, Evals, Keys) | ✅ Built, self-hosted |
@@ -578,8 +650,7 @@ prior/checklist/  frozen checklist, formerly tracemind
 
 ```bash
 pip install -e ".[dev]"
-python -m unittest discover -s tests -q
-python -m unittest discover -s prior -q
+python -m pytest -q
 ```
 
 The `dev` extra carries `httpx2`, which `fastapi.testclient` needs at import time: `prior.mcp.tests.test_api_parity` fails at import on a clean `pip install -e .` without it.

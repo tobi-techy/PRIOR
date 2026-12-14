@@ -1,13 +1,3 @@
-<Update label="13 Dec 2026" description="Strengthened memory: tiered gate, real luck attribution, broader search, weighted recall, safer store">
-- Attribution: `luck_flag` and `decision_quality` are now computed from intent vs excess, so lucky losses stop counting as skill in consolidation.
-- Gate: soft-fail candidates surface as provisional (advise `size_down`, review in 30 days, expire in 90) instead of vanishing; FDR failure stays hard. Prediction candidates screen on a Brier edge when skipped excess is identically zero.
-- Search: 80%-coverage facts, bool/regime candidates and strictly-purer depth-2 conjunctions, guarded so covered-book families are unchanged. Written rules pin `inputs_versions` (`case_id#version`) and carry regime tags from their evidence.
-- Recall: per-fact weights from settled loss-vs-win separation, 30-day recency half-life, 12 neighbours, richer payload (tier, regime, screen, evidence count).
-- Settlement: intent horizon settles the label, per-case skip thresholds from diagnostics/facts, full `price_path`, perp funding passthrough.
-- Store/API: thread lock on the shared connection, deterministic `received_at`, agent-scoped subjects, condition validation at write, kill-switch resume (`resumed` change), optional `limit`/`cursor` on the local SDK `list_cases`.
-- Tests: 21 new coverage tests in `tests/test_strengthened.py`; full suite 1052 passed, 1 skipped.
-</Update>
-
 ---
 title: "Status and changelog"
 description: "What is merged, what is in review and what is next."
@@ -38,21 +28,40 @@ Prior is being built in the open. It was submitted to the Solana Perps and Predi
 | Jupiter Predict prediction set, 2363 cases | Merged · #72 |
 | Runtime: `keys`, `serve` and `worker` commands | Merged · #49 |
 | Fly.io deploy config | Merged · #63, #141. Hosted API next |
+| Execution quality against CoinGecko minute candles | Merged · #153, #156 |
 
 **CoinGecko dependency.** The spot arm reads its price, volume and market cap from CoinGecko, and the check-back runner refuses to start without `COINGECKO_API_KEY` plus a `COINGECKO_TIER` its key answers on. A missing key or a rate limit is visible on the console Check-backs screen with the source's own error; the runner retries on its own. Without either variable the arm records no spot price and says `no_price_source` rather than filling in a number.
 
 ## Changelog
 
+<Update label="14 Dec 2026" description="Execution quality against CoinGecko's minute candle and a one-command judge demo">
+- Each fill is measured against CoinGecko's onchain candle for the minute it landed in. `GET /cases/{id}` returns `execution_quality`: `null` without a fill, `{"status": "pending"}` until it is measured, then the record with `slippage_bps`, `slippage_usd`, `total_cost_usd`, `source` and `candle_time`. A minute with no candle stores `not_measured` with the reason and no price. `GET /overview` adds an `execution_quality` block per window: fills, measured, not measured, pending, median slippage and total slippage, fees and hidden cost. `prior serve` measures only when `COINGECKO_API_KEY` and `COINGECKO_TIER` (`pro` or `demo`) are set (#153).
+- `python -m scripts.demo.judge` seeds a demo store, records one paper buy at the open of the next CoinGecko minute bar and measures it. `--token` picks `SOL`, `JUP` or `USDC`, `--serve` leaves the API up for the console, and `--json` prints the run. Without a key, a tier or two bars it exits 2 and measures nothing. The fill is simulated, so the case is stored `synthetic` (#156).
+</Update>
+
 <Update label="13 Dec 2026" description="Building for the CoinGecko Long Tail hackathon">
 - We are building Prior for the Superteam x CoinGecko Long Tail hackathon, with CoinGecko data driving what the agent remembers and how its trades are checked back. Submissions close 15 Dec 2026, 23:59 UTC.
 </Update>
 
+<Update label="13 Dec 2026" description="Strengthened memory: tiered gate, real luck attribution, broader search, weighted recall, safer store">
+- Attribution: `luck_flag` and `decision_quality` are now computed from intent vs excess, so lucky losses stop counting as skill in consolidation.
+- Gate: soft-fail candidates surface as provisional (advise `size_down`, review in 30 days, expire in 90) instead of vanishing; FDR failure stays hard. Prediction candidates screen on a Brier edge when skipped excess is identically zero.
+- Search: 80%-coverage facts, bool/regime candidates and strictly-purer depth-2 conjunctions, guarded so covered-book families are unchanged. Written rules pin `inputs_versions` (`case_id#version`) and carry regime tags from their evidence.
+- Recall: per-fact weights from settled loss-vs-win separation, 30-day recency half-life, 12 neighbours, richer payload (tier, regime, screen, evidence count).
+- Settlement: intent horizon settles the label, per-case skip thresholds from diagnostics/facts, full `price_path`, perp funding passthrough.
+- Store/API: thread lock on the shared connection, deterministic `received_at`, agent-scoped subjects, condition validation at write, kill-switch resume (`resumed` change), optional `limit`/`cursor` on the local SDK `list_cases` (#146).
+</Update>
+
 <Update label="12 Dec 2026" description="Replay audit as the hero view, a published comparison and one-command demo">
-- The stored replay audit is returned on `GET /cases/{id}` and is the first card on the case panel: cutoff, objects touched, max `known_at`, visible rules and rules excluded as future. The CLI and SDK print the same body.
+- The stored replay audit is returned on `GET /cases/{id}` and is the first card on the case panel: cutoff, objects touched, max `known_at`, visible rules and rules excluded as future. The CLI and SDK print the same body (#145).
 - The eval report publishes the five arms on held-out weeks and the whole set, with excess, scams/rugs avoided, runners missed and a bootstrap interval. `GET /evals/published` serves it and the console Evals screen renders it. The set does not separate the arms and the report says so.
 - `python -m scripts.demo.e2e` runs seed, a settled skip, consolidation, an optional promotion and the recall flip in one command, with every reading's source and read time printed.
 - Regime tags derived from CoinGecko facts (`low_liquidity`, `thin_volume`, `volume_spike`, `new_listing`, `drawdown_7d`, `surge_24h`, `sol_uptrend`, `sol_downtrend`) are stored on the snapshot and usable in rule conditions.
-- Check-backs expose the price source and the next retry; the console shows attempts, the last error and a recovery message when CoinGecko is missing or rate-limited. `/usage/summary` reports recalls and active rules.
+- Check-backs expose the price source and the next retry; the console shows attempts, the last error and a recovery message when CoinGecko is missing or rate-limited. `/usage/summary` reports recalls and active rules (#145).
+</Update>
+
+<Update label="11 Dec 2026" description="Reads scoped to the calling agent">
+- Recall neighbours, the overview, rule stats, joined check-back handles, replay and adapters read only the calling agent's cases, outcomes and rule versions. A stored decision that named another agent's case now replays with `replay_match` false and a replay warning (#144).
 </Update>
 
 <Update label="10 Dec 2026" description="Fees on the cases list, P&L on joined check-backs">
