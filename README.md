@@ -20,8 +20,22 @@
 
 ---
 
+## Try it
+
+| | |
+|---|---|
+| **Console** | <https://prior-console.omotadetobiloba.workers.dev> — Overview, Cases, Memory, Check-backs, Evals, Adapters and Usage, with the replay audit for any decision, all reading the deployed API below |
+| **API** | <https://prior-api.fly.dev> — `/livez` is open; every other route wants a `pr_live_` or `pr_test_` key |
+| **Locally, no server** | `python -m scripts.demo.e2e --promote` records, settles and learns in one command ([what it proves](#run-the-whole-loop-in-one-command)) |
+| **Plain REST** | `curl https://prior-api.fly.dev/health` — version, cases recorded and settled, and when the worker last ran. Every route that touches memory wants `Authorization: Bearer pr_test_...` |
+
+Market data on the console and in these examples is Coingecko's: `Data by Coingecko API`.
+
+---
+
 ## Contents
 
+- [Try it](#try-it)
 - [Why Prior](#why-prior)
 - [How it works](#how-it-works)
 - [Core ideas](#core-ideas)
@@ -445,6 +459,14 @@ A spot arm prices its token through CoinGecko onchain by mint, which needs `COIN
 
 Spot prices: Data by CoinGecko API.
 
+### Where Solana is
+
+- **Mints and networks.** A token is a Solana mint on a named network, and CoinGecko is asked for that mint's onchain price rather than for a ticker that could be a different token.
+- **Swaps.** The Jupiter adapter wraps your swap function: it reads the quote, the fill, the fees and the transaction signature the swap returned, and refuses anything that looks like a secret key. It never signs.
+- **Proof.** A stored signature becomes a Solscan link on the case (`execution.explorer_url`), so a judge can open the transaction behind a claim.
+- **Prediction markets.** The Jupiter Predict adapter carries Solana markets, YES / NO bets, resolution and a Brier score.
+- **Benchmark.** Excess return is measured against SOL, priced from CoinGecko, so a token that rose only with SOL scores zero.
+
 ---
 
 ## Safety
@@ -542,8 +564,7 @@ prior/checklist/  frozen checklist, formerly tracemind
 
 ```bash
 pip install -e ".[dev]"
-python -m unittest discover -s tests -q
-python -m unittest discover -s prior -q
+python -m pytest -q
 ```
 
 The `dev` extra carries `httpx2`, which `fastapi.testclient` needs at import time: `prior.mcp.tests.test_api_parity` fails at import on a clean `pip install -e .` without it.
