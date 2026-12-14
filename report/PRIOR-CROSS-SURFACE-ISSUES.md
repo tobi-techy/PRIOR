@@ -1,10 +1,41 @@
 # Prior cross-surface issue review
 
-**Review date:** 7 December 2026  
-**Repository commit:** `4c5580ff276744f16c7ec59bfa445d8e8f4e7c2c`  
-**Scope:** Python SDK, TypeScript SDK, REST API, console contract, agent setup instructions, MCP, store, replay, and the live documentation at <https://prior.mintlify.site/>.
+**Review date:** 7 December 2026 at `4c5580ff276744f16c7ec59bfa445d8e8f4e7c2c`  
+**Status re-verified:** 14 December 2026 at `90e8a5f` (current `main`)  
+**Scope:** Python SDK, TypeScript SDK, REST API, console contract, agent setup instructions, MCP, store, replay, and the published documentation (rendered from `docs/` in this tree; see the path map below).
 
 This report records reproducible behavior in this checkout. It is intended as an implementation handoff. The examples use synthetic cases, temporary SQLite databases, and a dummy string (`DUMMY_NOT_A_REAL_KEY`); no wallet secret or trade was used. A passing test suite does not negate the failures below: the missing combinations are not covered by those tests.
+
+## Status on `main` (`90e8a5f`, 14 December 2026)
+
+`main` now contains fixes for four of the six findings and part of a fifth. Whoever picks this up should read the **Status** line under each issue before implementing anything: four of them are already merged, and a green re-implementation of merged work is wasted effort.
+
+| # | Finding | Status on `main` | Fix |
+|---|---|---|---|
+| 1 | SDK recall→record fails replay | **Fixed** | `#127` |
+| 2 | Retrieval identity: handle vs version id, similar cases | **Fixed** | `#127` |
+| 3 | Test/live and synthetic data mix within one agent | **Partly fixed**: the case list is partitioned, recall/similar/MCP/case-detail are not | `#130`; remaining gaps written down in [`docs/internal/partition.md`](../docs/internal/partition.md) |
+| 4 | REST and MCP accept forbidden secret fields | **Fixed** | `#129` |
+| 5 | MCP list→get rule handoff fails with `rule_id` | **Fixed** | `#131` |
+| 6 | TypeScript rules example filters on a status that does not exist | **Example and type fixed; the filter semantics the review flagged are still open** | `#131` |
+
+The re-verification used the public `prior.sdk.Prior.local` client and a real `create_app(store)` server on `127.0.0.1`, with the same fixtures as the original reproductions; the observed results are quoted under each issue. Two findings still need work: the unwritten half of the `(agent_id, env)` partition (Issue 3), and which version `status` filters on (Issue 6).
+
+## Where the cited documentation lives
+
+The pages cited below are rendered from files in this tree, and the deployed URLs drift away from them. A fixer should edit these files:
+
+| Page | File |
+|---|---|
+| quickstart | [`docs/get-started/quickstart.mdx`](../docs/get-started/quickstart.mdx) |
+| agent setup prompt | [`docs/agents/setup-prompt.mdx`](../docs/agents/setup-prompt.mdx) |
+| MCP reference | [`docs/agents/mcp.mdx`](../docs/agents/mcp.mdx) |
+| replay concepts | [`docs/concepts/replay.mdx`](../docs/concepts/replay.mdx) |
+| console tour | [`docs/console/tour.mdx`](../docs/console/tour.mdx) |
+| safety | [`docs/safety.mdx`](../docs/safety.mdx) |
+| TypeScript operations | [`docs/typescript/operations.mdx`](../docs/typescript/operations.mdx) |
+| status | [`docs/status.mdx`](../docs/status.mdx) |
+| CLI reference | [`docs/reference/cli.mdx`](../docs/reference/cli.mdx) |
 
 ## Environment and verification method
 
@@ -26,6 +57,8 @@ The first Python suite run stopped at an MCP HTTP test because the restricted sa
 ## Issue 1 — A normal Python SDK recall→record sequence fails replay
 
 **Priority:** High. **Surface:** Python SDK, agent setup prompt, quickstart, replay. **Type:** Code behavior and incorrect documentation example.
+
+**Status on `main`: fixed (`#127`).** The published local sequence on `90e8a5f` now returns `accepted=True, passed=True, violations=[]`: `record()` takes its `decided_at` from the attached recall's cutoff, and the REST record route refuses a `decided_at` that disagrees with it. The transport question below is the part of this issue that is still unanswered.
 
 ### Contract and reproduction
 
@@ -60,9 +93,27 @@ Define one canonical cutoff for an SDK decision and carry it through recall, rec
 
 **Regression test:** Use the *public* `prior.sdk.Prior` to recall, record with the returned recall object, and replay without manually supplied timestamps. Assert the case was accepted and the audit passes. Existing [local SDK tests](../prior/sdk/tests/test_local.py) do not attach their recall result to the case in their passing replay test.
 
+### Still open: the stored retrieval set has two owners
+
+The cutoff is now consistent, but *who owns the recalled set* still depends on the transport, and the report says nothing about it, so a reader has no way to know which recall the audit proves.
+
+- **Local mode (`Prior.local`)**: the caller's `recall=` argument is stored and audited. The agent's own retrieval is what replay rebuilds.
+- **HTTP (`POST /v1/cases`)**: the route builds the `Case` without the client's `recalled` field and [`record_decision`](../prior/services/decisions.py) attaches a recall the server runs at `decided_at`. The caller's retrieval set is silently discarded; the audit then proves the server's retrieval, not the one the agent says it saw.
+
+Verified on `90e8a5f` against a served `create_app(store)`:
+
+```text
+POST /v1/cases   recalled.cutoff = decided_at - 3h
+  -> 400 invalid_request: decided_at must equal the recall cutoff when recall is attached
+```
+
+So a mismatched cutoff is now refused, which closes the failure but not the question. Accepted fix: either store the caller's `recalled` block over HTTP and audit it (the two transports then agree), or document that over HTTP the server owns the retrieval set and recomputes it at `decided_at`, and say so where `recall`/`record` are described. The one thing to avoid is leaving both behaviours implied.
+
 ## Issue 2 — SDK recall identities and replay identities disagree
 
 **Priority:** High. **Surface:** Python SDK, replay, similar-case memory, quickstart. **Type:** Code behavior and incorrect documentation examples.
+
+**Status on `main`: fixed (`#127`).** Replay now audits against immutable rule-version ids, and the SDK's stored retrieval carries them: a local recall→record→replay whose retrieval hits a `current` rule returns `accepted=True, passed=True, violations=[]` on `90e8a5f`, with `recalled.retrieved` naming `rv_r14_v1` rather than the `R-14` display handle.
 
 This is independent of Issue 1: supplying the same explicit timestamp to recall and record removes the cutoff violation but **does not** fix these retrieval mismatches.
 
@@ -107,6 +158,17 @@ Use immutable IDs as the audit identity everywhere. Keep `handle` only for displ
 
 **Priority:** Critical for data integrity. **Surface:** REST API, MCP, local SDK, store, console contract, learning and evals. **Type:** Missing isolation boundary; documentation claim is false.
 
+**Status on `main`: partly fixed (`#130`).** `GET /v1/cases` is now partitioned by key environment, and `POST /v1/cases` binds `env` to the key. The rest of the namespace is still open, and [`docs/internal/partition.md`](../docs/internal/partition.md) now says so in the same order this issue ranked the gaps. Verified still open on `90e8a5f`:
+
+| Probe | Result |
+|---|---|
+| `POST /v1/cases` with a **test** key and `synthetic: false` | `201`, stored `env=test, synthetic=False` |
+| MCP `prior_record_case` with a test key and body `env: "live", synthetic: false` | stored `env=live, synthetic=False` |
+| `GET /v1/cases` with a live key vs a test key of one agent | partitioned (fixed) |
+| recall / similar cases, `GET /v1/cases/{id}` | not partitioned (unchanged) |
+
+So the list boundary is real and the rest is not, which is exactly the state `docs/internal/partition.md` records; no page should claim "they never mix" until the table above is all "fixed".
+
 The [console tour](https://prior.mintlify.site/console/tour) says “Test / Live … They never mix.” The [quickstart](https://prior.mintlify.site/get-started/quickstart) says `synthetic=True` marks test data so it never mixes with real results.
 
 ### Observed behavior
@@ -130,6 +192,17 @@ Define a memory namespace that includes at least `(agent_id, env)` and decide ex
 ## Issue 4 — REST and MCP accept fields documented as forbidden secrets
 
 **Priority:** Critical for credential handling. **Surface:** REST API, MCP, store, safety documentation. **Type:** Missing server-side validation.
+
+**Status on `main`: fixed (`#129`).** One validator sits at the write boundary and both surfaces call it. Verified on `90e8a5f`, with the same harmless sentinel:
+
+```text
+POST /v1/cases   facts.private_key = "DUMMY_NOT_A_REAL_KEY"
+  -> 422 invalid_request / secret_field / field "snapshot.facts.private_key"
+MCP prior_record_case   facts.seed_phrase = "DUMMY_NOT_A_REAL_KEY"
+  -> PriorError / secret_field / field "snapshot.facts.seed_phrase"
+```
+
+Both name the offending **path** and neither echoes the value.
 
 The live [safety page](https://prior.mintlify.site/safety) promises that Prior refuses facts named `private_key`, `secret_key`, `seed`, `seed_phrase`, `mnemonic`, `keypair`, or `secret`. The Python and TypeScript SDKs and adapters contain protections, but the store and server do not provide the same guarantee to direct callers.
 
@@ -157,6 +230,8 @@ Put one recursive, input-value-safe validator at the common server/store write b
 
 **Priority:** Medium. **Surface:** MCP and agent workflows. **Type:** API identifier mismatch.
 
+**Status on `main`: fixed (`#131`).** [`_find_rule`](../prior/mcp/tools.py) now matches `version.id`, `version.rule_id` and `version.handle`, so the `rule_id` that `prior_rules` returns resolves directly in `prior_get_rule`.
+
 The live [MCP reference](https://prior.mintlify.site/agents/mcp) says `prior_get_rule` requires `rule_id`. `prior_rules` returns a row containing both `id` (version ID) and `rule_id` (logical rule ID). A rule with `id="rv_123"`, `rule_id="rule_123"`, `handle="R-1"` produced:
 
 ```text
@@ -176,17 +251,26 @@ prior_get_rule("R-1"):      succeeds
 
 **Priority:** Low to medium. **Surface:** TypeScript documentation and rules API. **Type:** Documentation error, plus permissive typing.
 
+**Status on `main`: the example and the type are fixed (`#131`); the filter semantics are still open.** [`docs/typescript/operations.mdx`](../docs/typescript/operations.mdx) now uses `status: "current"` and `RuleQuery.status` is typed as `RuleStatus` in [`sdk/src/types.ts`](../sdk/src/types.ts). What remains is the second half of this finding: `status` selects the **newest** version's state, not "the lineage has a version in this state".
+
 The live [TypeScript operations guide](https://prior.mintlify.site/typescript/operations) uses:
 
 ```ts
 await prior.rules.list({ asOf: new Date(), status: "active", scope: "agent" });
 ```
 
-The [rule model](../prior/core/models.py) statuses are `proposed`, `current`, `replaced`, `revoked`, and `paused`. The [API filter](../prior/api/routes/rules.py) compares the query string literally. In a focused run against a current rule, `status=active` returned **0** rows and `status=current` returned **1**. The TypeScript [`RuleQuery.status`](../sdk/src/types.ts) is typed as an unrestricted `string`, so the erroneous example compiles.
+The [rule model](../prior/core/models.py) statuses are `proposed`, `current`, `replaced`, `revoked`, and `paused`. In a focused run against a current rule, `status=active` returned **0** rows and `status=current` returned **1**. The TypeScript [`RuleQuery.status`](../sdk/src/types.ts) is typed as an unrestricted `string`, so the erroneous example compiles.
 
-**Impact:** Copying the example makes a populated agent appear to have no active rules.
+**The `status` filter also has a semantics gap, still open.** [`_rule_matches`](../prior/api/routes/rules.py) compares only `versions[-1].status`, the newest version, so a filter for a state held by an earlier version of the lineage finds nothing. One lineage, `current` v1 plus `proposed` v2, at a cutoff after both:
 
-**Recommended mitigation:** Change the example to `status: "current"`; type `RuleQuery.status` as the documented status union, and add a compile-time or documentation-snippet check plus a small live API assertion.
+```text
+GET /v1/rules                -> [('rule_line', 'proposed', 2)]
+GET /v1/rules?status=current -> []
+```
+
+**Impact:** Copying the example makes a populated agent appear to have no active rules, and a lineage mid-edit disappears from a `current` listing even though agents are still governed by its current version.
+
+**Recommended mitigation:** Change the example to `status: "current"`; type `RuleQuery.status` as the documented status union, and add a compile-time or documentation-snippet check plus a small live API assertion. Separately, decide and document whether `status` means "the newest version has this state" or "any version has this state", then make `_rule_matches` and the docs agree; the latter reading is what governance questions usually want.
 
 ## Other documentation and product boundaries
 
@@ -203,3 +287,14 @@ The [rule model](../prior/core/models.py) statuses are `proposed`, `current`, `r
 5. **Run a cross-surface acceptance matrix:** the same fixture through Python SDK, REST, TypeScript SDK, and MCP; compare accepted writes, visible reads, recall advice, and replay. Keep the existing full Python/TypeScript suites as regression gates, but do not use their green status alone as evidence that these cross-surface contracts hold.
 
 No repository source changes were made as part of this review; this Markdown file is the deliverable.
+
+### How each finding was reproduced
+
+Every claim above comes from a probe run against `main` at `90e8a5f` with `/Users/tobi/Development/PRIOR/.venv/bin/python`. The technique behind each, so they can be repeated without keeping the scripts:
+
+- **Issues 1-2, 5-6 (SDK, replay, rules):** build a throwaway `Store` on a temp path, seed an agent, a test key, one case and one rule with the fixtures in [prior/fixtures/tests/prior_factory.py](../prior/fixtures/tests/prior_factory.py), and keep `known_at` in order (case oldest, then each rule version), because `Store.record_rule` rejects a version older than an input it depends on. HTTP probes run `create_app(store)` through `uvicorn` on an ephemeral port in a background thread and pass the key as `Authorization: Bearer`.
+- **Issue 3 (partition):** write through each surface with a **test** key and a body claiming `env: "live"`, `synthetic: false`, then read the stored row back and compare with the same agent's live key.
+- **Issue 4 (secrets):** submit a harmless sentinel such as `"DUMMY_NOT_A_REAL_KEY"` under `facts.private_key` (REST) and `facts.seed_phrase` (MCP), and assert the error names the path without echoing the value.
+- **Issue 6 (filter semantics):** one lineage with a `current` v1 and a `proposed` v2, then compare `GET /v1/rules` with `GET /v1/rules?status=current`.
+
+Fixtures used a temp directory and an ephemeral port, so nothing touched the repository, its default database, or a live key. If these become permanent, the natural home is one cross-surface matrix test in `tests/` over a single fixture rather than one script per finding.
