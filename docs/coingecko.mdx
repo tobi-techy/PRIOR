@@ -1,0 +1,57 @@
+---
+title: "CoinGecko API"
+description: "Every price, depth and history number in Prior comes from the CoinGecko API: what it reads, where each value surfaces, and what happens when the source fails."
+icon: "coins"
+tag: "Data source"
+---
+
+Prior is memory for trading agents: it records every call an agent makes, checks back on how the call went, learns rules from the outcomes, and recalls those rules as of the moment of the next decision. None of that works on guesses: every price, depth and history number Prior judges a case on is read from the CoinGecko API and stamped with the time it was read.
+
+<Info>
+Prior reads CoinGecko with a key it holds server-side. No CoinGecko key is ever shipped to a browser, written to a case, or logged: keys are read from `COINGECKO_API_KEY` and the tier from `COINGECKO_TIER` (`demo` or `pro`), and the API server refuses the spot arm without both.
+</Info>
+
+## What Prior reads
+
+| What Prior needs | CoinGecko endpoint | What it becomes |
+|---|---|---|
+| A token's price at decision | `GET /onchain/simple/networks/{network}/token_price/{address}` (`include_total_reserve_in_usd`) | `price_usd` and `liquidity_usd` on the case snapshot, source `coingecko_onchain` |
+| SOL's own price | The same endpoint for the wrapped SOL mint, and `GET /simple/price?ids=solana&vs_currencies=usd` in the Jupiter Predict arm | `sol_price_usd`, source `coingecko_onchain` or `coingecko` |
+| A price at `due_at`, read late | `GET /onchain/networks/{network}/tokens/{address}/ohlcv/hour?aggregate=1&limit=6&currency=usd&before_timestamp=…` | The close of the newest hourly bar that **ended at or before** `due_at`, so a late check-back is never priced with a bar whose close was knowable after the due time |
+| History, volume and returns for replay and evals | `GET /coins/markets` and `GET /coins/{coin}/market_chart/range` hourly buckets, plus the onchain OHLCV buckets | `volume_usd`, `return_24h_pct`, `return_7d_pct`, `history_points_7d`, `market_cap_usd`, and the facts the regime tags are derived from. Each carries `price_usd_source` saying it was a market-chart bucket at the decision |
+
+The base URL follows the tier: `https://api.coingecko.com/api/v3` for `demo`, `https://pro-api.coingecko.com/api/v3` for `pro`, with `x-cg-demo-api-key` or `x-cg-pro-api-key`. Solana's network id is `solana`, the GeckoTerminal id. The adapter is [prior/adapters/prices/coingecko.py](https://github.com/tobi-techy/PRIOR/blob/main/prior/adapters/prices/coingecko.py).
+
+## What Prior does with it
+
+- **Records the market at decision.** `GET /v1/cases/{id}` returns a `market` block: price, pool liquidity, 24h volume and pool age, plus buys and sells when the agent's own read carried them, each with the source that named it and the `known_at` it was read at. A value the snapshot never carried comes back `null` with `status: "missing"`, so a screen prints a dash and says it was not read rather than a plausible number.
+- **Tags the regime from CoinGecko facts.** `low_liquidity`, `thin_volume`, `volume_spike`, `new_listing`, `drawdown_7d`, `surge_24h`, `sol_uptrend` and `sol_downtrend` are derived at `seen_at` from the liquidity, volume, market cap, 7-day path and SOL return. A tag whose inputs are missing is absent, not guessed. Rules can gate on them like any other fact: `{"fact": "regime_low_liquidity", "op": "==", "value": true}`.
+- **Checks back against the source, not the quote.** A check-back settles against the CoinGecko price for its horizon, and each reading carries `price_usd`, `source` and the time it was read. `GET /v1/checkbacks` lists them with the next retry.
+- **Checks the venue's quote against CoinGecko.** When an execution is appended, the price it reports — the fill when one is recorded, else the quote — is compared with the CoinGecko price on the snapshot. More than 5% apart and the case carries one `record`-stage warning naming both prices and the gap. The quote is never rewritten and nothing is blocked: a stale pool or a thin book shows up as a warning instead of silently poisoning settlement.
+- **Replays without lookahead.** A replay rebuilds what the agent could see at a cutoff and lists any CoinGecko-backed object whose `known_at` is later than the cutoff as excluded. A candle that had not closed yet is excluded the same way.
+- **Settles evals on the same data.** The published comparison prices every arm's held-out cases from the same CoinGecko history, so the arms differ by their decisions, not by their data.
+
+## Where each value surfaces
+
+| Prior endpoint | CoinGecko data behind it |
+|---|---|
+| `GET /v1/cases/{id}` | The `market` block (price, liquidity, volume, pool age, and buys and sells where the read carried them) with per-value source and read time; `regime_tags`; the quote-gate warning when a quote drifted |
+| `GET /v1/checkbacks` | One reading per horizon, priced from the onchain price or a closed hourly bar, with `source` and the next retry |
+| `GET /v1/cases/{id}/replay` | The cutoff's view: visible objects, and CoinGecko-backed objects excluded as future |
+| `GET /v1/evals/published` | The five arms on held-out weeks, settled from CoinGecko history |
+| `GET /v1/usage/summary` | Recalls and active rules, including the regime ones |
+
+The live API serves all of these at `https://prior-api.fly.dev/v1`; the console reads them at [prior-console.omotadetobiloba.workers.dev](https://prior-console.omotadetobiloba.workers.dev). Every data screen in the console and every one of these responses is CoinGecko data.
+
+## When CoinGecko fails
+
+Prior would rather say nothing than say a number it did not read.
+
+- **No key or key rejected.** The spot arm records no price and writes `no_price_source`; the worker refuses to start without `COINGECKO_API_KEY`, and refuses a `COINGECKO_TIER` its key does not answer on. A missing price is a warning on the case, not a zero.
+- **Rate limited.** The source's own error is stored on the check-back and shown on the console Check-backs screen, the read is retried on the worker's next pass, and the case stays pending instead of failing.
+- **A horizon with no closed bar.** The check-back is `expired`, not settled at a price the source could not give.
+- **A decision too old to price live.** A price is filled at record time only when the decision is within two minutes of the read. Recording an older decision leaves `price_usd` absent with a warning that settlement and attribution need it; nothing is back-filled with today's price.
+
+<Card title="Data by CoinGecko API" icon="coins">
+Prices, pool liquidity, volume, market cap, candles, pool age and trade counts in Prior come from the CoinGecko API. Prior does not scrape, resell or redistribute CoinGecko data beyond the agents it serves.
+</Card>
