@@ -36,6 +36,7 @@ from prior.api.routes.common import (
     stored_replay,
     wants_stream,
 )
+from prior.api.routes.market import market_at_decision
 from prior.services.decisions import record_decision
 
 
@@ -158,6 +159,7 @@ def get_case(ctx: Context, case_id: str) -> JSONResponse:
     payload = case_out(
         found, audit=audit_out(ctx.store, found.id), replay=stored_replay(ctx.store, found.id)
     )
+    payload["market"] = market_at_decision(found)
     # Filled against CoinGecko's price for the fill minute: null with no fill, pending until measured.
     payload["execution_quality"] = quality_out(ctx.store, found, cutoff=cutoff)
     return JSONResponse(payload)
