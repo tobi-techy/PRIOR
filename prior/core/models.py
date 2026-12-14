@@ -250,6 +250,52 @@ class Execution(PriorModel):
     synthetic: bool
 
 
+QualityStatus = Literal["measured", "not_measured"]
+
+
+class ExecutionQuality(PriorModel):
+    """What one fill cost against CoinGecko's price for the minute it landed in.
+
+    A read model, like the execution it measures: a stored case never carries one. `status` is
+    "measured" only when a real candle was read for the fill minute; every other outcome stores
+    the reason and no price at all, so nothing here is ever estimated.
+    """
+
+    case_id: str = Field(min_length=1)
+    execution_version: int = Field(ge=1)
+    version: int = Field(ge=1)
+    status: QualityStatus
+    known_at: UtcDateTime
+    source: str | None = None
+    endpoint: str | None = None
+    candle_time: UtcDateTime | None = None
+    reference_price: float | None = None
+    fill_price: float | None = None
+    fill_at: UtcDateTime | None = None
+    side: Literal["buy", "sell"] | None = None
+    qty: float | None = None
+    notional_usd: float | None = None
+    slippage_bps: float | None = None
+    slippage_usd: float | None = None
+    fees_usd: float | None = None
+    total_cost_usd: float | None = None
+    reason: str | None = None
+
+    @model_validator(mode="after")
+    def _measured_carries_its_numbers(self) -> "ExecutionQuality":
+        if self.status == "measured" and (
+            self.reference_price is None or self.fill_price is None or self.slippage_bps is None
+        ):
+            raise ValueError("a measured record carries reference_price, fill_price and slippage_bps")
+        return self
+
+
+class QualityPending(PriorModel):
+    """A fill with no measurement stored yet: recorded before a price source was wired in."""
+
+    status: Literal["pending"]
+
+
 class CheckBack(PriorModel):
     """A scheduled read. `known_at` on a settled row is the read time, never `due_at`."""
 
@@ -499,6 +545,9 @@ class Case(PriorModel):
     """Server receipt time, stamped by the store at write (= recorded_at, unconditionally
     overwriting any caller value). Never caller-supplied."""
     diagnostics: Diagnostic | None = None
+    execution_quality: ExecutionQuality | QualityPending | None = None
+    """How the fill priced against CoinGecko's minute candle. A stored case never carries one:
+    reads fill it, and it stays pending until the fill has been measured."""
 
 
 T = TypeVar("T")
