@@ -14,7 +14,12 @@ import unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from prior.adapters.prices.coingecko import CoinGeckoOnchainPrice, PriceSourceError, minute_candle_at
+from prior.adapters.prices.coingecko import (
+    CoinGeckoOnchainPrice,
+    PriceSourceError,
+    minute_bars,
+    minute_candle_at,
+)
 from prior.core.errors import PriorError
 from prior.core.models import Case, Execution, ExecutionQuality, Fill
 from prior.services.execution_quality import (
@@ -224,6 +229,46 @@ class MinuteCandleTests(unittest.TestCase):
         client = CoinGeckoOnchainPrice(KEY, transport=Transport(401, ""))
         with self.assertRaises(PriceSourceError):
             client.fetch_minute_candle(chain="solana", mint=MINT, at=FILL_AT)
+
+
+class MinuteBarsTests(unittest.TestCase):
+    def test_reads_open_and_close_oldest_first(self) -> None:
+        rows = [
+            [MINUTE, 0.0011, 1.0, 1.0, 0.0012, 7.0],
+            [MINUTE - 60, 0.0010, 1.0, 1.0, 0.0011, 5.0],
+        ]
+        bars = minute_bars(ohlcv(rows))
+        self.assertEqual([bar.start for bar in bars], [MINUTE - 60, MINUTE])
+        self.assertEqual((bars[1].open, bars[1].close), (0.0011, 0.0012))
+
+    def test_drops_a_row_it_cannot_price(self) -> None:
+        rows = [
+            [MINUTE - 60, 0.0, 1.0, 1.0, 0.0011, 5.0],
+            [MINUTE, 0.0011, 1.0, 1.0, 0.0, 7.0],
+            [MINUTE + 60, 0.0011],
+            [MINUTE + 120, 0.0011, 1.0, 1.0, 0.0013, 9.0],
+        ]
+        self.assertEqual([bar.start for bar in minute_bars(ohlcv(rows))], [MINUTE + 120])
+
+    def test_an_answer_with_nothing_to_read_is_empty(self) -> None:
+        self.assertEqual(minute_bars("{}"), ())
+        self.assertEqual(minute_bars("not json"), ())
+
+    def test_the_request_names_the_minute_endpoint_and_the_limit(self) -> None:
+        transport = Transport(200, ohlcv([[MINUTE, 0.0011, 1.0, 1.0, 0.0012, 7.0]]))
+        client = CoinGeckoOnchainPrice(KEY, transport=transport)
+        bars = client.fetch_minute_bars(chain="solana", mint=MINT, limit=8)
+        self.assertEqual(len(bars), 1)
+        url = transport.seen[0].url
+        self.assertIn("/ohlcv/minute?", url)
+        self.assertIn("aggregate=1", url)
+        self.assertIn("limit=8", url)
+        self.assertNotIn("before_timestamp", url)
+
+    def test_a_refused_read_raises(self) -> None:
+        client = CoinGeckoOnchainPrice(KEY, transport=Transport(429, ""))
+        with self.assertRaises(PriceSourceError):
+            client.fetch_minute_bars(chain="solana", mint=MINT)
 
 
 class StoreTests(unittest.TestCase):

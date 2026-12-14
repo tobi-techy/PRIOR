@@ -72,6 +72,16 @@ class MinuteCandle(BaseModel):
     endpoint: str
 
 
+class MinuteBar(BaseModel):
+    """A minute bar with the open as well as the close: what a caller needs to price a late fill."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    start: int
+    open: float
+    close: float
+
+
 class CoinGeckoOnchainPrice:
     def __init__(self, api_key: str, *, tier: str = "pro", transport: Transport | None = None) -> None:
         key = api_key.strip()
@@ -138,6 +148,36 @@ class CoinGeckoOnchainPrice:
         start, close = candle
         return MinuteCandle(start=start, close=close, endpoint=endpoint)
 
+    def fetch_minute_bars(
+        self,
+        *,
+        chain: str,
+        mint: str,
+        limit: int = 5,
+        before: datetime | None = None,
+    ) -> tuple[MinuteBar, ...]:
+        """The newest minute bars for the token, oldest first.
+
+        Measuring one fill reads one candle (`fetch_minute_candle`); this wider look is for callers
+        placing a fill against a bar that has already closed and the bar after it. A refused read
+        raises `PriceSourceError`; an answer with no usable bar is an empty tuple.
+        """
+
+        if not mint:
+            raise ValueError("mint is required")
+        network = NETWORK_IDS.get(chain, chain)
+        query: dict[str, str | int] = {"aggregate": 1, "limit": max(1, limit), "currency": "usd"}
+        if before is not None:
+            query["before_timestamp"] = int(before.timestamp())
+        url = (
+            f"{_base(self._tier)}/onchain/networks/{parse.quote(network, safe='')}"
+            f"/tokens/{parse.quote(mint, safe='')}/ohlcv/minute?{parse.urlencode(query)}"
+        )
+        response = self._transport(HttpRequest(url=url, headers=_headers(self._tier, self._api_key)))
+        if response.status != 200:
+            raise PriceSourceError(response.status)
+        return minute_bars(response.body)
+
 
 def token_price_url(base: str, network: str, mint: str) -> str:
     path = (
@@ -193,6 +233,36 @@ def minute_candle_at(body: str, epoch: int) -> tuple[int, float] | None:
         if start <= epoch < start + 60:
             return start, float(row[4])
     return None
+
+
+def minute_bars(body: str) -> tuple[MinuteBar, ...]:
+    """Every well-formed minute bar in an OHLCV answer, oldest first.
+
+    A row that is short, unparseable or priced at zero is dropped rather than repaired: a bar this
+    module cannot read is a bar it does not have.
+    """
+
+    try:
+        payload = json.loads(body)
+    except json.JSONDecodeError:
+        return ()
+    data = payload.get("data") if isinstance(payload, dict) else None
+    attributes = data.get("attributes") if isinstance(data, dict) else None
+    rows = attributes.get("ohlcv_list") if isinstance(attributes, dict) else None
+    if not isinstance(rows, list):
+        return ()
+    bars: list[MinuteBar] = []
+    for row in rows:
+        if not isinstance(row, list) or len(row) < 5:
+            continue
+        try:
+            start, open_price, close = int(row[0]), float(row[1]), float(row[4])
+        except (TypeError, ValueError):
+            continue
+        if open_price <= 0 or close <= 0:
+            continue
+        bars.append(MinuteBar(start=start, open=open_price, close=close))
+    return tuple(sorted(bars, key=lambda bar: bar.start))
 
 
 def parse_token_price(body: str, mint: str) -> SpotPrice:

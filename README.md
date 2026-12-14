@@ -27,6 +27,7 @@
 | **Console** | <https://prior-console.omotadetobiloba.workers.dev> — Overview, Cases, Memory, Check-backs, Evals, Adapters and Usage, with the replay audit for any decision, all reading the deployed API below |
 | **API** | <https://prior-api.fly.dev> — `/livez` is open; every other route wants a `pr_live_` or `pr_test_` key |
 | **Locally, no server** | `python -m scripts.demo.e2e --promote` records, settles and learns in one command ([what it proves](#run-the-whole-loop-in-one-command)) |
+| **One live fill** | `COINGECKO_API_KEY=<key> COINGECKO_TIER=pro python -m scripts.demo.judge` prices a paper fill against CoinGecko's newest minute bars and prints what it cost ([how](#measure-a-fill-against-coingeckos-own-minute)) |
 | **Plain REST** | `curl https://prior-api.fly.dev/health` — version, cases recorded and settled, and when the worker last ran. Every route that touches memory wants `Authorization: Bearer pr_test_...` |
 
 Market data on the console and in these examples is Coingecko's: `Data by Coingecko API`.
@@ -265,6 +266,16 @@ It builds a temporary store, seeds the recorded cases, records one synthetic ski
 
 Consolidation may propose no rule on a given set. The command prints that result rather than inventing a proposal; the recall step still shows the seeded rules moving the hint across the cutoff.
 
+### Measure a fill against CoinGecko's own minute
+
+```bash
+COINGECKO_API_KEY=<key> COINGECKO_TIER=pro python -m scripts.demo.judge
+```
+
+It seeds a fresh store, reads the newest minute bars CoinGecko has for the token, records one paper buy at the open of the next bar — the price an order pays when it lands late — and measures it through the same service the API runs. It prints the decision minute and its close, the fill bar and its open, the close the measurement compared against, then slippage in bps, fees, and the total cost of the fill, each naming the candle it came from. The case is stored `synthetic`, because the fill is simulated even though both prices are CoinGecko's. Add `--token JUP` or `--token USDC` to price another Solana token, `--db ./demo.db` to keep the store, `--serve 8000` to leave its API running with a `pr_test_` read key it prints for the console, and `--json` for the same run as JSON.
+
+Without a key, or without two bars to price against, it exits 2 and measures nothing: this command never invents a reference price. `python -m scripts.demo.e2e` needs no key.
+
 ---
 
 ## SDK reference
@@ -499,7 +510,12 @@ Prior is only as honest as the prices it reads, so every CoinGecko reading is st
 - **`GET /cases/{id}`** carries `execution_quality`: reference price, fill price, slippage in bps and USD, fees, total cost, plus `source`, `endpoint` and `candle_time`. A fill whose minute has no published candle is stored as `not_measured` with the reason; the backfill pass retries it later. Nothing is estimated.
 - **`GET /overview`** carries the same thing as a window summary: fills, measured, not measured, median slippage and total hidden cost.
 - **`scripts/backfill_execution_quality.py`** measures the fills recorded before the measurement existed, at CoinGecko's public pacing, with `--dry-run` and `--limit`.
+- **`scripts/demo/judge.py`** (`python -m scripts.demo.judge`) is the one command a judge can run to see it work: it reads the token's newest minute bars, records one paper fill at the open of the next bar, measures it, and prints the two candles, the slippage and the total cost, each naming the CoinGecko number behind it.
 - **The console** (Prior-Web) shows it as an "Execution quality" block on the case panel and an "Execution cost" card on the overview, both under the required `Data by Coingecko API` attribution.
+
+### Sending one case to someone
+
+A case is the unit judges and reviewers argue about, so the console can hand one out: **Share** on a case mints a read-only `/share/case/{id}` link signed with `SHARE_SECRET` (falling back to `BETTER_AUTH_SECRET`) that expires seven days after it is minted and 404s for anyone without the signature. It needs a console in single-key mode, where one server credential can answer a visitor with no session; a multi-agent console refuses and says so rather than minting a link that cannot open. Which is why a local demo — `prior serve --db ./demo.db`, then the console against it — is also the way to hand someone a real case from your own store.
 
 ### How the price path stays honest
 
