@@ -59,6 +59,19 @@ class HttpResponse(BaseModel):
 Transport = Callable[[HttpRequest], HttpResponse]
 
 
+class MinuteCandle(BaseModel):
+    """The one minute candle that contains an instant: its open time and its close.
+
+    `endpoint` is the path that answered, so a stored measurement names the read behind it.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    start: int
+    close: float
+    endpoint: str
+
+
 class CoinGeckoOnchainPrice:
     def __init__(self, api_key: str, *, tier: str = "pro", transport: Transport | None = None) -> None:
         key = api_key.strip()
@@ -99,6 +112,32 @@ class CoinGeckoOnchainPrice:
             return None
         return candle_close_before(response.body, before)
 
+    def fetch_minute_candle(self, *, chain: str, mint: str, at: datetime) -> MinuteCandle | None:
+        """The minute candle that contains `at`, with the close of the trades inside that minute.
+
+        One request, no fallback to a neighbouring minute: a candle for another minute is a
+        different reference price, and this module does not hand one out. `None` means the pool
+        traded nothing in that minute; a refused read raises `PriceSourceError`.
+        """
+
+        if not mint:
+            raise ValueError("mint is required")
+        network = NETWORK_IDS.get(chain, chain)
+        epoch = int(at.timestamp())
+        endpoint = f"/onchain/networks/{network}/tokens/{mint}/ohlcv/minute"
+        url = (
+            f"{_base(self._tier)}{endpoint}"
+            f"?aggregate=1&limit=2&currency=usd&before_timestamp={epoch}"
+        )
+        response = self._transport(HttpRequest(url=url, headers=_headers(self._tier, self._api_key)))
+        if response.status != 200:
+            raise PriceSourceError(response.status)
+        candle = minute_candle_at(response.body, epoch)
+        if candle is None:
+            return None
+        start, close = candle
+        return MinuteCandle(start=start, close=close, endpoint=endpoint)
+
 
 def token_price_url(base: str, network: str, mint: str) -> str:
     path = (
@@ -133,6 +172,27 @@ def candle_close_before(body: str, due_epoch: int) -> float | None:
     if not closed:
         return None
     return max(closed)[1]
+
+
+def minute_candle_at(body: str, epoch: int) -> tuple[int, float] | None:
+    """The (open time, close) of the one minute bar that contains `epoch`. None when no bar does."""
+
+    try:
+        payload = json.loads(body)
+    except json.JSONDecodeError:
+        return None
+    data = payload.get("data") if isinstance(payload, dict) else None
+    attributes = data.get("attributes") if isinstance(data, dict) else None
+    rows = attributes.get("ohlcv_list") if isinstance(attributes, dict) else None
+    if not isinstance(rows, list):
+        return None
+    for row in rows:
+        if not isinstance(row, list) or len(row) < 5:
+            continue
+        start = int(row[0])
+        if start <= epoch < start + 60:
+            return start, float(row[4])
+    return None
 
 
 def parse_token_price(body: str, mint: str) -> SpotPrice:

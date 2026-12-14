@@ -388,6 +388,7 @@ def _serve(args: argparse.Namespace) -> int:
 
     from prior.api.app import create_app
     from prior.services.bootstrap import open_store
+    from prior.services.execution_quality import prices_from_env
 
     if not args.db:
         print("pass --db; this command serves a local store", file=sys.stderr)
@@ -397,8 +398,11 @@ def _serve(args: argparse.Namespace) -> int:
     except StoreError as exc:
         print(exc, file=sys.stderr)
         return 2
+    # A fill is measured against CoinGecko's minute candle as it is recorded. Without a key the
+    # server still runs: the fill is stored and reported pending, and the backfill can measure it.
+    prices = prices_from_env()
     try:
-        uvicorn.run(create_app(store), host=args.host, port=args.port, log_level="info")
+        uvicorn.run(create_app(store, prices=prices), host=args.host, port=args.port, log_level="info")
     finally:
         store.close()
     return 0
