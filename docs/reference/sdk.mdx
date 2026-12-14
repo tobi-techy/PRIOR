@@ -68,7 +68,7 @@ mem = store.Prior.local("./prior.db")
 | Call | Does |
 |---|---|
 | `record_outcome(Outcome)` | Save an outcome version |
-| `record_rule(RuleVersion)` | Save a rule or playbook version. Needs evidence |
+| `record_rule(RuleVersion)` | Save a rule or playbook version. Needs evidence and a [valid condition](/reference/conditions#valid-conditions) |
 | `record_subject(Subject)` | Create a subject |
 | `visible_at(as_of)` | Everything known at that time |
 | `cases(as_of)`, `outcomes(as_of)`, `rule_versions(as_of)`, `subjects(as_of)` | One kind, as of that time |

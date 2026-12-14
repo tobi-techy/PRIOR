@@ -63,8 +63,8 @@ The check-back runner fills `outcome.attribution` when a case settles and leaves
 | `excess_return_pct` | `decision_return_pct − benchmark_return_pct`, with a skip counted as a return of `0` |
 | `execution_cost_pct` | Slippage between quote and fill, plus fees as a share of notional |
 | `intent_met` | Whether the priced path touched `intent.target_pct` before `intent.stop_pct`, inside the horizon the case meant. `null` when the case carried no intent or that window was never read |
-| `decision_quality` | `excess_return_pct / 100`, clamped to `-1` and `1` |
-| `luck_flag` | The runner writes `unclear` today |
+| `decision_quality` | `excess_return_pct / 100`, clamped to `-1` and `1`. Halved toward `0` when `intent_met` disagrees with the sign of the excess |
+| `luck_flag` | `good_decision_bad_outcome` when the intent was met but excess is negative, `bad_decision_good_outcome` when the intent was missed but excess is positive, `consistent` when they agree. `unclear` for a skip, when `intent_met` is `null`, or when excess is `null` or `0` |
 
 ### A skip's decision return is a counterfactual
 
@@ -94,8 +94,17 @@ Consolidation applies one rule from this: a skip never counts as a decision that
  "text": "Skip when top-10 holders own more than 30%.",
  "evidence": ["case_41a0", "case_5b77"],
  "valid_from": "2026-12-01T08:12:40Z", "valid_to": null, "known_at": "2026-12-01T08:12:40Z",
- "synthetic": false}
+ "synthetic": false, "tier": "validated", "review_at": null, "expires_at": null,
+ "regime_tags": ["low_liquidity"], "inputs_versions": ["case_41a0#2", "case_5b77#1"]}
 ```
+
+| Field | Meaning |
+|---|---|
+| `tier` | `validated` cleared the full learning gate. `provisional` failed only a soft check and never hard-skips. Versions written before tiers existed read as `validated` |
+| `review_at`, `expires_at` | Set on provisional versions consolidation writes: 30 and 90 days after it wrote them. From `expires_at` on, the version no longer counts toward `decision_hint` |
+| `regime_tags` | The [regime tags](/reference/conditions#regime-tags) the evidence cases shared. Empty means the rule applies in every regime |
+| `inputs_versions` | Each evidence case pinned to the outcome version the rule was screened on, as `case_id#version` |
+| `screen` | The gate statistics the version was screened on, or `null` for a hand-written rule |
 
 ## Subject
 

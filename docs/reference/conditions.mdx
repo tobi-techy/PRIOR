@@ -24,6 +24,37 @@ icon: "braces"
 
 Operators: `>`, `>=`, `<`, `<=`, `==`, `!=`, `in`. Number comparisons only work on numbers; `true` and `false` don't count as numbers.
 
+## Valid conditions
+
+The store checks a condition when a rule version is recorded and refuses a malformed one with `invalid_condition` and `field: "condition"`. A condition is valid when:
+
+- Every node is a non-empty object: `all`, `any`, `not`, or a `fact`/`op`/`value` leaf.
+- `all` and `any` hold a non-empty list of at most 32 parts.
+- The tree is nested at most 6 levels deep.
+- A leaf's `fact` is a non-empty string and its `op` is one of the operators above.
+- An `in` leaf has a non-empty list as its `value`. No leaf `value` is an object.
+
 ## Missing facts
 
 If a fact isn't in the snapshot, or its own `known_at` is after the cutoff, it's **missing**. A part with a missing fact never matches, and neither does `not` around it. So a rule can only fire on facts the agent really had.
+
+## Regime tags
+
+When a case is recorded, Prior derives regime tags from the CoinGecko facts on its snapshot. Each tag is written as a boolean fact, `regime_<tag>: true`, and all of them are listed in `regime_tags`. A tag is only written when its inputs are in the facts, so a missing read adds no tag. A snapshot that already carries `regime_tags` keeps them.
+
+| Tag | Written when |
+|---|---|
+| `low_liquidity` | `liquidity_usd` is below 50,000 |
+| `thin_volume` | `volume_usd` is below 250,000 |
+| `volume_spike` | `volume_usd / market_cap_usd` is at least 0.5 |
+| `new_listing` | `history_points_7d` is below 168 |
+| `drawdown_7d` | `return_7d_pct` is at or below -20 |
+| `surge_24h` | `return_24h_pct` is at or above 50 |
+| `sol_uptrend` | `sol_return_24h_pct` is at or above 2 |
+| `sol_downtrend` | `sol_return_24h_pct` is at or below -2 |
+
+Gate a rule on a regime with a boolean leaf:
+
+```json
+{"fact": "regime_low_liquidity", "op": "==", "value": true}
+```
