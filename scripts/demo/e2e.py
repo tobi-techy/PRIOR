@@ -24,6 +24,7 @@ import json
 import sys
 import tempfile
 from datetime import datetime, timedelta
+from hashlib import sha256
 from pathlib import Path
 from typing import Any, Sequence
 
@@ -32,7 +33,7 @@ from prior.core.models import RuleChange, RuleVersion
 from prior.core.time import as_utc
 from prior.demo.seed import DEMO_AGENT, DEMO_DATASET, DEMO_FIXTURE, _write_replay_case, seed
 from prior.recall import recall
-from prior.sdk.time import utc_now
+from prior.sdk.time import parse_cutoff, utc_now
 from prior.services.consolidate import consolidate
 from prior.services.killswitch import pause_failing
 from prior.store.sqlite import Store
@@ -45,7 +46,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     dataset = Path(args.dataset)
     fixture = Path(args.fixture)
-    clock = as_utc(args.now) if args.now else utc_now()
+    clock = parse_cutoff(args.now) if args.now else utc_now()
     temporary = tempfile.TemporaryDirectory(prefix="prior-e2e-") if args.db is None else None
     path = Path(args.db) if args.db else Path(temporary.name) / "demo.db"  # type: ignore[union-attr]
     store = Store(path)
@@ -125,6 +126,11 @@ def _run(store: Store, args: argparse.Namespace, *, clock: datetime, dataset: Pa
     return 0
 
 
+def _demo_reading_id(case_id: str, horizon: str) -> str:
+    """A reading id of this case's own, so a copy never collides with the case it came from."""
+    return f"rd_{sha256(f'{case_id}:{horizon}:demo'.encode()).hexdigest()[:24]}"
+
+
 def _settle_skip(store: Store, dataset: Path, *, clock: datetime) -> dict[str, Any] | None:
     """Record one synthetic skip on a recorded CoinGecko path that fell, and settle it."""
 
@@ -167,11 +173,11 @@ def _settle_skip(store: Store, dataset: Path, *, clock: datetime) -> dict[str, A
                 "Synthetic demo skip: the recorded CoinGecko facts and readings, recorded as a "
                 "skip to show a refusal settled against the same price path."
             ),
-            
+            "execution": None,
         }
     )
     kept = tuple(
-        reading
+        reading.model_copy(update={"id": _demo_reading_id(case.id, name)})
         for name, reading in path.items()
         if name in {"1h", horizon}
     )
