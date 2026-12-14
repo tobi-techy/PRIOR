@@ -55,7 +55,7 @@ class LoopTest(unittest.TestCase):
             "case_demo_skip_case_replay_spot_anonymous_cat_20261102 settled flat on the 7d path",
             printed,
         )
-        self.assertIn("considered 48 settled cases, tried 0 candidates, proposed 0", printed)
+        self.assertIn("considered 48 settled cases, tried 18 candidates, proposed 0", printed)
         self.assertIn("hint before `proceed`, after `skip`", printed)
 
 
