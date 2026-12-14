@@ -22,7 +22,7 @@ export PRIOR_AGENT_ID=ag_demo
 | `python -m prior.cli keys create --name <name>` | Issue an API key for `--agent`. The token prints once. `--scopes` (comma-separated `record`, `recall`, `read`, `admin`; default `read`), `--env` (`test` or `live`, default `test`), `--agent-name`, `--owner "Name <email>"` |
 | `python -m prior.cli keys list` | List keys, never their tokens. `--agent` filters, `--as-of` rewinds |
 | `python -m prior.cli keys revoke <key_id>` | Revoke one key |
-| `python -m prior.cli serve` | Serve the [REST API](/reference/api) over the `--db` store. `--host` (default `127.0.0.1`), `--port` (default `8000`) |
+| `python -m prior.cli serve` | Serve the [REST API](/reference/api) over the `--db` store. `--host` (default `127.0.0.1`), `--port` (default `8000`). With `COINGECKO_API_KEY` and `COINGECKO_TIER` set, it measures each recorded fill's [execution quality](/reference/api#execution-quality) |
 | `python -m prior.cli demo seed` | Write the demo agent into `--db`. `--agent` (default `ag_demo`), `--dataset`, `--fixture`, `--template` (`full` or `lite`, default `full`), `--now`. Refuses an agent that already has cases |
 | `python -m prior.cli demo warm --pool <n>` | Keep `n` guest sandboxes ready to hand out. `--agent` picks the demo agent to copy (`PRIOR_DEMO_AGENT_ID`, then `ag_demo`, when unset), `--now`. The pool lives in `<db>.pool.db`, or the file `PRIOR_DEMO_POOL` names |
 | `python -m prior.cli demo reap` | Revoke the keys of expired guest sandboxes. `--now` |

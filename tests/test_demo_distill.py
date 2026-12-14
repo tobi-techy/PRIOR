@@ -212,6 +212,8 @@ class ScreenTests(unittest.TestCase):
                 "q_value": gate.q_value,
                 "accepted": True,
                 "rejected": [],
+                "soft_rejected": [],
+                "tier": "validated",
                 "evidence": list(in_sample),
             },
         )

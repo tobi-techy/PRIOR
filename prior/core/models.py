@@ -21,6 +21,7 @@ OutcomeLabel = Literal[
     "resolved_yes",
     "resolved_no",
 ]
+RuleTier = Literal["provisional", "validated"]
 Action = Literal["buy", "sell", "skip", "bet_yes", "bet_no", "open_long", "open_short", "close"]
 
 
@@ -210,6 +211,14 @@ class RuleVersion(PriorModel):
     status: Literal["proposed", "current", "replaced", "revoked", "paused"] = "current"
     synthetic: bool
     screen: RuleScreen | None = None
+    tier: RuleTier = "validated"
+    """Provisional versions advise (size_down / evidence) but never hard-skip; validated skip.
+    Versions written before tiers existed read as validated: they cleared the full gate."""
+    review_at: UtcDateTime | None = None
+    expires_at: UtcDateTime | None = None
+    regime_tags: tuple[str, ...] = ()
+    inputs_versions: tuple[str, ...] = ()
+    """Evidence pinned as `case_id#vN`, so a superseded outcome cannot rewrite a rule's screen."""
 
 
 class Size(PriorModel):
@@ -239,6 +248,52 @@ class Execution(PriorModel):
     recorded_by: str | None = None
     known_at: UtcDateTime
     synthetic: bool
+
+
+QualityStatus = Literal["measured", "not_measured"]
+
+
+class ExecutionQuality(PriorModel):
+    """What one fill cost against CoinGecko's price for the minute it landed in.
+
+    A read model, like the execution it measures: a stored case never carries one. `status` is
+    "measured" only when a real candle was read for the fill minute; every other outcome stores
+    the reason and no price at all, so nothing here is ever estimated.
+    """
+
+    case_id: str = Field(min_length=1)
+    execution_version: int = Field(ge=1)
+    version: int = Field(ge=1)
+    status: QualityStatus
+    known_at: UtcDateTime
+    source: str | None = None
+    endpoint: str | None = None
+    candle_time: UtcDateTime | None = None
+    reference_price: float | None = None
+    fill_price: float | None = None
+    fill_at: UtcDateTime | None = None
+    side: Literal["buy", "sell"] | None = None
+    qty: float | None = None
+    notional_usd: float | None = None
+    slippage_bps: float | None = None
+    slippage_usd: float | None = None
+    fees_usd: float | None = None
+    total_cost_usd: float | None = None
+    reason: str | None = None
+
+    @model_validator(mode="after")
+    def _measured_carries_its_numbers(self) -> "ExecutionQuality":
+        if self.status == "measured" and (
+            self.reference_price is None or self.fill_price is None or self.slippage_bps is None
+        ):
+            raise ValueError("a measured record carries reference_price, fill_price and slippage_bps")
+        return self
+
+
+class QualityPending(PriorModel):
+    """A fill with no measurement stored yet: recorded before a price source was wired in."""
+
+    status: Literal["pending"]
 
 
 class CheckBack(PriorModel):
@@ -286,7 +341,7 @@ class CheckBackReading(PriorModel):
 class RuleChange(PriorModel):
     id: str = Field(min_length=1)
     rule_version_id: str = Field(min_length=1)
-    change: Literal["replaced", "revoked", "paused", "rejected"]
+    change: Literal["replaced", "revoked", "paused", "rejected", "resumed"]
     at: UtcDateTime
     known_at: UtcDateTime
     synthetic: bool
@@ -449,6 +504,18 @@ class CaseAudit(PriorModel):
     violations: int | None = Field(default=None, ge=0)
 
 
+class Diagnostic(PriorModel):
+    """Agent-declared case data that the store keeps out of the hot path: skip thresholds, funding.
+
+    Callers used to smuggle these through snapshot.facts; a named field keeps settlement honest
+    without widening the fact vocabulary rules search.
+    """
+
+    dump_threshold_pct: float | None = None
+    runner_threshold_pct: float | None = None
+    funding_paid_usd: float | None = None
+
+
 class Case(PriorModel):
     id: str = Field(min_length=1)
     agent_id: str = Field(min_length=1)
@@ -474,6 +541,13 @@ class Case(PriorModel):
     trace_id: str | None = None
     outcome: CaseOutcome | None = None
     audit: CaseAudit | None = None
+    received_at: UtcDateTime | None = None
+    """Server receipt time, stamped by the store at write (= recorded_at, unconditionally
+    overwriting any caller value). Never caller-supplied."""
+    diagnostics: Diagnostic | None = None
+    execution_quality: ExecutionQuality | QualityPending | None = None
+    """How the fill priced against CoinGecko's minute candle. A stored case never carries one:
+    reads fill it, and it stays pending until the fill has been measured."""
 
 
 T = TypeVar("T")

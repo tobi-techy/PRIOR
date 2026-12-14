@@ -118,7 +118,7 @@ def pause_rule(ctx: Context, rule_id: str) -> JSONResponse:
         RuleChange(
             id=f"rch_{paused.id}",
             rule_version_id=target.id,
-            change="replaced",
+            change="paused",
             at=now,
             known_at=now,
             synthetic=target.synthetic,
@@ -219,6 +219,11 @@ def _next_version(
         status=status,
         synthetic=target.synthetic,
         screen=target.screen,
+        tier=target.tier,
+        review_at=target.review_at,
+        expires_at=target.expires_at,
+        regime_tags=target.regime_tags,
+        inputs_versions=target.inputs_versions,
     )
 
 

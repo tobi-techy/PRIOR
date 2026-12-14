@@ -7,8 +7,30 @@ neither writes an execution row. The arm is on the Case.
 
 There are two entry points.
 
-## The acceptance run
+## One live fill, measured
 
+`scripts.demo.judge` is the demo behind the execution-quality claim, and the one command a
+judge can run to see a fill priced off CoinGecko rather than off a fixture:
+
+```bash
+COINGECKO_API_KEY=... COINGECKO_TIER=pro python -m scripts.demo.judge
+```
+
+It seeds a fresh store (the lite book unless `--full`), reads the newest minute bars for one
+Solana token, records one paper buy at the open of the next bar — the price an order pays when
+it lands late — and measures it through `prior.services.execution_quality.measure_case`. The
+measurement compares the fill to the close of the minute it landed in, which is the same rule the
+API applies, so the printed slippage is what the console would show for that case.
+
+Both prices come from CoinGecko's bars; only the fill is simulated, so the case and its execution
+are stored `synthetic` and the print names the candle behind every figure. `--token` picks between
+`SOL`, `JUP` and `USDC`, `--db` keeps the store, `--serve <port>` leaves its API up for the console
+and prints a `pr_test_` read key for it (`--key` reuses one you already have), and `--json` prints
+the same run machine readable. Without `COINGECKO_API_KEY`, or without two
+bars to price against, it exits 2 and measures nothing: this script never invents a reference
+price, and no test in the suite reaches CoinGecko.
+
+## The acceptance run
 `scripts.demo.run` builds a store from the bundled fixtures and verifies it end to
 end. This is the command that has to stay green:
 

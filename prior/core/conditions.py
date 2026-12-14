@@ -9,6 +9,50 @@ from prior.core.time import as_utc, parse_utc
 
 OPS = (">", ">=", "<", "<=", "==", "!=", "in")
 
+MAX_DEPTH = 6
+MAX_PARTS = 32
+
+
+def validate_condition(condition: Any) -> None:
+    """Reject a condition that is not a well-formed JSON-logic tree. Raises PriorError."""
+    from prior.core.errors import PriorError
+
+    def fail(message: str) -> None:
+        raise PriorError("invalid_condition", message, field="condition")
+
+    def walk(node: Any, depth: int) -> None:
+        if depth > MAX_DEPTH:
+            fail("condition is nested too deeply")
+        if not isinstance(node, dict) or not node:
+            fail("condition nodes must be non-empty objects")
+        keys = set(node)
+        if keys == {"all"} or keys == {"any"}:
+            parts = node[next(iter(keys))]
+            if not isinstance(parts, list) or not parts:
+                fail("all/any must hold a non-empty list")
+            if len(parts) > MAX_PARTS:
+                fail(f"all/any hold at most {MAX_PARTS} parts")
+            for part in parts:
+                walk(part, depth + 1)
+            return
+        if keys == {"not"}:
+            walk(node["not"], depth + 1)
+            return
+        if keys == {"fact", "op", "value"}:
+            if not isinstance(node["fact"], str) or not node["fact"]:
+                fail("a leaf fact must be a non-empty string")
+            if node["op"] not in OPS:
+                fail(f"op must be one of {OPS}")
+            value = node["value"]
+            if node["op"] == "in" and (not isinstance(value, list) or not value):
+                fail("an 'in' leaf needs a non-empty value list")
+            if isinstance(value, (dict,)):
+                fail("a leaf value must be a scalar or a list, not an object")
+            return
+        fail("a condition node is all, any, not, or a fact/op/value leaf")
+
+    walk(condition, 0)
+
 
 def matches(condition: Any, facts: dict[str, Any], as_of: datetime) -> bool:
     return _eval(condition, facts, as_utc(as_of)) == "yes"
