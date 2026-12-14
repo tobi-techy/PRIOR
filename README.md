@@ -27,7 +27,7 @@
 | **Console** | <https://prior-console.omotadetobiloba.workers.dev> — Overview, Cases, Memory, Check-backs, Evals, Adapters and Usage, with the replay audit for any decision, all reading the deployed API below |
 | **API** | <https://prior-api.fly.dev> — `/livez` is open; every other route wants a `pr_live_` or `pr_test_` key |
 | **Locally, no server** | `python -m scripts.demo.e2e --promote` records, settles and learns in one command ([what it proves](#run-the-whole-loop-in-one-command)) |
-| **One live fill** | `COINGECKO_API_KEY=<key> python -m scripts.demo.judge` prices a paper fill against CoinGecko's newest minute bars and prints what it cost ([how](#measure-a-fill-against-coingeckos-own-minute)) |
+| **One live fill** | `COINGECKO_API_KEY=<key> COINGECKO_TIER=pro python -m scripts.demo.judge` prices a paper fill against CoinGecko's newest minute bars and prints what it cost ([how](#measure-a-fill-against-coingeckos-own-minute)) |
 | **Plain REST** | `curl https://prior-api.fly.dev/health` — version, cases recorded and settled, and when the worker last ran. Every route that touches memory wants `Authorization: Bearer pr_test_...` |
 
 Market data on the console and in these examples is Coingecko's: `Data by Coingecko API`.
@@ -269,7 +269,7 @@ Consolidation may propose no rule on a given set. The command prints that result
 ### Measure a fill against CoinGecko's own minute
 
 ```bash
-COINGECKO_API_KEY=<key> python -m scripts.demo.judge
+COINGECKO_API_KEY=<key> COINGECKO_TIER=pro python -m scripts.demo.judge
 ```
 
 It seeds a fresh store, reads the newest minute bars CoinGecko has for the token, records one paper buy at the open of the next bar — the price an order pays when it lands late — and measures it through the same service the API runs. It prints the decision minute and its close, the fill bar and its open, the close the measurement compared against, then slippage in bps, fees, and the total cost of the fill, each naming the candle it came from. The case is stored `synthetic`, because the fill is simulated even though both prices are CoinGecko's. Add `--token JUP` or `--token USDC` to price another Solana token, `--db ./demo.db` to keep the store, `--serve 8000` to leave its API running with a `pr_test_` read key it prints for the console, and `--json` for the same run as JSON.

@@ -28,6 +28,7 @@ from pathlib import Path
 from typing import Any, Sequence
 
 from prior.adapters.prices.coingecko import MinuteBar, PriceSourceError
+from prior.core.errors import PriorError
 from prior.core.models import Case, ExecutionQuality, Instrument, Size, Snapshot
 from prior.core.time import as_utc
 from prior.demo.seed import DEMO_AGENT, seed
@@ -52,7 +53,11 @@ ATTRIBUTION = "Data by Coingecko API"
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = _parser().parse_args(argv)
-    prices = prices_from_env()
+    try:
+        prices = prices_from_env()
+    except PriorError as exc:
+        print(exc, file=sys.stderr)
+        return 2
     if prices is None:
         _missing_key()
         return 2
@@ -280,7 +285,7 @@ def _missing_key() -> None:
     print("COINGECKO_API_KEY is not set, and this demo prices a fill against CoinGecko's own", file=sys.stderr)
     print("minute bars: it will not invent a reference price without them.", file=sys.stderr)
     print("", file=sys.stderr)
-    print("  export COINGECKO_API_KEY=<your key>   # Pro keys also want COINGECKO_TIER=pro", file=sys.stderr)
+    print("  export COINGECKO_API_KEY=<your key> COINGECKO_TIER=pro   # or demo", file=sys.stderr)
     print("  keys: https://www.coingecko.com/en/developers/dashboard", file=sys.stderr)
     print("", file=sys.stderr)
     print("Everything else in the repo runs without a key: python -m scripts.demo.e2e", file=sys.stderr)
