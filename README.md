@@ -9,6 +9,12 @@
 </p>
 
 <p align="center">
+  <a href="https://prior-console.omotadetobiloba.workers.dev">Live console</a> ·
+  <a href="https://prior-api.fly.dev/v1/health">Live API</a> ·
+  <a href="docs/submission-longtail.md">CoinGecko Long Tail submission (Dec 2026)</a>
+</p>
+
+<p align="center">
   <a href="#quickstart">Quickstart</a> ·
   <a href="#how-it-works">How it works</a> ·
   <a href="#core-ideas">Core ideas</a> ·
@@ -52,6 +58,7 @@ Market data on the console and in these examples is Coingecko's: `Data by Coinge
 - [Safety](#safety)
 - [Built for the CoinGecko Long Tail hackathon](#built-for-the-coingecko-long-tail-hackathon)
 - [Status](#status)
+- [CoinGecko Long Tail submission](#coingecko-long-tail-submission)
 - [Repo layout](#repo-layout)
 - [Tests](#tests)
 - [FAQ](#faq)
@@ -528,7 +535,7 @@ A case is the unit judges and reviewers argue about, so the console can hand one
 
 ## Status
 
-Prior is being built in the open for the Superteam x CoinGecko **Long Tail** hackathon, with CoinGecko data driving what the agent remembers and how its trades are checked back. Submissions close Tue 15 Dec 2026, 23:59 UTC. It was previously entered in the Solana **Perps and Prediction** hackathon, which closed Tue 8 Dec 2026, 22:00 WAT.
+Prior is being built in the open for the Superteam x CoinGecko **Long Tail** hackathon, with CoinGecko data driving what the agent remembers and how its trades are checked back. Submissions close Tue 15 Dec 2026, 23:59 UTC; the submission notes are in [docs/submission-longtail.md](docs/submission-longtail.md). It was previously entered in the Solana **Perps and Prediction** hackathon, which closed Tue 8 Dec 2026, 22:00 WAT.
 
 | Piece | What it does | State |
 |---|---|---|
@@ -548,9 +555,72 @@ Prior is being built in the open for the Superteam x CoinGecko **Long Tail** hac
 
 The published comparison is the table under [Evals](#evals). On the held-out weeks, `prior` minus `no_memory` is -0.0886407 for the spot agent, interval [-0.183677, 0.0405789], and 0 for the prediction agent, interval [0, 0]. On the whole set the spot agent reads 0.139422, interval [-0.00255203, 0.360838], and the prediction agent reads 0, interval [0, 0]. Every interval includes zero. The gate refused the conditions it priced, so this is not a win.
 
-**What is not claimed.** Hosted production readiness. The API, worker and console run self-hosted and in the demo; the hosted deployment is a Fly.io path with its own secrets, not a service with an uptime commitment. Every price, volume and regime input on the spot arm is CoinGecko: `COINGECKO_API_KEY` plus a `COINGECKO_TIER` the key answers on. Without them the spot arm records no price and says so; it does not substitute a number.
+**What is not claimed.** An uptime commitment or production readiness. The API and console are live at [prior-api.fly.dev](https://prior-api.fly.dev/v1/health) and [the console](https://prior-console.omotadetobiloba.workers.dev) as a single-operator deployment, and they run self-hosted from the same code. Every price, volume and regime input on the spot arm is CoinGecko: `COINGECKO_API_KEY` plus a `COINGECKO_TIER` the key answers on. Without them the spot arm records no price and says so; it does not substitute a number.
 
 The older checklist now imports as `prior.checklist`. It is frozen. New work goes in the rest of `prior/`.
+
+---
+
+## CoinGecko Long Tail submission
+
+Submitted to the **CoinGecko Long Tail** hackathon, December 2026. Full notes, the endpoint-by-endpoint detail and the three-minute demo script live in [docs/submission-longtail.md](docs/submission-longtail.md).
+
+- **Live console:** https://prior-console.omotadetobiloba.workers.dev
+- **Live API:** https://prior-api.fly.dev (`/livez`, `/v1/health`)
+- **Repos:** [PRIOR](https://github.com/tobi-techy/PRIOR) (engine, API, docs) · [Prior-Web](https://github.com/tobi-techy/Prior-Web) (console)
+
+### Setup
+
+```bash
+git clone https://github.com/tobi-techy/PRIOR && cd PRIOR
+python -m venv .venv && source .venv/bin/activate
+pip install -e ".[dev]"
+
+cp .env.example .env                # fill in COINGECKO_API_KEY, nothing else is required
+set -a && . ./.env && set +a
+python -m scripts.demo.e2e --promote
+```
+
+Every variable in [`.env.example`](.env.example) — CoinGecko key and tier, database path, console origin, API and MCP keys — is listed with a description and left empty; no key is committed. The demo command replays recorded reads, so it runs without a key. For the hosted surface locally, run `python -m prior.api --db ./prior.db --port 8000` and issue a key with `python -m prior.cli keys create --db ./prior.db --name demo --scopes record,recall,read --env test`.
+
+### How the CoinGecko API is used
+
+| Endpoint | What Prior does with it | Where |
+|---|---|---|
+| `/coins/markets` | Spot universe and market caps, including the market-cap tier a rule gates on | `evals/build.py` |
+| `/coins/{id}/market_chart/range` | Hourly buckets: decision-time price, 1h / 24h / 7d returns, hourly volume, 7-day history points | `evals/build.py`, `prior/core/regime.py` |
+| `/onchain/simple/networks/{network}/token_price/{address}` | Spot price by Solana mint, used to settle a case's outcome | `prior/adapters/prices/coingecko.py` |
+| `/onchain/networks/{network}/tokens/{address}/ohlcv/hour` | Hourly candles strictly before a recorded decision, so a replayed case sees only the path that existed then | `prior/adapters/prices/coingecko.py` |
+
+The worker also pings the key's tier and refuses to run on a mismatched `COINGECKO_TIER`. Those reads become the **market at decision** block on every case (each fact with its source and read time), the **regime tags** rules gate on (`drawdown_7d`, `volume_spike`, `thin_volume`), and the settlement reads behind every outcome and P&L. A value that was not read is a dash with `not read`; with no key the arm writes `no_price_source` and records no price rather than guessing. Every screen that shows market data carries **Data by CoinGecko API**, and API responses name the source per fact (`coingecko`, `coingecko_onchain`). See [docs/coingecko.mdx](docs/coingecko.mdx).
+
+### How Solana is used
+
+- **Cases are keyed by Solana mint**, and CoinGecko on-chain calls use `network=solana` with that mint, so no symbol lookup can resolve to the wrong token.
+- **Jupiter swaps are wrapped, never signed.** `prior/adapters/jupiter.py` wraps your swap function and records the quote, fill, slippage, fees and transaction signature; Prior holds no key and never signs.
+- **Signatures are validated as base58** (87–88 chars) before an execution stores one.
+- **SOL is the benchmark.** `sol_price_usd` and `sol_return_24h_pct` are recorded per case, and outcomes report excess return versus SOL as well as USD.
+- **Prediction markets** come from Jupiter Predict (`prior/adapters/jupiter_predict.py`), scored with a Brier score.
+
+### What was built since 1 December 2026
+
+- **Market at decision** (PRIOR #148, Prior-Web #31): the API serves each case's market facts with source and `known_at`, and the console renders them with regime chips and dashes instead of guesses.
+- **Demo path** (PRIOR #149): a scripted replay demo that seeds recorded CoinGecko cases, records one clearly-labelled synthetic skip on a real recorded price path, settles it, and prints every value with its source — plus a docs page and an end-to-end test.
+- **Quote sanity gate** (PRIOR #150): a fill price more than 5% away from the CoinGecko reference appends a warning to the case instead of rewriting the fill.
+- **Hosted and CoinGecko docs** (PRIOR #151): live host URLs on the status page, a CoinGecko page with the endpoint table and failure modes, and stale "not live yet" passages corrected.
+- **Secret hygiene and this submission pack** (Prior-Web #30, this PR): no environment file is committable, `.env.example` documents every variable, and these README sections and screenshots ship with it.
+
+Nothing in the window re-ran the evaluation or changed a published number.
+
+### Screenshots
+
+Captured from the console against a real replay store (`python -m scripts.demo.e2e --db ./demo.db --promote`: 51 recorded cases, prices and volumes read from CoinGecko).
+
+![Cases with outcomes settled from CoinGecko reads](docs/images/console-cases-replay.jpg)
+
+![Market at decision: price and volume with sources and read times, regime chips, and the decision inputs](docs/images/console-market-and-inputs.jpg)
+
+![Replay audit: 12 candidate rules excluded as future knowledge, 0 visible](docs/images/console-replay-audit.jpg)
 
 ---
 

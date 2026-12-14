@@ -11,3 +11,7 @@ sdk/dist/
 sdk/dist-test/
 sdk/.tmp-spill.jsonl
 .prior/
+.env
+.env.local
+.env.*
+!.env.example
