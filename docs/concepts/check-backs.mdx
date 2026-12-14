@@ -12,7 +12,7 @@ Check-backs are created the moment a Case is recorded, **including skips**.
 
 | Market | Check-backs | The one that settles it |
 |---|---|---|
-| Spot | 1h · 6h · 24h · 7d | 24h |
+| Spot | 1h · 6h · 24h · 7d | 24h, or the case's `intent.horizon` when it states one |
 | Perp | 1h · 6h · 24h · close | close (or liquidation) |
 | Prediction | resolution, polled for up to 30 days | resolution |
 
@@ -25,6 +25,8 @@ A failed read retries three times (60s, 5m, 15m), then stays `failed` until some
 | `win` / `loss` / `flat` | A trade that made money, lost money or roughly broke even |
 | `dump_avoided` | A skip, and the price fell more than 50% within 24h |
 | `runner_missed` | A skip, and the price more than doubled within 24h |
+
+A skip is labeled at the horizon that settles it, so a skip with an `intent.horizon` of `7d` is judged on the 7d price. To use another fall for `dump_avoided` on one case, put `skip_dump_threshold_pct` (above `0`, below `100`) in its facts.
 | `rug` | Liquidity pulled or the price went to zero |
 | `resolved_yes` / `resolved_no` | A prediction market settled |
 
