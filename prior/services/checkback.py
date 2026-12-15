@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING, Any
 
 from prior.checklist.decision import THIN_LIQUIDITY_USD, TOO_NEW_HOURS
 from prior.core.errors import PriorError
-from prior.core.models import Case, CheckBack, RuleVersion
+from prior.core.models import LOSS_LABELS, Case, CheckBack, RuleVersion
 from prior.core.time import VisibleAt, as_utc
 
 if TYPE_CHECKING:
@@ -301,7 +301,7 @@ def _memory_refusal(case: Case, visible: VisibleAt) -> tuple[Refusal | None, boo
         cited = (f"condition={view.get('condition')}",)
         return Refusal(f"rule:{named}", evidence, cited), True
     losing = tuple(
-        str(item["id"]) for item in result.similar_cases if item.get("label") == "loss"
+        str(item["id"]) for item in result.similar_cases if item.get("label") in LOSS_LABELS
     )
     if losing:
         return Refusal("neighbour:loss", losing, (f"losses={len(losing)}",)), True

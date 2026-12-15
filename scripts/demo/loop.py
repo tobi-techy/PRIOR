@@ -190,7 +190,9 @@ class PriorArm(Protocol):
     transport: str
     checkbacks_scope: str
 
-    def recall(self, snapshot: Snapshot, as_of: datetime, *, agent_id: str) -> RecallResult: ...
+    def recall(
+        self, snapshot: Snapshot, as_of: datetime, *, agent_id: str, mint: str | None = None
+    ) -> RecallResult: ...
 
     def record(self, case: Case) -> str: ...
 
@@ -211,8 +213,10 @@ class LocalPrior:
         self._store = store
         self._recall_at = recall_at if recall_at is not None else recall_via(store)
 
-    def recall(self, snapshot: Snapshot, as_of: datetime, *, agent_id: str) -> RecallResult:
-        return self._recall_at(snapshot, as_of, agent_id=agent_id)
+    def recall(
+        self, snapshot: Snapshot, as_of: datetime, *, agent_id: str, mint: str | None = None
+    ) -> RecallResult:
+        return self._recall_at(snapshot, as_of, agent_id=agent_id, mint=mint)
 
     def record(self, case: Case) -> str:
         self._store.record_case(case)
@@ -252,11 +256,13 @@ class HostedPrior:
             client.close()
         self._clients.clear()
 
-    def recall(self, snapshot: Snapshot, as_of: datetime, *, agent_id: str) -> RecallResult:
+    def recall(
+        self, snapshot: Snapshot, as_of: datetime, *, agent_id: str, mint: str | None = None
+    ) -> RecallResult:
         payload, _ = self._call(
             agent_id,
             "prior_recall",
-            {"snapshot": snapshot.model_dump(mode="json"), "as_of": _stamp(as_of)},
+            {"snapshot": snapshot.model_dump(mode="json"), "as_of": _stamp(as_of), "mint": mint},
         )
         return RecallResult.model_validate(payload)
 
@@ -549,9 +555,23 @@ def tick(
 def recall_via(store: Store) -> Callable[..., Any]:
     """Recall through the core path the store's replay recomputes, so a live case replays."""
 
-    def recall(snapshot: Snapshot, as_of: datetime, *, agent_id: str, subject_id: str | None = None) -> RecallResult:
+    def recall(
+        snapshot: Snapshot,
+        as_of: datetime,
+        *,
+        agent_id: str,
+        subject_id: str | None = None,
+        mint: str | None = None,
+    ) -> RecallResult:
         cutoff = as_utc(as_of)
-        return prior_recall(store.visible_at(cutoff), snapshot, cutoff, agent_id=agent_id, subject_id=subject_id)
+        return prior_recall(
+            store.visible_at(cutoff),
+            snapshot,
+            cutoff,
+            agent_id=agent_id,
+            subject_id=subject_id,
+            mint=mint,
+        )
 
     return recall
 
@@ -602,7 +622,7 @@ def _hint(
     if held:
         return None, held
     snapshot = Snapshot(seen_at=seen_at, facts=facts)
-    return prior.recall(snapshot, decided_at, agent_id=AGENT_FOR[kind]), ()
+    return prior.recall(snapshot, decided_at, agent_id=AGENT_FOR[kind], mint=instrument.mint), ()
 
 
 def _prediction_pair(

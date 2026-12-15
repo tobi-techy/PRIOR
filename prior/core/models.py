@@ -21,6 +21,8 @@ OutcomeLabel = Literal[
     "resolved_yes",
     "resolved_no",
 ]
+# A rug is a total loss the same way a loss is: the money is gone.
+LOSS_LABELS: frozenset[str] = frozenset({"loss", "rug"})
 RuleTier = Literal["provisional", "validated"]
 Action = Literal["buy", "sell", "skip", "bet_yes", "bet_no", "open_long", "open_short", "close"]
 

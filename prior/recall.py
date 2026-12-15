@@ -42,6 +42,7 @@ def recall(
     subject_id: str | None = None,
     trace_id: str | None = None,
     exclude_case_ids: tuple[str, ...] = (),
+    mint: str | None = None,
 ) -> RecallResult:
     return retrieve(
         visible,
@@ -51,6 +52,7 @@ def recall(
         subject_id=subject_id,
         trace_id=trace_id,
         exclude_case_ids=exclude_case_ids,
+        mint=mint,
     ).result
 
 
@@ -63,6 +65,7 @@ def retrieve(
     subject_id: str | None = None,
     trace_id: str | None = None,
     exclude_case_ids: tuple[str, ...] = (),
+    mint: str | None = None,
 ) -> Retrieval:
     """Recall once, timing the rule match, the neighbour search and the decision separately."""
     started = time.perf_counter()
@@ -90,7 +93,11 @@ def retrieve(
             playbooks.append(view)
         else:
             rules.append(view)
-    mint = snapshot.facts.get("mint")
+    # The caller's instrument wins: live snapshots carry market facts, not the token id, so
+    # the mint arrives beside the snapshot and a stored fact of that name is the fallback.
+    if mint is None:
+        fact_mint = snapshot.facts.get("mint")
+        mint = fact_mint if isinstance(fact_mint, str) else None
     rules_done = time.perf_counter()
     # Neighbours are this agent's cases. A caller that already scoped visible_at is unchanged;
     # one that did not must not retrieve, or persist, another agent's case.
@@ -98,16 +105,28 @@ def retrieve(
         case for case in visible.cases if case.agent_id == agent_id and case.id not in exclude_case_ids
     )
     weights = similar.fact_weights(own_cases, as_of=cutoff)
-    neighbours = similar.nearest(
-        snapshot.facts,
-        own_cases,
-        as_of=cutoff,
+    neighbours = _closest(
+        similar.same_mint_cases(
+            snapshot.facts,
+            own_cases,
+            mint=mint,
+            as_of=cutoff,
+            subject_id=subject_id,
+            exclude_ids=exclude_case_ids,
+            weights=weights or None,
+        ),
+        similar.nearest(
+            snapshot.facts,
+            own_cases,
+            as_of=cutoff,
+            k=similar.RECALL_K,
+            mint=mint,
+            subject_id=subject_id,
+            exclude_ids=exclude_case_ids,
+            weights=weights or None,
+            recency=True,
+        ),
         k=similar.RECALL_K,
-        mint=mint if isinstance(mint, str) else None,
-        subject_id=subject_id,
-        exclude_ids=exclude_case_ids,
-        weights=weights or None,
-        recency=True,
     )
     similar_done = time.perf_counter()
     hint, multiplier = decide(
@@ -143,6 +162,20 @@ def retrieve(
         similar_ms=max(similar_ms, 0.0),
         decide_ms=max(decide_ms, 0.0),
     )
+
+
+def _closest(*groups: tuple[Neighbour, ...], k: int) -> tuple[Neighbour, ...]:
+    """Neighbours in precedence order: this mint's own losses first, then lookalikes."""
+
+    seen: set[str] = set()
+    ordered: list[Neighbour] = []
+    for group in groups:
+        for item in group:
+            if item.case.id in seen:
+                continue
+            seen.add(item.case.id)
+            ordered.append(item)
+    return tuple(ordered[: max(k, 0)])
 
 
 def _view(version: RuleVersion, matched: bool) -> dict[str, Any]:

@@ -28,6 +28,7 @@ def replay(store: Store, case_id: str, *, now: datetime | None = None) -> Lookah
         subject_id=record.subject_id,
         trace_id=record.recalled.trace_id if record.recalled else None,
         exclude_case_ids=(record.id,),
+        mint=record.instrument.mint,
     )
     stored, notes = _resolve_legacy(
         visible,
