@@ -6,7 +6,7 @@ from datetime import datetime
 from typing import Any, Literal
 
 from prior.core.conditions import matches
-from prior.core.models import Case, RuleVersion
+from prior.core.models import LOSS_LABELS, Case, RuleVersion
 from prior.core.time import as_utc
 from prior.services.gate_stats import BLANKET_FRACTION
 from prior.services.similar import Neighbour
@@ -77,6 +77,11 @@ def decide(
 
 
 def _lost(neighbours: tuple[Neighbour, ...], clock: datetime) -> bool:
+    """Settled neighbours that lost money, a rug counting without a measured excess.
+
+    A rug is settled at zero: the exit is gone, so the trade lost what it put in even
+    when the benchmark makes an excess percentage unavailable.
+    """
     settled = 0
     losses = 0
     for neighbour in neighbours:
@@ -85,10 +90,16 @@ def _lost(neighbours: tuple[Neighbour, ...], clock: datetime) -> bool:
             continue
         if as_utc(getattr(outcome, "known_at")) > clock:
             continue
-        if excess(neighbour.case) is None:
+        label = getattr(outcome, "label", None)
+        if label in LOSS_LABELS and neighbour.same_mint:
+            # This exact token already took the money: one precedent is the whole lesson,
+            # so it does not wait for the settled-neighbour quorum lookalikes need.
+            return True
+        measured = excess(neighbour.case)
+        if measured is None and label != "rug":
             continue
         settled += 1
-        if getattr(outcome, "label", None) == "loss" and (excess(neighbour.case) or 0.0) < 0:
+        if label in LOSS_LABELS and (label == "rug" or (measured or 0.0) < 0):
             losses += 1
     if settled < 2:
         return False

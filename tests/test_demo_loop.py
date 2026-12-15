@@ -145,7 +145,7 @@ def memecoin(source: FakeSpotSource) -> SpotMemecoin:
 def recall_with(hint: str = "proceed") -> Callable[..., Any]:
     calls: list[str] = []
 
-    def recall(snapshot: Any, as_of: datetime, *, agent_id: str) -> Any:
+    def recall(snapshot: Any, as_of: datetime, *, agent_id: str, mint: str | None = None) -> Any:
         calls.append(agent_id)
         return RecallResult(
             trace_id="tr_live_0001",

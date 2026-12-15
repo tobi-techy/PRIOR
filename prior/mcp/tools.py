@@ -111,6 +111,7 @@ def prior_recall(
     snapshot: Snapshot | dict[str, Any],
     as_of: datetime | str | None = None,
     subject_id: str | None = None,
+    mint: str | None = None,
 ) -> RecallResult:
     seen = snapshot if isinstance(snapshot, Snapshot) else Snapshot.model_validate(snapshot)
     return Prior(store).recall(
@@ -118,6 +119,7 @@ def prior_recall(
         _cutoff(as_of),
         agent_id=agent_id,
         subject_id=subject_id,
+        mint=mint,
     )
 
 
@@ -289,6 +291,7 @@ def prior_check(
         snapshot=seen,
         as_of=cutoff,
         subject_id=args.subject_id or subject_id,
+        mint=args.instrument.mint,
     )
     case = Prior(store).record(
         Case(
@@ -614,6 +617,7 @@ def call_tool(
             snapshot=arguments["snapshot"],
             as_of=arguments.get("as_of"),
             subject_id=arguments.get("subject_id"),
+            mint=arguments.get("mint"),
         )
     elif name == "prior_record_case":
         result = prior_record_case(store, arguments)
@@ -710,6 +714,7 @@ TOOLS: dict[str, dict[str, Any]] = {
             },
             "as_of": _STRING,
             "subject_id": _STRING,
+            "mint": _STRING,
         },
         ["agent_id", "snapshot", "as_of"],
         read_only=True,

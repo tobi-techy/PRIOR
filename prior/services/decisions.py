@@ -58,6 +58,7 @@ def traced_recall(store: Store, case: Case) -> tuple[Case, dict[str, Any]]:
         cutoff,
         agent_id=case.agent_id,
         subject_id=case.subject_id,
+        mint=case.instrument.mint,
     )
     result = retrieval.result
     matched = sum(1 for item in result.retrieved if item.matched)
@@ -77,6 +78,7 @@ def traced_recall(store: Store, case: Case) -> tuple[Case, dict[str, Any]]:
         cutoff=cutoff,
         retrieved=result.retrieved,
         max_known_at=result.max_known_at,
+        mint=case.instrument.mint,
     )
     return case.model_copy(update={"recalled": recalled}), {"trace_id": result.trace_id, "steps": events}
 

@@ -264,6 +264,7 @@ class Prior:
         *,
         subject: str | None = None,
         instrument: Instrument | dict[str, Any] | None = None,
+        mint: str | None = None,
         facts: dict[str, Any] | None = None,
         seen_at: datetime | str | None = None,
         as_of: datetime | str | None = None,
@@ -285,6 +286,8 @@ class Prior:
         }
         if instrument is not None:
             body["instrument"] = _instrument(instrument).model_dump(mode="json", exclude_none=True)
+        if mint is not None:
+            body["mint"] = mint
         timeout = self.timeout_ms if timeout_ms is None else timeout_ms
         setter = getattr(self._port, "recall_timeout_s", None)
         if setter is not None and not callable(setter):

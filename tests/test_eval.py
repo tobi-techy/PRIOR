@@ -73,7 +73,8 @@ def shaped_book(losses: int = 39, wins: int = 9):
     situation rather than one repeated setup, and the id-hash split finds
     enough of them in its holdout to run the gate. The single decision date
     leaves the bootstrap one block per arm, so its interval collapses onto the
-    observed difference.
+    observed difference. Each case is its own token: a one-token book would let
+    the shipped same-token precedent skip every case after the first loss.
     """
 
     pairs = []
@@ -85,7 +86,9 @@ def shaped_book(losses: int = 39, wins: int = 9):
             "liquidity_usd": LIQUIDITY_LADDER[(index // len(SOL_LADDER)) % len(LIQUIDITY_LADDER)],
             "top10_holders_pct": TOP10_LADDER[index % len(TOP10_LADDER)] if loss else 20,
         }
-        pairs.append(settled(f"case_{index:02d}", WHEN + timedelta(minutes=7 * index), loss=loss, facts=facts))
+        item, record = settled(f"case_{index:02d}", WHEN + timedelta(minutes=7 * index), loss=loss, facts=facts)
+        token = item.instrument.model_copy(update={"mint": f"mint_{index:02d}"})
+        pairs.append((item.model_copy(update={"instrument": token}), record))
     return pairs
 
 
