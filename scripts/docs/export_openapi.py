@@ -335,7 +335,7 @@ def build() -> dict[str, Any]:
                 "bearerAuth": {
                     "type": "http",
                     "scheme": "bearer",
-                    "description": "A key you issued with `python -m prior.cli keys create` or `POST /v1/keys`, as `Authorization: Bearer pr_test_...`. Test keys see test data, live keys see live data.",
+                    "description": "Your API key from the console: pick an agent, open **API keys**, then **Create key**. Paste the `pr_test_...` or `pr_live_...` token here and the playground sends it as `Authorization: Bearer <token>`. A test key reads test data and a live key reads live data.",
                 }
             },
             "schemas": {
