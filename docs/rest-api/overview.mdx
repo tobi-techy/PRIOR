@@ -1,0 +1,118 @@
+---
+title: "Test the API"
+description: "Every Prior endpoint, generated from the server's own route table, with a playground that sends a real request to the server you choose."
+icon: "flask-conical"
+---
+
+This section is the API itself. Each page is one operation: its parameters with their defaults, the body it takes, a request and a response captured from a real call, the errors it can return, and a **Try it** button that sends the call to a live server and shows what comes back.
+
+The pages are generated from [`docs/openapi.json`](https://github.com/tobi-techy/PRIOR/blob/main/docs/openapi.json), which `python -m scripts.docs.export_openapi` builds from the FastAPI app and cross checks against the scope table in `prior/api/routes`. If a route is added without a page, or the published file drifts from the code, CI fails. So this reference lists what the server actually serves, not what it used to.
+
+<Note>
+The long form guide, with the reasoning behind each rule, lives in the [REST API guide](/reference/api). This section is the catalogue you test against.
+</Note>
+
+## Pick a server
+
+| Server | Base URL | Use it for |
+|---|---|---|
+| Hosted | `https://prior-api.fly.dev/v1` | Trying the deployed API, the one the [console](https://prior-console.omotadetobiloba.workers.dev) talks to |
+| Local | `http://127.0.0.1:8000/v1` | Trying your own store, including writes you do not want on the hosted one |
+
+The playground sends the call to the server selected at the top of the page. Both speak the same routes, and every route works with or without the `/v1` prefix.
+
+## Get a key to try calls
+
+Every route except `GET /health` needs a key, and keys are created in the [console](https://prior-console.omotadetobiloba.workers.dev). An agent is a workspace with its own memory and its own keys:
+
+1. Open the console and pick an agent, or create one with **New agent**.
+2. Open **API keys** and click **Create key**.
+3. Choose the environment and the scopes. `read` is enough to browse; add `record`, `recall` and `admin` if you want to try the writes too.
+4. Copy the key. It starts with `pr_test_` or `pr_live_`, and the console shows it once.
+
+Paste a `pr_test_` key into a playground page and the reads return that agent's test cases, rules and eval report. The [console keys guide](/console/agents-and-keys) has the screens.
+
+<Note>
+Running your own store instead? Seed the demo agent, issue a key with the CLI, then serve it:
+
+```bash
+python -m prior.cli demo seed --db ./prior.db
+python -m prior.cli keys create --db ./prior.db --agent ag_demo --name docs \
+  --scopes record,recall,read,admin
+python -m prior.cli serve --db ./prior.db
+```
+
+A seeded store holds the demo agent's cases with their rules, check backs and eval report, so the list routes return something worth reading instead of an empty page.
+</Note>
+
+## Try an endpoint
+
+1. Pick an operation from the groups in the sidebar.
+2. Open the authentication field at the top of the page and paste the key. The browser keeps it, and it is sent as `Authorization: Bearer pr_test_...`.
+3. Fill the path parameters and any query parameters you want to change.
+4. Press **Send**. The response, its status and its headers appear under the body, with the request the playground sent.
+
+Reads take `as_of`, an ISO-8601 instant or a UTC date. Leave it out and the server answers for now. Set it to a past moment and the response holds only what was knowable then, which is the same rule the [recall](/concepts/as-of) follows.
+
+<Warning>
+The playground makes real calls. A `POST` writes to the store behind the key you pasted: a case, an execution, a rule approval. Point a `pr_test_` key at a store you do not mind writing to, and never paste a `pr_live_` key into a shared screen.
+</Warning>
+
+## What each page tells you
+
+- **Summary and description.** What the route does, what it returns, and the states it can be in.
+- **Scope.** The `x-prior-scope` badge on each page is the scope the key must hold, taken from the same table the server enforces.
+- **Parameters.** Every query parameter with its default and its cap, so `limit` says 50 by default and 200 at most.
+- **Request body.** The fields a `POST` needs, with an example captured from a real call rather than invented.
+- **Response.** The shape and a real example, captured from a seeded demo store with lists cut to their first few rows.
+- **Errors.** The statuses that route can return, each with the `error.type` it carries.
+
+## Keys, scopes and environments
+
+A key is bound to one agent and one environment. A `pr_test_` key sees test data, a `pr_live_` key sees live data, and neither sees the other's cases.
+
+| Scope | What it opens |
+|---|---|
+| `read` | Every read: cases, rules, memory, check backs, evals, subjects, usage, keys |
+| `record` | `POST /cases` and `POST /cases/{case_id}/execution` |
+| `recall` | `POST /recall` |
+| `admin` | Approvals, promotions, key issuing, `POST /evals/run` and `POST /distill/run`, and it passes every `read` check |
+| `provision` | The `/provision` routes that create console accounts, session keys and guest sandboxes |
+
+`admin` does not imply `provision`, and only a service key holds `provision`. A key without the route's scope gets `403 forbidden_scope`.
+
+## Pagination
+
+List routes return `items`, `next_cursor` and `trace_id`. Pass `next_cursor` back as `cursor` for the next page. `limit` defaults to 50 and is capped at 200. A cursor from a different list returns `400 invalid_request`.
+
+## Retries
+
+Send `Idempotency-Key` on a `POST` to make a retry safe: the same key with the same body returns the stored response, and the same key with a different body returns `409 conflict`. `POST /keys` is the exception and is never replayed, because a stored response would hand back a token the caller no longer has.
+
+## Errors
+
+Every error has the same envelope:
+
+```json
+{
+  "error": {
+    "type": "forbidden_scope",
+    "message": "this key needs the admin scope",
+    "field": "scopes",
+    "code": "missing_scope"
+  }
+}
+```
+
+`field` and `code` appear only when the error has one. `not_found` is `404`, `conflict` is `409`, `forbidden_scope` is `403`, `unauthorized` is `401`, `rate_limited` is `429`, `invalid_signature`, `invalid_horizon` and an `invalid_request` with `code: "secret_field"` are `422`, `unavailable` is `503`, and every other error is `400`. The [error reference](/reference/errors) lists the types a client should branch on.
+
+## Keeping this section honest
+
+The spec is generated, never hand edited:
+
+```bash
+python -m scripts.docs.export_openapi           # write docs/openapi.json
+python -m scripts.docs.export_openapi --check   # fail when the file is behind the code
+```
+
+The words come from `scripts/docs/openapi_meta.py`, which must describe every route in `prior/api/routes` and nothing else. The examples come from `scripts/docs/examples.json`, captured against a seeded demo store. `tests/api/test_openapi_docs.py` runs the check on every pass, so a route that ships without documentation breaks the build instead of going quietly missing here.

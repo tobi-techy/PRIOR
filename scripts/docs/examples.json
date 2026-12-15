@@ -1,0 +1,2827 @@
+{
+ "GET /adapters": {
+  "body": {
+   "items": [
+    {
+     "failed": 0,
+     "id": "https://api.coingecko.com/api/v3/coins/act-i-the-ai-prophecy/market_chart/range?vs_currency=usd&from=1793491200&to=1796256000",
+     "last_status": "settled",
+     "last_sync": "2026-12-01T00:00:00Z",
+     "name": "https://api.coingecko.com/api/v3/coins/act-i-the-ai-prophecy/market_chart/range?vs_currency=usd&from=1793491200&to=1796256000",
+     "readings": 3,
+     "status": "settled"
+    },
+    {
+     "failed": 0,
+     "id": "https://api.coingecko.com/api/v3/coins/anonymous-cat/market_chart/range?vs_currency=usd&from=1793491200&to=1796256000",
+     "last_status": "settled",
+     "last_sync": "2026-12-01T00:00:00Z",
+     "name": "https://api.coingecko.com/api/v3/coins/anonymous-cat/market_chart/range?vs_currency=usd&from=1793491200&to=1796256000",
+     "readings": 5,
+     "status": "settled"
+    },
+    {
+     "failed": 0,
+     "id": "https://api.coingecko.com/api/v3/coins/baby-doge-coin/market_chart/range?vs_currency=usd&from=1793491200&to=1796256000",
+     "last_status": "settled",
+     "last_sync": "2026-12-01T00:00:00Z",
+     "name": "https://api.coingecko.com/api/v3/coins/baby-doge-coin/market_chart/range?vs_currency=usd&from=1793491200&to=1796256000",
+     "readings": 3,
+     "status": "settled"
+    },
+    {
+     "failed": 0,
+     "id": "https://api.coingecko.com/api/v3/coins/bertram-the-pomeranian/market_chart/range?vs_currency=usd&from=1793491200&to=1796256000",
+     "last_status": "settled",
+     "last_sync": "2026-12-01T00:00:00Z",
+     "name": "https://api.coingecko.com/api/v3/coins/bertram-the-pomeranian/market_chart/range?vs_currency=usd&from=1793491200&to=1796256000",
+     "readings": 3,
+     "status": "settled"
+    },
+    {
+     "failed": 0,
+     "id": "https://api.coingecko.com/api/v3/coins/bonk/market_chart/range?vs_currency=usd&from=1793491200&to=1796256000",
+     "last_status": "settled",
+     "last_sync": "2026-12-01T00:00:00Z",
+     "name": "https://api.coingecko.com/api/v3/coins/bonk/market_chart/range?vs_currency=usd&from=1793491200&to=1796256000",
+     "readings": 3,
+     "status": "settled"
+    },
+    {
+     "failed": 0,
+     "id": "https://api.coingecko.com/api/v3/coins/book-of-meme/market_chart/range?vs_currency=usd&from=1793491200&to=1796256000",
+     "last_status": "settled",
+     "last_sync": "2026-12-01T00:00:00Z",
+     "name": "https://api.coingecko.com/api/v3/coins/book-of-meme/market_chart/range?vs_currency=usd&from=1793491200&to=1796256000",
+     "readings": 3,
+     "status": "settled"
+    },
+    {
+     "failed": 0,
+     "id": "https://api.coingecko.com/api/v3/coins/cat-in-a-dogs-world/market_chart/range?vs_currency=usd&from=1793491200&to=1796256000",
+     "last_status": "settled",
+     "last_sync": "2026-12-01T00:00:00Z",
+     "name": "https://api.coingecko.com/api/v3/coins/cat-in-a-dogs-world/market_chart/range?vs_currency=usd&from=1793491200&to=1796256000",
+     "readings": 3,
+     "status": "settled"
+    },
+    {
+     "failed": 0,
+     "id": "https://api.coingecko.com/api/v3/coins/catwifhat-2/market_chart/range?vs_currency=usd&from=1793491200&to=1796256000",
+     "last_status": "settled",
+     "last_sync": "2026-12-01T00:00:00Z",
+     "name": "https://api.coingecko.com/api/v3/coins/catwifhat-2/market_chart/range?vs_currency=usd&from=1793491200&to=1796256000",
+     "readings": 3,
+     "status": "settled"
+    },
+    {
+     "failed": 0,
+     "id": "https://api.coingecko.com/api/v3/coins/chill-guy/market_chart/range?vs_currency=usd&from=1793491200&to=1796256000",
+     "last_status": "settled",
+     "last_sync": "2026-12-01T00:00:00Z",
+     "name": "https://api.coingecko.com/api/v3/coins/chill-guy/market_chart/range?vs_currency=usd&from=1793491200&to=1796256000",
+     "readings": 3,
+     "status": "settled"
+    },
+    {
+     "failed": 0,
+     "id": "https://api.coingecko.com/api/v3/coins/comedian/market_chart/range?vs_currency=usd&from=1793491200&to=1796256000",
+     "last_status": "settled",
+     "last_sync": "2026-12-01T00:00:00Z",
+     "name": "https://api.coingecko.com/api/v3/coins/comedian/market_chart/range?vs_currency=usd&from=1793491200&to=1796256000",
+     "readings": 3,
+     "status": "settled"
+    },
+    {
+     "failed": 0,
+     "id": "https://api.coingecko.com/api/v3/coins/dog-go-to-the-moon-rune/market_chart/range?vs_currency=usd&from=1793491200&to=1796256000",
+     "last_status": "settled",
+     "last_sync": "2026-12-01T00:00:00Z",
+     "name": "https://api.coingecko.com/api/v3/coins/dog-go-to-the-moon-rune/market_chart/range?vs_currency=usd&from=1793491200&to=1796256000",
+     "readings": 3,
+     "status": "settled"
+    },
+    {
+     "failed": 0,
+     "id": "https://api.coingecko.com/api/v3/coins/dogwifcoin/market_chart/range?vs_currency=usd&from=1793491200&to=1796256000",
+     "last_status": "settled",
+     "last_sync": "2026-12-01T00:00:00Z",
+     "name": "https://api.coingecko.com/api/v3/coins/dogwifcoin/market_chart/range?vs_currency=usd&from=1793491200&to=1796256000",
+     "readings": 3,
+     "status": "settled"
+    },
+    {
+     "failed": 0,
+     "id": "https://api.coingecko.com/api/v3/coins/dogwifjob/market_chart/range?vs_currency=usd&from=1793491200&to=1796256000",
+     "last_status": "settled",
+     "last_sync": "2026-12-01T00:00:00Z",
+     "name": "https://api.coingecko.com/api/v3/coins/dogwifjob/market_chart/range?vs_currency=usd&from=1793491200&to=1796256000",
+     "readings": 3,
+     "status": "settled"
+    },
+    {
+     "failed": 0,
+     "id": "https://api.coingecko.com/api/v3/coins/fartboy/market_chart/range?vs_currency=usd&from=1793491200&to=1796256000",
+     "last_status": "settled",
+     "last_sync": "2026-12-01T00:00:00Z",
+     "name": "https://api.coingecko.com/api/v3/coins/fartboy/market_chart/range?vs_currency=usd&from=1793491200&to=1796256000",
+     "readings": 3,
+     "status": "settled"
+    },
+    {
+     "failed": 0,
+     "id": "https://api.coingecko.com/api/v3/coins/fartcoin/market_chart/range?vs_currency=usd&from=1793491200&to=1796256000",
+     "last_status": "settled",
+     "last_sync": "2026-12-01T00:00:00Z",
+     "name": "https://api.coingecko.com/api/v3/coins/fartcoin/market_chart/range?vs_currency=usd&from=1793491200&to=1796256000",
+     "readings": 3,
+     "status": "settled"
+    },
+    {
+     "failed": 0,
+     "id": "https://api.coingecko.com/api/v3/coins/gigachad-2/market_chart/range?vs_currency=usd&from=1793491200&to=1796256000",
+     "last_status": "settled",
+     "last_sync": "2026-12-01T00:00:00Z",
+     "name": "https://api.coingecko.com/api/v3/coins/gigachad-2/market_chart/range?vs_currency=usd&from=1793491200&to=1796256000",
+     "readings": 3,
+     "status": "settled"
+    },
+    {
+     "failed": 0,
+     "id": "https://api.coingecko.com/api/v3/coins/goatseus-maximus/market_chart/range?vs_currency=usd&from=1793491200&to=1796256000",
+     "last_status": "settled",
+     "last_sync": "2026-12-01T00:00:00Z",
+     "name": "https://api.coingecko.com/api/v3/coins/goatseus-maximus/market_chart/range?vs_currency=usd&from=1793491200&to=1796256000",
+     "readings": 3,
+     "status": "settled"
+    },
+    {
+     "failed": 0,
+     "id": "https://api.coingecko.com/api/v3/coins/haroldonsol/market_chart/range?vs_currency=usd&from=1793491200&to=1796256000",
+     "last_status": "settled",
+     "last_sync": "2026-12-01T00:00:00Z",
+     "name": "https://api.coingecko.com/api/v3/coins/haroldonsol/market_chart/range?vs_currency=usd&from=1793491200&to=1796256000",
+     "readings": 3,
+     "status": "settled"
+    },
+    {
+     "failed": 0,
+     "id": "https://api.coingecko.com/api/v3/coins/jobcoin-2/market_chart/range?vs_currency=usd&from=1793491200&to=1796256000",
+     "last_status": "settled",
+     "last_sync": "2026-12-01T00:00:00Z",
+     "name": "https://api.coingecko.com/api/v3/coins/jobcoin-2/market_chart/range?vs_currency=usd&from=1793491200&to=1796256000",
+     "readings": 3,
+     "status": "settled"
+    },
+    {
+     "failed": 0,
+     "id": "https://api.coingecko.com/api/v3/coins/melania-meme/market_chart/range?vs_currency=usd&from=1793491200&to=1796256000",
+     "last_status": "settled",
+     "last_sync": "2026-12-01T00:00:00Z",
+     "name": "https://api.coingecko.com/api/v3/coins/melania-meme/market_chart/range?vs_currency=usd&from=1793491200&to=1796256000",
+     "readings": 3,
+     "status": "settled"
+    },
+    {
+     "failed": 0,
+     "id": "https://api.coingecko.com/api/v3/coins/moo-deng/market_chart/range?vs_currency=usd&from=1793491200&to=1796256000",
+     "last_status": "settled",
+     "last_sync": "2026-12-01T00:00:00Z",
+     "name": "https://api.coingecko.com/api/v3/coins/moo-deng/market_chart/range?vs_currency=usd&from=1793491200&to=1796256000",
+     "readings": 3,
+     "status": "settled"
+    },
+    {
+     "failed": 0,
+     "id": "https://api.coingecko.com/api/v3/coins/moonbirds/market_chart/range?vs_currency=usd&from=1793491200&to=1796256000",
+     "last_status": "settled",
+     "last_sync": "2026-12-01T00:00:00Z",
+     "name": "https://api.coingecko.com/api/v3/coins/moonbirds/market_chart/range?vs_currency=usd&from=1793491200&to=1796256000",
+     "readings": 3,
+     "status": "settled"
+    },
+    {
+     "failed": 0,
+     "id": "https://api.coingecko.com/api/v3/coins/neet/market_chart/range?vs_currency=usd&from=1793491200&to=1796256000",
+     "last_status": "settled",
+     "last_sync": "2026-12-01T00:00:00Z",
+     "name": "https://api.coingecko.com/api/v3/coins/neet/market_chart/range?vs_currency=usd&from=1793491200&to=1796256000",
+     "readings": 3,
+     "status": "settled"
+    },
+    {
+     "failed": 0,
+     "id": "https://api.coingecko.com/api/v3/coins/official-trump/market_chart/range?vs_currency=usd&from=1793491200&to=1796256000",
+     "last_status": "settled",
+     "last_sync": "2026-12-01T00:00:00Z",
+     "name": "https://api.coingecko.com/api/v3/coins/official-trump/market_chart/range?vs_currency=usd&from=1793491200&to=1796256000",
+     "readings": 3,
+     "status": "settled"
+    },
+    {
+     "failed": 0,
+     "id": "https://api.coingecko.com/api/v3/coins/peanut-the-squirrel/market_chart/range?vs_currency=usd&from=1793491200&to=1796256000",
+     "last_status": "settled",
+     "last_sync": "2026-12-01T00:00:00Z",
+     "name": "https://api.coingecko.com/api/v3/coins/peanut-the-squirrel/market_chart/range?vs_currency=usd&from=1793491200&to=1796256000",
+     "readings": 3,
+     "status": "settled"
+    },
+    {
+     "failed": 0,
+     "id": "https://api.coingecko.com/api/v3/coins/pepecoin-2/market_chart/range?vs_currency=usd&from=1793491200&to=1796256000",
+     "last_status": "settled",
+     "last_sync": "2026-12-01T00:00:00Z",
+     "name": "https://api.coingecko.com/api/v3/coins/pepecoin-2/market_chart/range?vs_currency=usd&from=1793491200&to=1796256000",
+     "readings": 3,
+     "status": "settled"
+    },
+    {
+     "failed": 0,
+     "id": "https://api.coingecko.com/api/v3/coins/pippin/market_chart/range?vs_currency=usd&from=1793491200&to=1796256000",
+     "last_status": "settled",
+     "last_sync": "2026-12-01T00:00:00Z",
+     "name": "https://api.coingecko.com/api/v3/coins/pippin/market_chart/range?vs_currency=usd&from=1793491200&to=1796256000",
+     "readings": 3,
+     "status": "settled"
+    },
+    {
+     "failed": 0,
+     "id": "https://api.coingecko.com/api/v3/coins/ponke/market_chart/range?vs_currency=usd&from=1793491200&to=1796256000",
+     "last_status": "settled",
+     "last_sync": "2026-12-01T00:00:00Z",
+     "name": "https://api.coingecko.com/api/v3/coins/ponke/market_chart/range?vs_currency=usd&from=1793491200&to=1796256000",
+     "readings": 3,
+     "status": "settled"
+    },
+    {
+     "failed": 0,
+     "id": "https://api.coingecko.com/api/v3/coins/popcat/market_chart/range?vs_currency=usd&from=1793491200&to=1796256000",
+     "last_status": "settled",
+     "last_sync": "2026-12-01T00:00:00Z",
+     "name": "https://api.coingecko.com/api/v3/coins/popcat/market_chart/range?vs_currency=usd&from=1793491200&to=1796256000",
+     "readings": 3,
+     "status": "settled"
+    },
+    {
+     "failed": 0,
+     "id": "https://api.coingecko.com/api/v3/coins/pudgy-penguins/market_chart/range?vs_currency=usd&from=1793491200&to=1796256000",
+     "last_status": "settled",
+     "last_sync": "2026-12-01T00:00:00Z",
+     "name": "https://api.coingecko.com/api/v3/coins/pudgy-penguins/market_chart/range?vs_currency=usd&from=1793491200&to=1796256000",
+     "readings": 3,
+     "status": "settled"
+    },
+    {
+     "failed": 0,
+     "id": "https://api.coingecko.com/api/v3/coins/slerf/market_chart/range?vs_currency=usd&from=1793491200&to=1796256000",
+     "last_status": "settled",
+     "last_sync": "2026-12-01T00:00:00Z",
+     "name": "https://api.coingecko.com/api/v3/coins/slerf/market_chart/range?vs_currency=usd&from=1793491200&to=1796256000",
+     "readings": 3,
+     "status": "settled"
+    },
+    {
+     "failed": 0,
+     "id": "https://api.coingecko.com/api/v3/coins/super-inu-2/market_chart/range?vs_currency=usd&from=1793491200&to=1796256000",
+     "last_status": "settled",
+     "last_sync": "2026-12-01T00:00:00Z",
+     "name": "https://api.coingecko.com/api/v3/coins/super-inu-2/market_chart/range?vs_currency=usd&from=1793491200&to=1796256000",
+     "readings": 3,
+     "status": "settled"
+    },
+    {
+     "failed": 0,
+     "id": "https://api.coingecko.com/api/v3/coins/tdccp/market_chart/range?vs_currency=usd&from=1793491200&to=1796256000",
+     "last_status": "settled",
+     "last_sync": "2026-12-01T00:00:00Z",
+     "name": "https://api.coingecko.com/api/v3/coins/tdccp/market_chart/range?vs_currency=usd&from=1793491200&to=1796256000",
+     "readings": 3,
+     "status": "settled"
+    },
+    {
+     "failed": 0,
+     "id": "https://api.coingecko.com/api/v3/coins/the-black-bull/market_chart/range?vs_currency=usd&from=1793491200&to=1796256000",
+     "last_status": "settled",
+     "last_sync": "2026-12-01T00:00:00Z",
+     "name": "https://api.coingecko.com/api/v3/coins/the-black-bull/market_chart/range?vs_currency=usd&from=1793491200&to=1796256000",
+     "readings": 3,
+     "status": "settled"
+    },
+    {
+     "failed": 0,
+     "id": "https://api.coingecko.com/api/v3/coins/theros/market_chart/range?vs_currency=usd&from=1793491200&to=1796256000",
+     "last_status": "settled",
+     "last_sync": "2026-12-01T00:00:00Z",
+     "name": "https://api.coingecko.com/api/v3/coins/theros/market_chart/range?vs_currency=usd&from=1793491200&to=1796256000",
+     "readings": 7,
+     "status": "settled"
+    },
+    {
+     "failed": 0,
+     "id": "https://api.coingecko.com/api/v3/coins/troll-2/market_chart/range?vs_currency=usd&from=1793491200&to=1796256000",
+     "last_status": "settled",
+     "last_sync": "2026-12-01T00:00:00Z",
+     "name": "https://api.coingecko.com/api/v3/coins/troll-2/market_chart/range?vs_currency=usd&from=1793491200&to=1796256000",
+     "readings": 7,
+     "status": "settled"
+    },
+    {
+     "failed": 0,
+     "id": "https://api.coingecko.com/api/v3/coins/useless-3/market_chart/range?vs_currency=usd&from=1793491200&to=1796256000",
+     "last_status": "settled",
+     "last_sync": "2026-12-01T00:00:00Z",
+     "name": "https://api.coingecko.com/api/v3/coins/useless-3/market_chart/range?vs_currency=usd&from=1793491200&to=1796256000",
+     "readings": 7,
+     "status": "settled"
+    },
+    {
+     "failed": 0,
+     "id": "https://api.coingecko.com/api/v3/coins/vine/market_chart/range?vs_currency=usd&from=1793491200&to=1796256000",
+     "last_status": "settled",
+     "last_sync": "2026-12-01T00:00:00Z",
+     "name": "https://api.coingecko.com/api/v3/coins/vine/market_chart/range?vs_currency=usd&from=1793491200&to=1796256000",
+     "readings": 7,
+     "status": "settled"
+    },
+    {
+     "failed": 0,
+     "id": "https://api.coingecko.com/api/v3/coins/zerebro/market_chart/range?vs_currency=usd&from=1793491200&to=1796256000",
+     "last_status": "settled",
+     "last_sync": "2026-12-01T00:00:00Z",
+     "name": "https://api.coingecko.com/api/v3/coins/zerebro/market_chart/range?vs_currency=usd&from=1793491200&to=1796256000",
+     "readings": 7,
+     "status": "settled"
+    },
+    {
+     "failed": 0,
+     "id": "https://polymarket.com/event/extended-listed-on-within-30-days-of-tge",
+     "last_status": "settled",
+     "last_sync": "2026-11-30T17:04:59.812000Z",
+     "name": "https://polymarket.com/event/extended-listed-on-within-30-days-of-tge",
+     "readings": 1,
+     "status": "settled"
+    },
+    {
+     "failed": 0,
+     "id": "https://polymarket.com/event/what-chain-will-the-nyse-choose-for-tokenized-securities",
+     "last_status": "settled",
+     "last_sync": "2026-11-27T23:40:58.558000Z",
+     "name": "https://polymarket.com/event/what-chain-will-the-nyse-choose-for-tokenized-securities",
+     "readings": 1,
+     "status": "settled"
+    },
+    {
+     "failed": 0,
+     "id": "https://polymarket.com/event/what-price-will-ansem-hit-in-2026",
+     "last_status": "settled",
+     "last_sync": "2026-11-24T15:17:20.431000Z",
+     "name": "https://polymarket.com/event/what-price-will-ansem-hit-in-2026",
+     "readings": 2,
+     "status": "settled"
+    }
+   ],
+   "next_cursor": null,
+   "trace_id": "tr_82d2cec5d3ff444d89591d0bb02c8368"
+  },
+  "status": 200
+ },
+ "GET /cases": {
+  "body": {
+   "items": [
+    {
+     "action": "buy",
+     "agent_id": "ag_demo",
+     "arm": "prior",
+     "audit": null,
+     "check_backs": [
+      {
+       "attempts": 0,
+       "case_id": "case_with_c06fb3dbb8b1",
+       "due_at": "2026-12-03T23:47:21.722011Z",
+       "error": null,
+       "event_at": null,
+       "horizon": "1h",
+       "id": "cb_4f94d230632b822aaeb0",
+       "implied_probability": null,
+       "known_at": "2026-12-03T22:47:39.095446Z",
+       "liquidity_usd": null,
+       "price_usd": null,
+       "resolution": null,
+       "sol_price_usd": null,
+       "source": null,
+       "status": "pending",
+       "synthetic": false
+      },
+      {
+       "attempts": 0,
+       "case_id": "case_with_c06fb3dbb8b1",
+       "due_at": "2026-12-04T04:47:21.722011Z",
+       "error": null,
+       "event_at": null,
+       "horizon": "6h",
+       "id": "cb_0c35fd7be209975b15b2",
+       "implied_probability": null,
+       "known_at": "2026-12-03T22:47:39.095446Z",
+       "liquidity_usd": null,
+       "price_usd": null,
+       "resolution": null,
+       "sol_price_usd": null,
+       "source": null,
+       "status": "pending",
+       "synthetic": false
+      },
+      {
+       "attempts": 0,
+       "case_id": "case_with_c06fb3dbb8b1",
+       "due_at": "2026-12-04T22:47:21.722011Z",
+       "error": null,
+       "event_at": null,
+       "horizon": "24h",
+       "id": "cb_4016e83fb4e4adc1a4d9",
+       "implied_probability": null,
+       "known_at": "2026-12-03T22:47:39.095446Z",
+       "liquidity_usd": null,
+       "price_usd": null,
+       "resolution": null,
+       "sol_price_usd": null,
+       "source": null,
+       "status": "pending",
+       "synthetic": false
+      },
+      {
+       "attempts": 0,
+       "case_id": "case_with_c06fb3dbb8b1",
+       "due_at": "2026-12-10T22:47:21.722011Z",
+       "error": null,
+       "event_at": null,
+       "horizon": "7d",
+       "id": "cb_940385cee8d28ede4213",
+       "implied_probability": null,
+       "known_at": "2026-12-03T22:47:39.095446Z",
+       "liquidity_usd": null,
+       "price_usd": null,
+       "resolution": null,
+       "sol_price_usd": null,
+       "source": null,
+       "status": "pending",
+       "synthetic": false
+      }
+     ],
+     "decided_at": "2026-12-03T22:47:21.722011Z",
+     "diagnostics": null,
+     "env": "test",
+     "execution": {
+      "case_id": "case_with_c06fb3dbb8b1",
+      "explorer_url": null,
+      "fees_usd": 0.0007002677500084373,
+      "fill_price": null,
+      "filled_pct": null,
+      "fills": [],
+      "known_at": "2026-12-03T22:47:39.095446Z",
+      "quote_price": 0.00017156499524896806,
+      "recorded_by": null,
+      "slippage_pct": 0.6745720825622947,
+      "status": "not_sent",
+      "synthetic": false,
+      "tx_sig": null,
+      "version": 1
+     },
+     "execution_quality": null,
+     "id": "case_with_c06fb3dbb8b1",
+     "inputs": [],
+     "instrument": {
+      "chain": "solana",
+      "market_id": "JDr2NLW1FArFFxUGpz39xiz7mfWiVqZd8zgxWD4gHEry",
+      "mint": "BB843oCDKgqZyQXiGfF5RAHF1ZYsEBQx8oxGq5dPZqHq",
+      "symbol": "BB84",
+      "venue": null
+     },
+     "intent": null,
+     "kind": "spot",
+     "known_at": "2026-12-03T22:47:21.722011Z",
+     "outcome": null,
+     "reasoning": null,
+     "recalled": {
+      "cutoff": "2026-12-03T22:47:21.722011Z",
+      "max_known_at": null,
+      "retrieved": [],
+      "trace_id": "tr_demo_with_prior"
+     },
+     "received_at": "2026-12-03T22:47:39.095446Z",
+     "recorded_at": "2026-12-03T22:47:39.095446Z",
+     "size": {
+      "leverage": null,
+      "probability": null,
+      "quote_amount": 0.01,
+      "quote_ccy": "SOL"
+     },
+     "snapshot": {
+      "facts": {
+       "authority_owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+       "block_id": 477141304,
+       "decimals": 6,
+       "freeze_authority_active": false,
+       "geckoterminal_reserve_usd": 35327.012,
+       "liquidity_usd": 17635.69273771514,
+       "mint_authority_active": false,
+       "pool_created_at": "2026-11-07T15:59:16Z",
+       "price_change_24h_pct": 162.92091319658812,
+       "price_usd": 0.00017156499524896806,
+       "price_usd_source": "jupiter /swap/v2/order outUsdValue / outAmount",
+       "regime_low_liquidity": true,
+       "regime_tags": [
+        "low_liquidity"
+       ],
+       "sol_price_usd": 70.05617974114202,
+       "sol_price_usd_source": "jupiter /price/v3",
+       "token_age_hours": 631.0124227808333
+      },
+      "seen_at": "2026-12-03T22:47:21.722011Z"
+     },
+     "subject_id": null,
+     "synthetic": false,
+     "trace_id": "tr_demo_with_prior",
+     "warnings": []
+    },
+    {
+     "action": "buy",
+     "agent_id": "ag_demo",
+     "arm": "no_memory",
+     "audit": null,
+     "check_backs": [
+      {
+       "attempts": 0,
+       "case_id": "case_without_acd4c4a0832d",
+       "due_at": "2026-12-03T23:47:21.722011Z",
+       "error": null,
+       "event_at": null,
+       "horizon": "1h",
+       "id": "cb_ca7b0c6d26a1aeb98fd9",
+       "implied_probability": null,
+       "known_at": "2026-12-03T22:47:39.095446Z",
+       "liquidity_usd": null,
+       "price_usd": null,
+       "resolution": null,
+       "sol_price_usd": null,
+       "source": null,
+       "status": "pending",
+       "synthetic": false
+      },
+      {
+       "attempts": 0,
+       "case_id": "case_without_acd4c4a0832d",
+       "due_at": "2026-12-04T04:47:21.722011Z",
+       "error": null,
+       "event_at": null,
+       "horizon": "6h",
+       "id": "cb_83accd1a41667007ee8a",
+       "implied_probability": null,
+       "known_at": "2026-12-03T22:47:39.095446Z",
+       "liquidity_usd": null,
+       "price_usd": null,
+       "resolution": null,
+       "sol_price_usd": null,
+       "source": null,
+       "status": "pending",
+       "synthetic": false
+      },
+      {
+       "attempts": 0,
+       "case_id": "case_without_acd4c4a0832d",
+       "due_at": "2026-12-04T22:47:21.722011Z",
+       "error": null,
+       "event_at": null,
+       "horizon": "24h",
+       "id": "cb_5c36c966a190b4e5f5d6",
+       "implied_probability": null,
+       "known_at": "2026-12-03T22:47:39.095446Z",
+       "liquidity_usd": null,
+       "price_usd": null,
+       "resolution": null,
+       "sol_price_usd": null,
+       "source": null,
+       "status": "pending",
+       "synthetic": false
+      },
+      {
+       "attempts": 0,
+       "case_id": "case_without_acd4c4a0832d",
+       "due_at": "2026-12-10T22:47:21.722011Z",
+       "error": null,
+       "event_at": null,
+       "horizon": "7d",
+       "id": "cb_eea3fa0e7ddbfb7dfbf6",
+       "implied_probability": null,
+       "known_at": "2026-12-03T22:47:39.095446Z",
+       "liquidity_usd": null,
+       "price_usd": null,
+       "resolution": null,
+       "sol_price_usd": null,
+       "source": null,
+       "status": "pending",
+       "synthetic": false
+      }
+     ],
+     "decided_at": "2026-12-03T22:47:21.722011Z",
+     "diagnostics": null,
+     "env": "test",
+     "execution": {
+      "case_id": "case_without_acd4c4a0832d",
+      "explorer_url": null,
+      "fees_usd": 0.0007002677500084373,
+      "fill_price": null,
+      "filled_pct": null,
+      "fills": [],
+      "known_at": "2026-12-03T22:47:39.095446Z",
+      "quote_price": 0.00017156499524896806,
+      "recorded_by": null,
+      "slippage_pct": 0.6745720825622947,
+      "status": "not_sent",
+      "synthetic": false,
+      "tx_sig": null,
+      "version": 1
+     },
+     "execution_quality": null,
+     "id": "case_without_acd4c4a0832d",
+     "inputs": [],
+     "instrument": {
+      "chain": "solana",
+      "market_id": "JDr2NLW1FArFFxUGpz39xiz7mfWiVqZd8zgxWD4gHEry",
+      "mint": "BB843oCDKgqZyQXiGfF5RAHF1ZYsEBQx8oxGq5dPZqHq",
+      "symbol": "BB84",
+      "venue": null
+     },
+     "intent": null,
+     "kind": "spot",
+     "known_at": "2026-12-03T22:47:21.722011Z",
+     "outcome": null,
+     "reasoning": null,
+     "recalled": {
+      "cutoff": "2026-12-03T22:47:21.722011Z",
+      "max_known_at": null,
+      "retrieved": [],
+      "trace_id": "tr_demo_without_memory"
+     },
+     "received_at": "2026-12-03T22:47:39.095446Z",
+     "recorded_at": "2026-12-03T22:47:39.095446Z",
+     "size": {
+      "leverage": null,
+      "probability": null,
+      "quote_amount": 0.01,
+      "quote_ccy": "SOL"
+     },
+     "snapshot": {
+      "facts": {
+       "authority_owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+       "block_id": 477141304,
+       "decimals": 6,
+       "freeze_authority_active": false,
+       "geckoterminal_reserve_usd": 35327.012,
+       "liquidity_usd": 17635.69273771514,
+       "mint_authority_active": false,
+       "pool_created_at": "2026-11-07T15:59:16Z",
+       "price_change_24h_pct": 162.92091319658812,
+       "price_usd": 0.00017156499524896806,
+       "price_usd_source": "jupiter /swap/v2/order outUsdValue / outAmount",
+       "regime_low_liquidity": true,
+       "regime_tags": [
+        "low_liquidity"
+       ],
+       "sol_price_usd": 70.05617974114202,
+       "sol_price_usd_source": "jupiter /price/v3",
+       "token_age_hours": 631.0124227808333
+      },
+      "seen_at": "2026-12-03T22:47:21.722011Z"
+     },
+     "subject_id": null,
+     "synthetic": false,
+     "trace_id": "tr_demo_without_memory",
+     "warnings": []
+    }
+   ],
+   "next_cursor": "eyJ2IjoxNzk2MzM4MDQxLjcyMjAxMSwiaSI6ImNhc2Vfd2l0aG91dF9hY2Q0YzRhMDgzMmQifQ",
+   "total": 51,
+   "trace_id": "tr_55f03abab29b408487c502200395e8c0"
+  },
+  "status": 200
+ },
+ "GET /cases/{case_id}": {
+  "body": {
+   "action": "buy",
+   "agent_id": "ag_demo",
+   "arm": "prior",
+   "audit": {
+    "passed": null,
+    "state": "pending",
+    "violations": null
+   },
+   "check_backs": [
+    {
+     "attempts": 0,
+     "case_id": "case_with_c06fb3dbb8b1",
+     "due_at": "2026-12-03T23:47:21.722011Z",
+     "error": null,
+     "event_at": null,
+     "horizon": "1h",
+     "id": "cb_4f94d230632b822aaeb0",
+     "implied_probability": null,
+     "known_at": "2026-12-03T22:47:39.095446Z",
+     "liquidity_usd": null,
+     "price_usd": null,
+     "resolution": null,
+     "sol_price_usd": null,
+     "source": null,
+     "status": "pending",
+     "synthetic": false
+    },
+    {
+     "attempts": 0,
+     "case_id": "case_with_c06fb3dbb8b1",
+     "due_at": "2026-12-04T04:47:21.722011Z",
+     "error": null,
+     "event_at": null,
+     "horizon": "6h",
+     "id": "cb_0c35fd7be209975b15b2",
+     "implied_probability": null,
+     "known_at": "2026-12-03T22:47:39.095446Z",
+     "liquidity_usd": null,
+     "price_usd": null,
+     "resolution": null,
+     "sol_price_usd": null,
+     "source": null,
+     "status": "pending",
+     "synthetic": false
+    },
+    {
+     "attempts": 0,
+     "case_id": "case_with_c06fb3dbb8b1",
+     "due_at": "2026-12-04T22:47:21.722011Z",
+     "error": null,
+     "event_at": null,
+     "horizon": "24h",
+     "id": "cb_4016e83fb4e4adc1a4d9",
+     "implied_probability": null,
+     "known_at": "2026-12-03T22:47:39.095446Z",
+     "liquidity_usd": null,
+     "price_usd": null,
+     "resolution": null,
+     "sol_price_usd": null,
+     "source": null,
+     "status": "pending",
+     "synthetic": false
+    },
+    {
+     "attempts": 0,
+     "case_id": "case_with_c06fb3dbb8b1",
+     "due_at": "2026-12-10T22:47:21.722011Z",
+     "error": null,
+     "event_at": null,
+     "horizon": "7d",
+     "id": "cb_940385cee8d28ede4213",
+     "implied_probability": null,
+     "known_at": "2026-12-03T22:47:39.095446Z",
+     "liquidity_usd": null,
+     "price_usd": null,
+     "resolution": null,
+     "sol_price_usd": null,
+     "source": null,
+     "status": "pending",
+     "synthetic": false
+    }
+   ],
+   "decided_at": "2026-12-03T22:47:21.722011Z",
+   "diagnostics": null,
+   "env": "test",
+   "execution": {
+    "case_id": "case_with_c06fb3dbb8b1",
+    "explorer_url": null,
+    "fees_usd": 0.0007002677500084373,
+    "fill_price": null,
+    "filled_pct": null,
+    "fills": [],
+    "known_at": "2026-12-03T22:47:39.095446Z",
+    "quote_price": 0.00017156499524896806,
+    "recorded_by": null,
+    "slippage_pct": 0.6745720825622947,
+    "status": "not_sent",
+    "synthetic": false,
+    "tx_sig": null,
+    "version": 1
+   },
+   "execution_quality": null,
+   "id": "case_with_c06fb3dbb8b1",
+   "inputs": [],
+   "instrument": {
+    "chain": "solana",
+    "market_id": "JDr2NLW1FArFFxUGpz39xiz7mfWiVqZd8zgxWD4gHEry",
+    "mint": "BB843oCDKgqZyQXiGfF5RAHF1ZYsEBQx8oxGq5dPZqHq",
+    "symbol": "BB84",
+    "venue": null
+   },
+   "intent": null,
+   "kind": "spot",
+   "known_at": "2026-12-03T22:47:21.722011Z",
+   "market": {
+    "facts": [
+     {
+      "key": "price_usd",
+      "known_at": "2026-12-03T22:47:21.722011Z",
+      "label": "Price",
+      "source": "jupiter /swap/v2/order outUsdValue / outAmount",
+      "status": "present",
+      "unit": "usd",
+      "value": 0.00017156499524896806
+     },
+     {
+      "key": "liquidity_usd",
+      "known_at": "2026-12-03T22:47:21.722011Z",
+      "label": "Pool liquidity",
+      "source": "coingecko_onchain",
+      "status": "present",
+      "unit": "usd",
+      "value": 17635.69273771514
+     },
+     {
+      "key": "volume_usd",
+      "known_at": null,
+      "label": "24h volume",
+      "source": "coingecko_onchain",
+      "status": "missing",
+      "unit": "usd",
+      "value": null
+     },
+     {
+      "key": "pool_age_min",
+      "known_at": null,
+      "label": "Pool age",
+      "source": "coingecko_onchain",
+      "status": "missing",
+      "unit": "minutes",
+      "value": null
+     },
+     {
+      "key": "buys_24h",
+      "known_at": null,
+      "label": "Buys 24h",
+      "source": "coingecko_onchain",
+      "status": "missing",
+      "unit": "count",
+      "value": null
+     },
+     {
+      "key": "sells_24h",
+      "known_at": null,
+      "label": "Sells 24h",
+      "source": "coingecko_onchain",
+      "status": "missing",
+      "unit": "count",
+      "value": null
+     }
+    ],
+    "regime_derived": false,
+    "regime_tags": [
+     "low_liquidity"
+    ],
+    "seen_at": "2026-12-03T22:47:21.722011Z"
+   },
+   "outcome": null,
+   "reasoning": null,
+   "recalled": {
+    "cutoff": "2026-12-03T22:47:21.722011Z",
+    "max_known_at": null,
+    "retrieved": [],
+    "trace_id": "tr_demo_with_prior"
+   },
+   "received_at": "2026-12-03T22:47:39.095446Z",
+   "recorded_at": "2026-12-03T22:47:39.095446Z",
+   "size": {
+    "leverage": null,
+    "probability": null,
+    "quote_amount": 0.01,
+    "quote_ccy": "SOL"
+   },
+   "snapshot": {
+    "facts": {
+     "authority_owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+     "block_id": 477141304,
+     "decimals": 6,
+     "freeze_authority_active": false,
+     "geckoterminal_reserve_usd": 35327.012,
+     "liquidity_usd": 17635.69273771514,
+     "mint_authority_active": false,
+     "pool_created_at": "2026-11-07T15:59:16Z",
+     "price_change_24h_pct": 162.92091319658812,
+     "price_usd": 0.00017156499524896806,
+     "price_usd_source": "jupiter /swap/v2/order outUsdValue / outAmount",
+     "regime_low_liquidity": true,
+     "regime_tags": [
+      "low_liquidity"
+     ],
+     "sol_price_usd": 70.05617974114202,
+     "sol_price_usd_source": "jupiter /price/v3",
+     "token_age_hours": 631.0124227808333
+    },
+    "seen_at": "2026-12-03T22:47:21.722011Z"
+   },
+   "subject_id": null,
+   "synthetic": false,
+   "trace_id": "tr_demo_with_prior",
+   "warnings": []
+  },
+  "status": 200
+ },
+ "GET /cases/{case_id}/lineage": {
+  "body": {
+   "items": [
+    {
+     "id": "case_with_c06fb3dbb8b1",
+     "known_at": "2026-12-03T22:47:21.722011Z",
+     "type": "case"
+    }
+   ],
+   "next_cursor": null,
+   "trace_id": "tr_d359954c464c4d15beacfab2e002f307"
+  },
+  "status": 200
+ },
+ "GET /cases/{case_id}/onchain": {
+  "body": {
+   "case_id": "case_with_c06fb3dbb8b1",
+   "mint": "BB843oCDKgqZyQXiGfF5RAHF1ZYsEBQx8oxGq5dPZqHq",
+   "onchain": {
+    "decimals": 6,
+    "freeze_authority": null,
+    "freeze_authority_active": false,
+    "initialized": true,
+    "mint": "BB843oCDKgqZyQXiGfF5RAHF1ZYsEBQx8oxGq5dPZqHq",
+    "mint_authority": null,
+    "mint_authority_active": false,
+    "program": "spl_token",
+    "read_at": "2026-12-15T03:53:15.549277Z",
+    "readable": true,
+    "reason": null,
+    "reason_code": null,
+    "slot": 481665119,
+    "source": "solana_rpc",
+    "supply": 849996101501164
+   },
+   "recorded": [
+    {
+     "agrees": true,
+     "key": "mint_authority_active",
+     "known_at": null,
+     "label": "Mint authority active",
+     "onchain": false,
+     "recorded": false
+    },
+    {
+     "agrees": true,
+     "key": "freeze_authority_active",
+     "known_at": null,
+     "label": "Freeze authority active",
+     "onchain": false,
+     "recorded": false
+    }
+   ],
+   "recorded_agrees": true,
+   "subject_id": null,
+   "symbol": "BB84",
+   "timing": "read now, not at decision time"
+  },
+  "status": 200
+ },
+ "GET /cases/{case_id}/similar": {
+  "body": {
+   "items": [
+    {
+     "action": "buy",
+     "case_id": "case_without_acd4c4a0832d",
+     "excess_return_pct": null,
+     "label": null,
+     "settled_at": null,
+     "similarity": 1.0,
+     "symbol": "BB84"
+    }
+   ],
+   "next_cursor": null,
+   "total": 1,
+   "trace_id": "tr_300478c8922c487abca39502706bf772"
+  },
+  "status": 200
+ },
+ "GET /cases/{case_id}/trace": {
+  "body": {
+   "steps": [
+    {
+     "at": "2026-12-15T03:52:48.304313Z",
+     "detail": "49 cases, 0 rule versions known",
+     "ms": 0.14,
+     "step": "visible_at"
+    },
+    {
+     "at": "2026-12-15T03:52:48.304774Z",
+     "detail": "1 checked, 1 matched",
+     "ms": 0.001,
+     "step": "rules"
+    },
+    {
+     "at": "2026-12-15T03:52:48.304777Z",
+     "detail": "1 neighbour",
+     "ms": 0.441,
+     "step": "similar"
+    },
+    {
+     "at": "2026-12-15T03:52:48.304778Z",
+     "detail": "hint proceed, size x1",
+     "ms": 0.001,
+     "step": "decide"
+    }
+   ],
+   "trace_id": "tr_demo_with_prior"
+  },
+  "status": 200
+ },
+ "GET /checkbacks": {
+  "body": {
+   "items": [
+    {
+     "attempts": 1,
+     "case_id": "case_replay_spot_theros_20261123",
+     "due_at": "2026-11-23T01:00:00Z",
+     "error": null,
+     "event_at": null,
+     "horizon": "1h",
+     "id": "cb_3ecf2d84878b9957f34c",
+     "implied_probability": null,
+     "known_at": "2026-11-23T01:00:00Z",
+     "liquidity_usd": null,
+     "price_usd": 0.15700554950705137,
+     "resolution": null,
+     "sol_price_usd": 70.65988922914877,
+     "source": "https://api.coingecko.com/api/v3/coins/theros/market_chart/range?vs_currency=usd&from=1793491200&to=1796256000",
+     "status": "settled",
+     "synthetic": false
+    },
+    {
+     "attempts": 1,
+     "case_id": "case_replay_spot_theros_20261123",
+     "due_at": "2026-11-23T06:00:00Z",
+     "error": null,
+     "event_at": null,
+     "horizon": "6h",
+     "id": "cb_e5af75c2c6a394f43d45",
+     "implied_probability": null,
+     "known_at": "2026-11-23T06:00:00Z",
+     "liquidity_usd": null,
+     "price_usd": 0.15974419901543546,
+     "resolution": null,
+     "sol_price_usd": 71.79312463934897,
+     "source": "https://api.coingecko.com/api/v3/coins/theros/market_chart/range?vs_currency=usd&from=1793491200&to=1796256000",
+     "status": "settled",
+     "synthetic": false
+    }
+   ],
+   "next_cursor": "cb_e5af75c2c6a394f43d45",
+   "trace_id": "tr_832f6c7d2f5a466db9cf7925f2b19725"
+  },
+  "status": 200
+ },
+ "GET /evals": {
+  "body": {
+   "items": [
+    {
+     "cases": 50,
+     "ci_high": 0.0,
+     "ci_low": -0.4648725203919045,
+     "dataset": "ag_demo",
+     "id": "eval_10a541639df947a9ad915461c43346b7",
+     "known_at": "2026-12-15T03:52:48.214307Z",
+     "mode": "walk_forward",
+     "prior_minus_no_memory_pct": -0.3809372042100314
+    }
+   ],
+   "next_cursor": null,
+   "trace_id": "tr_86a951f8f375438e92e685bd3bbf87c8"
+  },
+  "status": 200
+ },
+ "GET /evals/latest": {
+  "body": {
+   "arms": [
+    {
+     "metrics": {
+      "cases": 50,
+      "good_trades_missed_count": 0,
+      "good_trades_missed_usd": null,
+      "losses_avoided_pct": null,
+      "losses_avoided_usd": null,
+      "mean_excess_when_proceed": 24.344684364700203,
+      "skip_count": 0,
+      "total_excess_pct": 1168.5448495056098,
+      "unpriced_proceed_count": 2,
+      "win_rate": 0.5
+     },
+     "name": "no_memory"
+    },
+    {
+     "metrics": {
+      "cases": 50,
+      "good_trades_missed_count": 0,
+      "good_trades_missed_usd": null,
+      "losses_avoided_pct": null,
+      "losses_avoided_usd": null,
+      "mean_excess_when_proceed": 24.344684364700203,
+      "skip_count": 0,
+      "total_excess_pct": 1168.5448495056098,
+      "unpriced_proceed_count": 2,
+      "win_rate": 0.5
+     },
+     "name": "raw_notes"
+    },
+    {
+     "metrics": {
+      "cases": 50,
+      "good_trades_missed_count": 0,
+      "good_trades_missed_usd": null,
+      "losses_avoided_pct": null,
+      "losses_avoided_usd": null,
+      "mean_excess_when_proceed": 24.344684364700203,
+      "skip_count": 0,
+      "total_excess_pct": 1168.5448495056098,
+      "unpriced_proceed_count": 2,
+      "win_rate": 0.5
+     },
+     "name": "rules_no_checkback"
+    },
+    {
+     "metrics": {
+      "cases": 50,
+      "good_trades_missed_count": 3,
+      "good_trades_missed_usd": null,
+      "losses_avoided_pct": 1.752152627374466,
+      "losses_avoided_usd": null,
+      "mean_excess_when_proceed": 26.14226962962564,
+      "skip_count": 4,
+      "total_excess_pct": 1150.2598637035283,
+      "unpriced_proceed_count": 2,
+      "win_rate": 0.4772727272727273
+     },
+     "name": "prior"
+    },
+    {
+     "metrics": {
+      "cases": 50,
+      "good_trades_missed_count": 0,
+      "good_trades_missed_usd": null,
+      "losses_avoided_pct": null,
+      "losses_avoided_usd": null,
+      "mean_excess_when_proceed": 24.344684364700203,
+      "skip_count": 0,
+      "total_excess_pct": 1168.5448495056098,
+      "unpriced_proceed_count": 2,
+      "win_rate": 0.5
+     },
+     "name": "shuffled"
+    }
+   ],
+   "cases": 50,
+   "dataset": "ag_demo",
+   "deltas": {
+    "prior - no_memory": {
+     "ci_high": 0.0,
+     "ci_low": -0.4648725203919045,
+     "dropped_pair_count": 2.0,
+     "mean_excess_pct": -0.3809372042100314
+    }
+   },
+   "disagreements": [
+    "case_replay_spot_comedian_20261130",
+    "case_replay_spot_melania_meme_20261130",
+    "case_replay_spot_official_trump_20261130",
+    "case_replay_spot_useless_3_20261130"
+   ],
+   "holdout": {
+    "no_memory": {
+     "cases": 10,
+     "good_trades_missed_count": 0,
+     "good_trades_missed_usd": null,
+     "losses_avoided_pct": null,
+     "losses_avoided_usd": null,
+     "mean_excess_when_proceed": 4.0574796284342955,
+     "skip_count": 0,
+     "total_excess_pct": 32.459837027474364,
+     "unpriced_proceed_count": 2,
+     "win_rate": 0.625
+    },
+    "prior": {
+     "cases": 10,
+     "good_trades_missed_count": 1,
+     "good_trades_missed_usd": null,
+     "losses_avoided_pct": null,
+     "losses_avoided_usd": null,
+     "mean_excess_when_proceed": 2.696956447080993,
+     "skip_count": 1,
+     "total_excess_pct": 18.87869512956695,
+     "unpriced_proceed_count": 2,
+     "win_rate": 0.5714285714285714
+    },
+    "raw_notes": {
+     "cases": 10,
+     "good_trades_missed_count": 0,
+     "good_trades_missed_usd": null,
+     "losses_avoided_pct": null,
+     "losses_avoided_usd": null,
+     "mean_excess_when_proceed": 4.0574796284342955,
+     "skip_count": 0,
+     "total_excess_pct": 32.459837027474364,
+     "unpriced_proceed_count": 2,
+     "win_rate": 0.625
+    },
+    "rules_no_checkback": {
+     "cases": 10,
+     "good_trades_missed_count": 0,
+     "good_trades_missed_usd": null,
+     "losses_avoided_pct": null,
+     "losses_avoided_usd": null,
+     "mean_excess_when_proceed": 4.0574796284342955,
+     "skip_count": 0,
+     "total_excess_pct": 32.459837027474364,
+     "unpriced_proceed_count": 2,
+     "win_rate": 0.625
+    },
+    "shuffled": {
+     "cases": 10,
+     "good_trades_missed_count": 0,
+     "good_trades_missed_usd": null,
+     "losses_avoided_pct": null,
+     "losses_avoided_usd": null,
+     "mean_excess_when_proceed": 4.0574796284342955,
+     "skip_count": 0,
+     "total_excess_pct": 32.459837027474364,
+     "unpriced_proceed_count": 2,
+     "win_rate": 0.625
+    }
+   },
+   "id": "eval_10a541639df947a9ad915461c43346b7",
+   "known_at": "2026-12-15T03:52:48.214307Z",
+   "mode": "walk_forward",
+   "series": [
+    {
+     "arm": "no_memory",
+     "cumulative_excess_pct": 1244.9237170889394,
+     "day": "2026-11-23"
+    },
+    {
+     "arm": "no_memory",
+     "cumulative_excess_pct": 1127.2766582654099,
+     "day": "2026-11-26"
+    },
+    {
+     "arm": "no_memory",
+     "cumulative_excess_pct": 1127.2766582654099,
+     "day": "2026-11-29"
+    },
+    {
+     "arm": "no_memory",
+     "cumulative_excess_pct": 1168.5448495056098,
+     "day": "2026-11-30"
+    },
+    {
+     "arm": "no_memory",
+     "cumulative_excess_pct": 1168.5448495056098,
+     "day": "2026-12-03"
+    },
+    {
+     "arm": "raw_notes",
+     "cumulative_excess_pct": 1244.9237170889394,
+     "day": "2026-11-23"
+    },
+    {
+     "arm": "raw_notes",
+     "cumulative_excess_pct": 1127.2766582654099,
+     "day": "2026-11-26"
+    },
+    {
+     "arm": "raw_notes",
+     "cumulative_excess_pct": 1127.2766582654099,
+     "day": "2026-11-29"
+    },
+    {
+     "arm": "raw_notes",
+     "cumulative_excess_pct": 1168.5448495056098,
+     "day": "2026-11-30"
+    },
+    {
+     "arm": "raw_notes",
+     "cumulative_excess_pct": 1168.5448495056098,
+     "day": "2026-12-03"
+    },
+    {
+     "arm": "rules_no_checkback",
+     "cumulative_excess_pct": 1244.9237170889394,
+     "day": "2026-11-23"
+    },
+    {
+     "arm": "rules_no_checkback",
+     "cumulative_excess_pct": 1127.2766582654099,
+     "day": "2026-11-26"
+    },
+    {
+     "arm": "rules_no_checkback",
+     "cumulative_excess_pct": 1127.2766582654099,
+     "day": "2026-11-29"
+    },
+    {
+     "arm": "rules_no_checkback",
+     "cumulative_excess_pct": 1168.5448495056098,
+     "day": "2026-11-30"
+    },
+    {
+     "arm": "rules_no_checkback",
+     "cumulative_excess_pct": 1168.5448495056098,
+     "day": "2026-12-03"
+    },
+    {
+     "arm": "prior",
+     "cumulative_excess_pct": 1244.9237170889394,
+     "day": "2026-11-23"
+    },
+    {
+     "arm": "prior",
+     "cumulative_excess_pct": 1127.2766582654099,
+     "day": "2026-11-26"
+    },
+    {
+     "arm": "prior",
+     "cumulative_excess_pct": 1127.2766582654099,
+     "day": "2026-11-29"
+    },
+    {
+     "arm": "prior",
+     "cumulative_excess_pct": 1150.2598637035283,
+     "day": "2026-11-30"
+    },
+    {
+     "arm": "prior",
+     "cumulative_excess_pct": 1150.2598637035283,
+     "day": "2026-12-03"
+    },
+    {
+     "arm": "shuffled",
+     "cumulative_excess_pct": 1244.9237170889394,
+     "day": "2026-11-23"
+    },
+    {
+     "arm": "shuffled",
+     "cumulative_excess_pct": 1127.2766582654099,
+     "day": "2026-11-26"
+    },
+    {
+     "arm": "shuffled",
+     "cumulative_excess_pct": 1127.2766582654099,
+     "day": "2026-11-29"
+    },
+    {
+     "arm": "shuffled",
+     "cumulative_excess_pct": 1168.5448495056098,
+     "day": "2026-11-30"
+    },
+    {
+     "arm": "shuffled",
+     "cumulative_excess_pct": 1168.5448495056098,
+     "day": "2026-12-03"
+    }
+   ],
+   "synthetic": false,
+   "trace_id": "tr_1e1005df2e624589b8892b97da45056a"
+  },
+  "status": 200
+ },
+ "GET /evals/{eval_id}": {
+  "body": {
+   "arms": [
+    {
+     "metrics": {
+      "cases": 52,
+      "good_trades_missed_count": 0,
+      "good_trades_missed_usd": null,
+      "losses_avoided_pct": null,
+      "losses_avoided_usd": null,
+      "mean_excess_when_proceed": 24.344684364700203,
+      "skip_count": 0,
+      "total_excess_pct": 1168.5448495056098,
+      "unpriced_proceed_count": 4,
+      "win_rate": 0.5
+     },
+     "name": "no_memory"
+    },
+    {
+     "metrics": {
+      "cases": 52,
+      "good_trades_missed_count": 0,
+      "good_trades_missed_usd": null,
+      "losses_avoided_pct": null,
+      "losses_avoided_usd": null,
+      "mean_excess_when_proceed": 24.344684364700203,
+      "skip_count": 0,
+      "total_excess_pct": 1168.5448495056098,
+      "unpriced_proceed_count": 4,
+      "win_rate": 0.5
+     },
+     "name": "raw_notes"
+    },
+    {
+     "metrics": {
+      "cases": 52,
+      "good_trades_missed_count": 0,
+      "good_trades_missed_usd": null,
+      "losses_avoided_pct": null,
+      "losses_avoided_usd": null,
+      "mean_excess_when_proceed": 24.344684364700203,
+      "skip_count": 0,
+      "total_excess_pct": 1168.5448495056098,
+      "unpriced_proceed_count": 4,
+      "win_rate": 0.5
+     },
+     "name": "rules_no_checkback"
+    },
+    {
+     "metrics": {
+      "cases": 52,
+      "good_trades_missed_count": 3,
+      "good_trades_missed_usd": null,
+      "losses_avoided_pct": 1.752152627374466,
+      "losses_avoided_usd": null,
+      "mean_excess_when_proceed": 26.14226962962564,
+      "skip_count": 4,
+      "total_excess_pct": 1150.2598637035283,
+      "unpriced_proceed_count": 4,
+      "win_rate": 0.4772727272727273
+     },
+     "name": "prior"
+    },
+    {
+     "metrics": {
+      "cases": 52,
+      "good_trades_missed_count": 0,
+      "good_trades_missed_usd": null,
+      "losses_avoided_pct": null,
+      "losses_avoided_usd": null,
+      "mean_excess_when_proceed": 24.344684364700203,
+      "skip_count": 0,
+      "total_excess_pct": 1168.5448495056098,
+      "unpriced_proceed_count": 4,
+      "win_rate": 0.5
+     },
+     "name": "shuffled"
+    }
+   ],
+   "cases": 52,
+   "dataset": "ag_demo",
+   "deltas": {
+    "prior - no_memory": {
+     "ci_high": 0.0,
+     "ci_low": -0.4648725203919045,
+     "dropped_pair_count": 4.0,
+     "mean_excess_pct": -0.3809372042100314
+    }
+   },
+   "disagreements": [
+    "case_replay_spot_comedian_20261130",
+    "case_replay_spot_melania_meme_20261130",
+    "case_replay_spot_official_trump_20261130",
+    "case_replay_spot_useless_3_20261130"
+   ],
+   "holdout": {
+    "no_memory": {
+     "cases": 10,
+     "good_trades_missed_count": 0,
+     "good_trades_missed_usd": null,
+     "losses_avoided_pct": null,
+     "losses_avoided_usd": null,
+     "mean_excess_when_proceed": 3.475467024447611,
+     "skip_count": 0,
+     "total_excess_pct": 24.32826917113328,
+     "unpriced_proceed_count": 3,
+     "win_rate": 0.5714285714285714
+    },
+    "prior": {
+     "cases": 10,
+     "good_trades_missed_count": 1,
+     "good_trades_missed_usd": null,
+     "losses_avoided_pct": null,
+     "losses_avoided_usd": null,
+     "mean_excess_when_proceed": 1.7911878788709774,
+     "skip_count": 1,
+     "total_excess_pct": 10.747127273225864,
+     "unpriced_proceed_count": 3,
+     "win_rate": 0.5
+    },
+    "raw_notes": {
+     "cases": 10,
+     "good_trades_missed_count": 0,
+     "good_trades_missed_usd": null,
+     "losses_avoided_pct": null,
+     "losses_avoided_usd": null,
+     "mean_excess_when_proceed": 3.475467024447611,
+     "skip_count": 0,
+     "total_excess_pct": 24.32826917113328,
+     "unpriced_proceed_count": 3,
+     "win_rate": 0.5714285714285714
+    },
+    "rules_no_checkback": {
+     "cases": 10,
+     "good_trades_missed_count": 0,
+     "good_trades_missed_usd": null,
+     "losses_avoided_pct": null,
+     "losses_avoided_usd": null,
+     "mean_excess_when_proceed": 3.475467024447611,
+     "skip_count": 0,
+     "total_excess_pct": 24.32826917113328,
+     "unpriced_proceed_count": 3,
+     "win_rate": 0.5714285714285714
+    },
+    "shuffled": {
+     "cases": 10,
+     "good_trades_missed_count": 0,
+     "good_trades_missed_usd": null,
+     "losses_avoided_pct": null,
+     "losses_avoided_usd": null,
+     "mean_excess_when_proceed": 3.475467024447611,
+     "skip_count": 0,
+     "total_excess_pct": 24.32826917113328,
+     "unpriced_proceed_count": 3,
+     "win_rate": 0.5714285714285714
+    }
+   },
+   "id": "eval_80b4c4af26224c2b88c1e0fb362fd1af",
+   "known_at": "2026-12-15T03:53:46.778861Z",
+   "mode": "walk_forward",
+   "series": [
+    {
+     "arm": "no_memory",
+     "cumulative_excess_pct": 0.0,
+     "day": "2026-11-02"
+    },
+    {
+     "arm": "no_memory",
+     "cumulative_excess_pct": 1244.9237170889394,
+     "day": "2026-11-23"
+    },
+    {
+     "arm": "no_memory",
+     "cumulative_excess_pct": 1127.2766582654099,
+     "day": "2026-11-26"
+    },
+    {
+     "arm": "no_memory",
+     "cumulative_excess_pct": 1127.2766582654099,
+     "day": "2026-11-29"
+    },
+    {
+     "arm": "no_memory",
+     "cumulative_excess_pct": 1168.5448495056098,
+     "day": "2026-11-30"
+    },
+    {
+     "arm": "no_memory",
+     "cumulative_excess_pct": 1168.5448495056098,
+     "day": "2026-12-03"
+    },
+    {
+     "arm": "raw_notes",
+     "cumulative_excess_pct": 0.0,
+     "day": "2026-11-02"
+    },
+    {
+     "arm": "raw_notes",
+     "cumulative_excess_pct": 1244.9237170889394,
+     "day": "2026-11-23"
+    },
+    {
+     "arm": "raw_notes",
+     "cumulative_excess_pct": 1127.2766582654099,
+     "day": "2026-11-26"
+    },
+    {
+     "arm": "raw_notes",
+     "cumulative_excess_pct": 1127.2766582654099,
+     "day": "2026-11-29"
+    },
+    {
+     "arm": "raw_notes",
+     "cumulative_excess_pct": 1168.5448495056098,
+     "day": "2026-11-30"
+    },
+    {
+     "arm": "raw_notes",
+     "cumulative_excess_pct": 1168.5448495056098,
+     "day": "2026-12-03"
+    },
+    {
+     "arm": "rules_no_checkback",
+     "cumulative_excess_pct": 0.0,
+     "day": "2026-11-02"
+    },
+    {
+     "arm": "rules_no_checkback",
+     "cumulative_excess_pct": 1244.9237170889394,
+     "day": "2026-11-23"
+    },
+    {
+     "arm": "rules_no_checkback",
+     "cumulative_excess_pct": 1127.2766582654099,
+     "day": "2026-11-26"
+    },
+    {
+     "arm": "rules_no_checkback",
+     "cumulative_excess_pct": 1127.2766582654099,
+     "day": "2026-11-29"
+    },
+    {
+     "arm": "rules_no_checkback",
+     "cumulative_excess_pct": 1168.5448495056098,
+     "day": "2026-11-30"
+    },
+    {
+     "arm": "rules_no_checkback",
+     "cumulative_excess_pct": 1168.5448495056098,
+     "day": "2026-12-03"
+    },
+    {
+     "arm": "prior",
+     "cumulative_excess_pct": 0.0,
+     "day": "2026-11-02"
+    },
+    {
+     "arm": "prior",
+     "cumulative_excess_pct": 1244.9237170889394,
+     "day": "2026-11-23"
+    },
+    {
+     "arm": "prior",
+     "cumulative_excess_pct": 1127.2766582654099,
+     "day": "2026-11-26"
+    },
+    {
+     "arm": "prior",
+     "cumulative_excess_pct": 1127.2766582654099,
+     "day": "2026-11-29"
+    },
+    {
+     "arm": "prior",
+     "cumulative_excess_pct": 1150.2598637035283,
+     "day": "2026-11-30"
+    },
+    {
+     "arm": "prior",
+     "cumulative_excess_pct": 1150.2598637035283,
+     "day": "2026-12-03"
+    },
+    {
+     "arm": "shuffled",
+     "cumulative_excess_pct": 0.0,
+     "day": "2026-11-02"
+    },
+    {
+     "arm": "shuffled",
+     "cumulative_excess_pct": 1244.9237170889394,
+     "day": "2026-11-23"
+    },
+    {
+     "arm": "shuffled",
+     "cumulative_excess_pct": 1127.2766582654099,
+     "day": "2026-11-26"
+    },
+    {
+     "arm": "shuffled",
+     "cumulative_excess_pct": 1127.2766582654099,
+     "day": "2026-11-29"
+    },
+    {
+     "arm": "shuffled",
+     "cumulative_excess_pct": 1168.5448495056098,
+     "day": "2026-11-30"
+    },
+    {
+     "arm": "shuffled",
+     "cumulative_excess_pct": 1168.5448495056098,
+     "day": "2026-12-03"
+    }
+   ],
+   "synthetic": false,
+   "trace_id": "tr_3be73cbff1a9423cbe80864160113a54"
+  },
+  "status": 200
+ },
+ "GET /health": {
+  "body": {
+   "as_of": "2026-12-15T03:53:18.615039Z",
+   "cases_recorded": 51,
+   "cases_settled": 48,
+   "deferred": null,
+   "due": null,
+   "expired": null,
+   "failed": null,
+   "last_checkback_at": null,
+   "last_cycle_at": null,
+   "last_distill_at": null,
+   "stale_after_seconds": 180,
+   "status": "ok",
+   "version": "0.2.0",
+   "worker_alive": null
+  },
+  "status": 200
+ },
+ "GET /keys": {
+  "body": {
+   "items": [
+    {
+     "agent_id": "ag_demo",
+     "created_at": "2026-12-15T03:52:51.050956Z",
+     "created_by": {
+      "cli": true
+     },
+     "env": "test",
+     "expires_at": null,
+     "id": "key_8ae25ccb62624f3898bd19bf73f058d6",
+     "kind": "user",
+     "known_at": "2026-12-15T03:52:51.050956Z",
+     "last_used_at": "2026-12-15T03:53:18.617077Z",
+     "name": "docs",
+     "prefix": "pr_test_FN9vocS1",
+     "revoked_at": null,
+     "scopes": [
+      "record",
+      "recall",
+      "read",
+      "admin"
+     ],
+     "synthetic": false
+    }
+   ],
+   "next_cursor": null,
+   "trace_id": "tr_d26cae0fa6d441b583c3b6331fe6c9f3"
+  },
+  "status": 200
+ },
+ "GET /memory": {
+  "body": {
+   "items": [
+    {
+     "agent_id": "ag_demo",
+     "evidence": [
+      "case_replay_spot_theros_20261123",
+      "case_replay_spot_vine_20261123",
+      "case_replay_spot_act_i_the_ai_prophecy_20261130",
+      "case_replay_spot_anonymous_cat_20261130",
+      "case_replay_spot_bertram_the_pomeranian_20261130",
+      "case_replay_spot_catwifhat_2_20261130",
+      "case_replay_spot_chill_guy_20261130",
+      "case_replay_spot_dogwifjob_20261130",
+      "case_replay_spot_fartboy_20261130",
+      "case_replay_spot_gigachad_2_20261130",
+      "case_replay_spot_goatseus_maximus_20261130",
+      "case_replay_spot_haroldonsol_20261130",
+      "case_replay_spot_jobcoin_2_20261130",
+      "case_replay_spot_moonbirds_20261130",
+      "case_replay_spot_pepecoin_2_20261130",
+      "case_replay_spot_pippin_20261130",
+      "case_replay_spot_ponke_20261130",
+      "case_replay_spot_slerf_20261130",
+      "case_replay_spot_super_inu_2_20261130",
+      "case_replay_spot_tdccp_20261130",
+      "case_replay_spot_the_black_bull_20261130",
+      "case_replay_spot_theros_20261130",
+      "case_replay_spot_vine_20261130"
+     ],
+     "handle": "R-market_cap_usd-lt-17234800",
+     "id": "rv_R-market_cap_usd-lt-17234800_20261215T035248214307",
+     "kind": "rule",
+     "known_at": "2026-12-15T03:52:48.214307Z",
+     "status": "current",
+     "subject_id": null,
+     "synthetic": true,
+     "text": "Skip a token whose market cap in dollars is under 17,234,800: 23 of 50 demo cases sit below that line.",
+     "valid_from": "2026-12-15T03:52:48.214307Z",
+     "valid_to": null,
+     "version": 1
+    },
+    {
+     "agent_id": "ag_demo",
+     "evidence": [
+      "case_replay_spot_theros_20261123",
+      "case_replay_spot_troll_2_20261123",
+      "case_replay_spot_useless_3_20261123",
+      "case_replay_spot_zerebro_20261123",
+      "case_replay_spot_act_i_the_ai_prophecy_20261130",
+      "case_replay_spot_anonymous_cat_20261130",
+      "case_replay_spot_bertram_the_pomeranian_20261130",
+      "case_replay_spot_catwifhat_2_20261130",
+      "case_replay_spot_comedian_20261130",
+      "case_replay_spot_dog_go_to_the_moon_rune_20261130",
+      "case_replay_spot_gigachad_2_20261130",
+      "case_replay_spot_goatseus_maximus_20261130",
+      "case_replay_spot_jobcoin_2_20261130",
+      "case_replay_spot_melania_meme_20261130",
+      "case_replay_spot_moonbirds_20261130",
+      "case_replay_spot_neet_20261130",
+      "case_replay_spot_pepecoin_2_20261130",
+      "case_replay_spot_pippin_20261130",
+      "case_replay_spot_ponke_20261130",
+      "case_replay_spot_slerf_20261130",
+      "case_replay_spot_super_inu_2_20261130",
+      "case_replay_spot_tdccp_20261130",
+      "case_replay_spot_the_black_bull_20261130"
+     ],
+     "handle": "R-return_1h_pct-le-0_89",
+     "id": "rv_R-return_1h_pct-le-0_89_20261215T035248214307",
+     "kind": "rule",
+     "known_at": "2026-12-15T03:52:48.214307Z",
+     "status": "current",
+     "subject_id": null,
+     "synthetic": true,
+     "text": "Halve the size when 1-hour return, in percent is 0.89 or lower: 23 of 50 demo cases sit at or below that line.",
+     "valid_from": "2026-12-15T03:52:48.214307Z",
+     "valid_to": null,
+     "version": 1
+    }
+   ],
+   "next_cursor": "rv_R-return_1h_pct-le-0_89_20261215T035248214307",
+   "trace_id": "tr_07dac164786b46de81bc1a28ad2fd9a8"
+  },
+  "status": 200
+ },
+ "GET /memory/{rule_id}": {
+  "body": {
+   "agent_id": "ag_demo",
+   "evidence": [
+    "case_replay_spot_theros_20261123",
+    "case_replay_spot_vine_20261123",
+    "case_replay_spot_act_i_the_ai_prophecy_20261130",
+    "case_replay_spot_anonymous_cat_20261130",
+    "case_replay_spot_bertram_the_pomeranian_20261130",
+    "case_replay_spot_catwifhat_2_20261130",
+    "case_replay_spot_chill_guy_20261130",
+    "case_replay_spot_dogwifjob_20261130",
+    "case_replay_spot_fartboy_20261130",
+    "case_replay_spot_gigachad_2_20261130",
+    "case_replay_spot_goatseus_maximus_20261130",
+    "case_replay_spot_haroldonsol_20261130",
+    "case_replay_spot_jobcoin_2_20261130",
+    "case_replay_spot_moonbirds_20261130",
+    "case_replay_spot_pepecoin_2_20261130",
+    "case_replay_spot_pippin_20261130",
+    "case_replay_spot_ponke_20261130",
+    "case_replay_spot_slerf_20261130",
+    "case_replay_spot_super_inu_2_20261130",
+    "case_replay_spot_tdccp_20261130",
+    "case_replay_spot_the_black_bull_20261130",
+    "case_replay_spot_theros_20261130",
+    "case_replay_spot_vine_20261130"
+   ],
+   "handle": "R-market_cap_usd-lt-17234800",
+   "id": "rv_R-market_cap_usd-lt-17234800_20261215T035248214307",
+   "kind": "rule",
+   "known_at": "2026-12-15T03:52:48.214307Z",
+   "status": "current",
+   "subject_id": null,
+   "synthetic": true,
+   "text": "Skip a token whose market cap in dollars is under 17,234,800: 23 of 50 demo cases sit below that line.",
+   "valid_from": "2026-12-15T03:52:48.214307Z",
+   "valid_to": null,
+   "version": 1
+  },
+  "status": 200
+ },
+ "GET /mints/{mint}/onchain": {
+  "body": {
+   "decimals": 6,
+   "freeze_authority": "7dGbd2QZcCKcTndnHcTL8q7SMVXAkp688NTQYwrRCrar",
+   "freeze_authority_active": true,
+   "initialized": true,
+   "mint": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+   "mint_authority": "BJE5MMbqXjVwjAF7oxwPYXnTXDyspzZyt4vwenNw5ruG",
+   "mint_authority_active": true,
+   "program": "spl_token",
+   "read_at": "2026-12-15T03:53:18.070751Z",
+   "readable": true,
+   "reason": null,
+   "reason_code": null,
+   "slot": 481665121,
+   "source": "solana_rpc",
+   "supply": 8208432661608163
+  },
+  "status": 200
+ },
+ "GET /overview": {
+  "body": {
+   "as_of": "2026-12-15T03:53:18.629675Z",
+   "changes": [],
+   "daily_saved": [],
+   "execution_quality": {
+    "fills": 0,
+    "measured": 0,
+    "median_slippage_bps": null,
+    "not_measured": 0,
+    "pending": 0,
+    "total_fees_usd": null,
+    "total_hidden_cost_usd": null,
+    "total_slippage_usd": null,
+    "window": "7d"
+   },
+   "memory_health": {
+    "deferred_checkbacks": 0,
+    "expired_checkbacks": 0,
+    "last_rule_learned": "2026-12-15T03:52:48.214307Z",
+    "late_checkbacks": 49,
+    "replay": {
+     "passed": 0,
+     "total": 0
+    },
+    "rules_active": 10,
+    "rules_waiting": 2
+   },
+   "metrics": {
+    "losses_avoided_usd": {
+     "delta": 0,
+     "previous": 0,
+     "value": 0
+    },
+    "trades_skipped": {
+     "delta": 0,
+     "previous": 0,
+     "value": 0
+    },
+    "trades_taken": {
+     "delta": -2,
+     "previous": 2,
+     "value": 0
+    },
+    "win_rate": {
+     "delta": 0.0,
+     "previous": 0.0,
+     "value": 0.0
+    }
+   },
+   "needs_input": [
+    "2 rule versions await approval.",
+    "49 check-backs past due."
+   ],
+   "recent_decisions": [],
+   "window": "7d"
+  },
+  "status": 200
+ },
+ "GET /rules": {
+  "body": {
+   "items": [
+    {
+     "agent_id": "ag_demo",
+     "condition": {
+      "all": [
+       {
+        "fact": "market_cap_usd",
+        "op": "<",
+        "value": 10853000.0
+       }
+      ]
+     },
+     "effect": {
+      "type": "skip",
+      "value": null
+     },
+     "evidence": [
+      "case_replay_spot_vine_20261123",
+      "case_replay_spot_act_i_the_ai_prophecy_20261130",
+      "case_replay_spot_bertram_the_pomeranian_20261130",
+      "case_replay_spot_chill_guy_20261130",
+      "case_replay_spot_dogwifjob_20261130",
+      "case_replay_spot_pepecoin_2_20261130",
+      "case_replay_spot_ponke_20261130",
+      "case_replay_spot_slerf_20261130",
+      "case_replay_spot_super_inu_2_20261130",
+      "case_replay_spot_the_black_bull_20261130",
+      "case_replay_spot_vine_20261130"
+     ],
+     "evidence_count": 11,
+     "handle": "R-market_cap_usd-lt-10853000",
+     "id": "rule_R-market_cap_usd-lt-10853000",
+     "kind": "rule",
+     "known_at": "2026-12-15T03:52:48.214307Z",
+     "rule_id": "rule_R-market_cap_usd-lt-10853000",
+     "stats": {
+      "ci": null,
+      "dumps_avoided": 0,
+      "excess_30d_pct": null,
+      "fired": 0,
+      "fires_7d": [
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0
+      ],
+      "hit_rate": 0.0,
+      "holdout": null,
+      "mean_edge_pct": null,
+      "missed_usd": 0.0,
+      "n_effective": null,
+      "p_value": null,
+      "q_value": null,
+      "runners_missed": 0,
+      "saved_usd": 0.0
+     },
+     "status": "current",
+     "subject_id": null,
+     "synthetic": true,
+     "text": "Skip a token whose market cap in dollars is under 10,853,000: 11 of 50 demo cases sit below that line.",
+     "valid_from": "2026-12-15T03:52:48.214307Z",
+     "valid_to": null,
+     "version": 1,
+     "versions": [
+      {
+       "agent_id": "ag_demo",
+       "change": null,
+       "evidence": [
+        "case_replay_spot_vine_20261123",
+        "case_replay_spot_act_i_the_ai_prophecy_20261130",
+        "case_replay_spot_bertram_the_pomeranian_20261130",
+        "case_replay_spot_chill_guy_20261130",
+        "case_replay_spot_dogwifjob_20261130",
+        "case_replay_spot_pepecoin_2_20261130",
+        "case_replay_spot_ponke_20261130",
+        "case_replay_spot_slerf_20261130",
+        "case_replay_spot_super_inu_2_20261130",
+        "case_replay_spot_the_black_bull_20261130",
+        "case_replay_spot_vine_20261130"
+       ],
+       "handle": "R-market_cap_usd-lt-10853000",
+       "id": "rv_R-market_cap_usd-lt-10853000_20261215T035248214307",
+       "kind": "rule",
+       "known_at": "2026-12-15T03:52:48.214307Z",
+       "status": "current",
+       "subject_id": null,
+       "synthetic": true,
+       "text": "Skip a token whose market cap in dollars is under 10,853,000: 11 of 50 demo cases sit below that line.",
+       "valid_from": "2026-12-15T03:52:48.214307Z",
+       "valid_to": null,
+       "version": 1
+      }
+     ]
+    },
+    {
+     "agent_id": "ag_demo",
+     "condition": {
+      "all": [
+       {
+        "fact": "market_cap_usd",
+        "op": "<",
+        "value": 17234800.0
+       }
+      ]
+     },
+     "effect": {
+      "type": "skip",
+      "value": null
+     },
+     "evidence": [
+      "case_replay_spot_theros_20261123",
+      "case_replay_spot_vine_20261123",
+      "case_replay_spot_act_i_the_ai_prophecy_20261130",
+      "case_replay_spot_anonymous_cat_20261130",
+      "case_replay_spot_bertram_the_pomeranian_20261130",
+      "case_replay_spot_catwifhat_2_20261130",
+      "case_replay_spot_chill_guy_20261130",
+      "case_replay_spot_dogwifjob_20261130",
+      "case_replay_spot_fartboy_20261130",
+      "case_replay_spot_gigachad_2_20261130",
+      "case_replay_spot_goatseus_maximus_20261130",
+      "case_replay_spot_haroldonsol_20261130",
+      "case_replay_spot_jobcoin_2_20261130",
+      "case_replay_spot_moonbirds_20261130",
+      "case_replay_spot_pepecoin_2_20261130",
+      "case_replay_spot_pippin_20261130",
+      "case_replay_spot_ponke_20261130",
+      "case_replay_spot_slerf_20261130",
+      "case_replay_spot_super_inu_2_20261130",
+      "case_replay_spot_tdccp_20261130",
+      "case_replay_spot_the_black_bull_20261130",
+      "case_replay_spot_theros_20261130",
+      "case_replay_spot_vine_20261130"
+     ],
+     "evidence_count": 23,
+     "handle": "R-market_cap_usd-lt-17234800",
+     "id": "rule_R-market_cap_usd-lt-17234800",
+     "kind": "rule",
+     "known_at": "2026-12-15T03:52:48.214307Z",
+     "rule_id": "rule_R-market_cap_usd-lt-17234800",
+     "stats": {
+      "ci": null,
+      "dumps_avoided": 0,
+      "excess_30d_pct": null,
+      "fired": 0,
+      "fires_7d": [
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0
+      ],
+      "hit_rate": 0.0,
+      "holdout": null,
+      "mean_edge_pct": null,
+      "missed_usd": 0.0,
+      "n_effective": null,
+      "p_value": null,
+      "q_value": null,
+      "runners_missed": 0,
+      "saved_usd": 0.0
+     },
+     "status": "current",
+     "subject_id": null,
+     "synthetic": true,
+     "text": "Skip a token whose market cap in dollars is under 17,234,800: 23 of 50 demo cases sit below that line.",
+     "valid_from": "2026-12-15T03:52:48.214307Z",
+     "valid_to": null,
+     "version": 1,
+     "versions": [
+      {
+       "agent_id": "ag_demo",
+       "change": null,
+       "evidence": [
+        "case_replay_spot_theros_20261123",
+        "case_replay_spot_vine_20261123",
+        "case_replay_spot_act_i_the_ai_prophecy_20261130",
+        "case_replay_spot_anonymous_cat_20261130",
+        "case_replay_spot_bertram_the_pomeranian_20261130",
+        "case_replay_spot_catwifhat_2_20261130",
+        "case_replay_spot_chill_guy_20261130",
+        "case_replay_spot_dogwifjob_20261130",
+        "case_replay_spot_fartboy_20261130",
+        "case_replay_spot_gigachad_2_20261130",
+        "case_replay_spot_goatseus_maximus_20261130",
+        "case_replay_spot_haroldonsol_20261130",
+        "case_replay_spot_jobcoin_2_20261130",
+        "case_replay_spot_moonbirds_20261130",
+        "case_replay_spot_pepecoin_2_20261130",
+        "case_replay_spot_pippin_20261130",
+        "case_replay_spot_ponke_20261130",
+        "case_replay_spot_slerf_20261130",
+        "case_replay_spot_super_inu_2_20261130",
+        "case_replay_spot_tdccp_20261130",
+        "case_replay_spot_the_black_bull_20261130",
+        "case_replay_spot_theros_20261130",
+        "case_replay_spot_vine_20261130"
+       ],
+       "handle": "R-market_cap_usd-lt-17234800",
+       "id": "rv_R-market_cap_usd-lt-17234800_20261215T035248214307",
+       "kind": "rule",
+       "known_at": "2026-12-15T03:52:48.214307Z",
+       "status": "current",
+       "subject_id": null,
+       "synthetic": true,
+       "text": "Skip a token whose market cap in dollars is under 17,234,800: 23 of 50 demo cases sit below that line.",
+       "valid_from": "2026-12-15T03:52:48.214307Z",
+       "valid_to": null,
+       "version": 1
+      }
+     ]
+    }
+   ],
+   "next_cursor": "rule_R-market_cap_usd-lt-17234800",
+   "trace_id": "tr_0f7a0e1f111c4c1d82269ef5f45f42bf"
+  },
+  "status": 200
+ },
+ "GET /rules/{rule_id}": {
+  "body": {
+   "agent_id": "ag_demo",
+   "condition": {
+    "all": [
+     {
+      "fact": "market_cap_usd",
+      "op": "<",
+      "value": 17234800.0
+     }
+    ]
+   },
+   "effect": {
+    "type": "skip",
+    "value": null
+   },
+   "evidence": [
+    "case_replay_spot_theros_20261123",
+    "case_replay_spot_vine_20261123",
+    "case_replay_spot_act_i_the_ai_prophecy_20261130",
+    "case_replay_spot_anonymous_cat_20261130",
+    "case_replay_spot_bertram_the_pomeranian_20261130",
+    "case_replay_spot_catwifhat_2_20261130",
+    "case_replay_spot_chill_guy_20261130",
+    "case_replay_spot_dogwifjob_20261130",
+    "case_replay_spot_fartboy_20261130",
+    "case_replay_spot_gigachad_2_20261130",
+    "case_replay_spot_goatseus_maximus_20261130",
+    "case_replay_spot_haroldonsol_20261130",
+    "case_replay_spot_jobcoin_2_20261130",
+    "case_replay_spot_moonbirds_20261130",
+    "case_replay_spot_pepecoin_2_20261130",
+    "case_replay_spot_pippin_20261130",
+    "case_replay_spot_ponke_20261130",
+    "case_replay_spot_slerf_20261130",
+    "case_replay_spot_super_inu_2_20261130",
+    "case_replay_spot_tdccp_20261130",
+    "case_replay_spot_the_black_bull_20261130",
+    "case_replay_spot_theros_20261130",
+    "case_replay_spot_vine_20261130"
+   ],
+   "evidence_count": 23,
+   "handle": "R-market_cap_usd-lt-17234800",
+   "id": "rule_R-market_cap_usd-lt-17234800",
+   "kind": "rule",
+   "known_at": "2026-12-15T03:52:48.214307Z",
+   "rule_id": "rule_R-market_cap_usd-lt-17234800",
+   "stats": {
+    "ci": null,
+    "dumps_avoided": 0,
+    "excess_30d_pct": null,
+    "fired": 0,
+    "fires_7d": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "hit_rate": 0.0,
+    "holdout": null,
+    "mean_edge_pct": null,
+    "missed_usd": 0.0,
+    "n_effective": null,
+    "p_value": null,
+    "q_value": null,
+    "runners_missed": 0,
+    "saved_usd": 0.0
+   },
+   "status": "current",
+   "subject_id": null,
+   "synthetic": true,
+   "text": "Skip a token whose market cap in dollars is under 17,234,800: 23 of 50 demo cases sit below that line.",
+   "valid_from": "2026-12-15T03:52:48.214307Z",
+   "valid_to": null,
+   "version": 1,
+   "versions": [
+    {
+     "agent_id": "ag_demo",
+     "change": null,
+     "evidence": [
+      "case_replay_spot_theros_20261123",
+      "case_replay_spot_vine_20261123",
+      "case_replay_spot_act_i_the_ai_prophecy_20261130",
+      "case_replay_spot_anonymous_cat_20261130",
+      "case_replay_spot_bertram_the_pomeranian_20261130",
+      "case_replay_spot_catwifhat_2_20261130",
+      "case_replay_spot_chill_guy_20261130",
+      "case_replay_spot_dogwifjob_20261130",
+      "case_replay_spot_fartboy_20261130",
+      "case_replay_spot_gigachad_2_20261130",
+      "case_replay_spot_goatseus_maximus_20261130",
+      "case_replay_spot_haroldonsol_20261130",
+      "case_replay_spot_jobcoin_2_20261130",
+      "case_replay_spot_moonbirds_20261130",
+      "case_replay_spot_pepecoin_2_20261130",
+      "case_replay_spot_pippin_20261130",
+      "case_replay_spot_ponke_20261130",
+      "case_replay_spot_slerf_20261130",
+      "case_replay_spot_super_inu_2_20261130",
+      "case_replay_spot_tdccp_20261130",
+      "case_replay_spot_the_black_bull_20261130",
+      "case_replay_spot_theros_20261130",
+      "case_replay_spot_vine_20261130"
+     ],
+     "handle": "R-market_cap_usd-lt-17234800",
+     "id": "rv_R-market_cap_usd-lt-17234800_20261215T035248214307",
+     "kind": "rule",
+     "known_at": "2026-12-15T03:52:48.214307Z",
+     "status": "current",
+     "subject_id": null,
+     "synthetic": true,
+     "text": "Skip a token whose market cap in dollars is under 17,234,800: 23 of 50 demo cases sit below that line.",
+     "valid_from": "2026-12-15T03:52:48.214307Z",
+     "valid_to": null,
+     "version": 1
+    }
+   ]
+  },
+  "status": 200
+ },
+ "GET /subjects": {
+  "body": {
+   "items": [],
+   "next_cursor": null,
+   "trace_id": "tr_146068798a7d43cfa747437776ee83bb"
+  },
+  "status": 200
+ },
+ "GET /usage": {
+  "body": {
+   "items": [
+    {
+     "calls": 19,
+     "day": "2026-12-15",
+     "errors": 0,
+     "id": "2026-12-15:key_8ae25ccb62624f3898bd19bf73f058d6",
+     "key_id": "key_8ae25ccb62624f3898bd19bf73f058d6",
+     "key_name": "docs",
+     "prefix": "pr_test_FN9vocS1"
+    }
+   ],
+   "next_cursor": null,
+   "trace_id": "tr_6205cd9319574a3bb0d1fd1b13c8cd7e"
+  },
+  "status": 200
+ },
+ "GET /usage/summary": {
+  "body": {
+   "period": {
+    "end": "2027-01-01T00:00:00Z",
+    "start": "2026-12-01T00:00:00Z"
+   },
+   "plan": {
+    "calls_per_day": 50000,
+    "cases_per_month": 10000,
+    "id": "dev",
+    "name": "Developer"
+   },
+   "resets_at": "2027-01-01T00:00:00Z",
+   "used": {
+    "active_rules": 10,
+    "calls_today": 20,
+    "cases": 2,
+    "errors_today": 0,
+    "recalls": 2
+   }
+  },
+  "status": 200
+ },
+ "GET /whoami": {
+  "body": {
+   "account": null,
+   "agent": {
+    "cases": 51,
+    "created_at": "2026-12-15T03:52:48.214307Z",
+    "first_case_at": "2026-11-02T00:00:00Z",
+    "id": "ag_demo",
+    "last_case_at": "2026-12-03T22:47:21.722011Z",
+    "name": "Prior demo"
+   },
+   "key": {
+    "env": "test",
+    "id": "key_8ae25ccb62624f3898bd19bf73f058d6",
+    "name": "docs",
+    "prefix": "pr_test_FN9vocS1",
+    "scopes": [
+     "record",
+     "recall",
+     "read",
+     "admin"
+    ]
+   },
+   "owner": {
+    "email": null,
+    "name": null
+   },
+   "plan": {
+    "id": "dev",
+    "name": "Developer"
+   },
+   "server": {
+    "as_of": "2026-12-15T03:53:18.617021Z",
+    "version": "0.0.0"
+   }
+  },
+  "status": 200
+ },
+ "POST /cases": {
+  "body": {
+   "action": "buy",
+   "agent_id": "ag_demo",
+   "arm": null,
+   "audit": {
+    "passed": null,
+    "state": "pending",
+    "violations": null
+   },
+   "check_backs": [
+    {
+     "attempts": 0,
+     "case_id": "case_ba4464b787be490a809ca372722dd5da",
+     "due_at": "2026-12-03T23:47:21.722011Z",
+     "error": null,
+     "event_at": null,
+     "horizon": "1h",
+     "id": "cb_16a8064241802c4535cc",
+     "implied_probability": null,
+     "known_at": "2026-12-03T22:47:21.722011Z",
+     "liquidity_usd": null,
+     "price_usd": null,
+     "resolution": null,
+     "sol_price_usd": null,
+     "source": null,
+     "status": "pending",
+     "synthetic": false
+    },
+    {
+     "attempts": 0,
+     "case_id": "case_ba4464b787be490a809ca372722dd5da",
+     "due_at": "2026-12-04T04:47:21.722011Z",
+     "error": null,
+     "event_at": null,
+     "horizon": "6h",
+     "id": "cb_3379d4939c163042b705",
+     "implied_probability": null,
+     "known_at": "2026-12-03T22:47:21.722011Z",
+     "liquidity_usd": null,
+     "price_usd": null,
+     "resolution": null,
+     "sol_price_usd": null,
+     "source": null,
+     "status": "pending",
+     "synthetic": false
+    },
+    {
+     "attempts": 0,
+     "case_id": "case_ba4464b787be490a809ca372722dd5da",
+     "due_at": "2026-12-04T22:47:21.722011Z",
+     "error": null,
+     "event_at": null,
+     "horizon": "24h",
+     "id": "cb_d3ecf721fab157dfa12a",
+     "implied_probability": null,
+     "known_at": "2026-12-03T22:47:21.722011Z",
+     "liquidity_usd": null,
+     "price_usd": null,
+     "resolution": null,
+     "sol_price_usd": null,
+     "source": null,
+     "status": "pending",
+     "synthetic": false
+    },
+    {
+     "attempts": 0,
+     "case_id": "case_ba4464b787be490a809ca372722dd5da",
+     "due_at": "2026-12-10T22:47:21.722011Z",
+     "error": null,
+     "event_at": null,
+     "horizon": "7d",
+     "id": "cb_c0bbc27d49cfa59ec2e0",
+     "implied_probability": null,
+     "known_at": "2026-12-03T22:47:21.722011Z",
+     "liquidity_usd": null,
+     "price_usd": null,
+     "resolution": null,
+     "sol_price_usd": null,
+     "source": null,
+     "status": "pending",
+     "synthetic": false
+    }
+   ],
+   "decided_at": "2026-12-03T22:47:21.722011Z",
+   "diagnostics": null,
+   "env": "test",
+   "execution": null,
+   "execution_quality": null,
+   "id": "case_ba4464b787be490a809ca372722dd5da",
+   "inputs": [],
+   "instrument": {
+    "chain": "solana",
+    "market_id": "JDr2NLW1FArFFxUGpz39xiz7mfWiVqZd8zgxWD4gHEry",
+    "mint": "BB843oCDKgqZyQXiGfF5RAHF1ZYsEBQx8oxGq5dPZqHq",
+    "symbol": "BB84",
+    "venue": null
+   },
+   "intent": null,
+   "kind": "spot",
+   "known_at": "2026-12-03T22:47:21.722011Z",
+   "outcome": null,
+   "reasoning": "Pool liquidity fell under the thin pool threshold while 24h volume spiked.",
+   "recalled": {
+    "cutoff": "2026-12-03T22:47:21.722011Z",
+    "max_known_at": "2026-12-03T22:47:21.722011Z",
+    "retrieved": [
+     {
+      "handle": null,
+      "id": "case_with_c06fb3dbb8b1",
+      "known_at": "2026-12-03T22:47:21.722011Z",
+      "matched": true,
+      "score": 1.0,
+      "type": "case"
+     },
+     {
+      "handle": null,
+      "id": "case_without_acd4c4a0832d",
+      "known_at": "2026-12-03T22:47:21.722011Z",
+      "matched": true,
+      "score": 1.0,
+      "type": "case"
+     }
+    ],
+    "trace_id": "tr_039114fb57f74c4daf78fe5df96c1dba"
+   },
+   "received_at": "2026-12-03T22:47:21.722011Z",
+   "recorded_at": "2026-12-03T22:47:21.722011Z",
+   "size": null,
+   "snapshot": {
+    "facts": {
+     "authority_owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+     "block_id": 477141304,
+     "decimals": 6,
+     "freeze_authority_active": false,
+     "geckoterminal_reserve_usd": 35327.012,
+     "liquidity_usd": 17635.69273771514,
+     "mint_authority_active": false,
+     "pool_created_at": "2026-11-07T15:59:16Z",
+     "price_change_24h_pct": 162.92091319658812,
+     "price_usd": 0.00017156499524896806,
+     "price_usd_source": "jupiter /swap/v2/order outUsdValue / outAmount",
+     "regime_low_liquidity": true,
+     "regime_tags": [
+      "low_liquidity"
+     ],
+     "sol_price_usd": 70.05617974114202,
+     "sol_price_usd_source": "jupiter /price/v3",
+     "token_age_hours": 631.0124227808333
+    },
+    "seen_at": "2026-12-03T22:47:21.722011Z"
+   },
+   "subject_id": null,
+   "synthetic": false,
+   "trace_id": "tr_039114fb57f74c4daf78fe5df96c1dba",
+   "warnings": []
+  },
+  "status": 201
+ },
+ "POST /cases/{case_id}/execution": {
+  "body": {
+   "case_id": "case_ba4464b787be490a809ca372722dd5da",
+   "explorer_url": "https://solscan.io/tx/555555555555555555555555555555555555555555555555555555555555555555555555555555555555555",
+   "fees_usd": null,
+   "fill_price": null,
+   "filled_pct": 1.0,
+   "fills": [
+    {
+     "at": "2026-12-03T22:47:21.722011Z",
+     "price": 2.15e-05,
+     "qty": 11162.79
+    }
+   ],
+   "known_at": "2026-12-15T03:53:46.582344Z",
+   "quote_price": null,
+   "recorded_by": null,
+   "slippage_pct": null,
+   "status": "filled",
+   "synthetic": false,
+   "tx_sig": "555555555555555555555555555555555555555555555555555555555555555555555555555555555555555",
+   "version": 1
+  },
+  "status": 201
+ },
+ "POST /cases/{case_id}/replay": {
+  "body": {
+   "case_id": "case_ba4464b787be490a809ca372722dd5da",
+   "cutoff": "2026-12-03T22:47:21.722011Z",
+   "excluded": [
+    {
+     "handle": "R-market_cap_usd-lt-17234800",
+     "id": "rv_R-market_cap_usd-lt-17234800_20261215T035248214307",
+     "kind": "rule",
+     "known_at": "2026-12-15T03:52:48.214307Z",
+     "text": "Skip a token whose market cap in dollars is under 17,234,800: 23 of 50 demo cases sit below that line."
+    },
+    {
+     "handle": "R-return_1h_pct-le-0_89",
+     "id": "rv_R-return_1h_pct-le-0_89_20261215T035248214307",
+     "kind": "rule",
+     "known_at": "2026-12-15T03:52:48.214307Z",
+     "text": "Halve the size when 1-hour return, in percent is 0.89 or lower: 23 of 50 demo cases sit at or below that line."
+    },
+    {
+     "handle": "R-return_7d_pct-le--0_37",
+     "id": "rv_R-return_7d_pct-le--0_37_20261215T035248214307",
+     "kind": "rule",
+     "known_at": "2026-12-15T03:52:48.214307Z",
+     "text": "Halve the size when 7-day return, in percent is -0.37 or lower: 23 of 50 demo cases sit at or below that line."
+    },
+    {
+     "handle": "R-return_24h_pct-le-1_19",
+     "id": "rv_R-return_24h_pct-le-1_19_20261215T035248214307",
+     "kind": "rule",
+     "known_at": "2026-12-15T03:52:48.214307Z",
+     "text": "Halve the size when 24-hour return, in percent is 1.19 or lower: 22 of 50 demo cases sit at or below that line."
+    },
+    {
+     "handle": "R-volume_usd-lt-1801640",
+     "id": "rv_R-volume_usd-lt-1801640_20261215T035248214307",
+     "kind": "rule",
+     "known_at": "2026-12-15T03:52:48.214307Z",
+     "text": "Skip a token whose 24h volume in dollars is under 1,801,640: 22 of 50 demo cases sit below that line."
+    },
+    {
+     "handle": "R-return_1h_pct-le-0_59",
+     "id": "rv_R-return_1h_pct-le-0_59_20261215T035248214307",
+     "kind": "rule",
+     "known_at": "2026-12-15T03:52:48.214307Z",
+     "text": "Halve the size when 1-hour return, in percent is 0.59 or lower: 12 of 50 demo cases sit at or below that line."
+    },
+    {
+     "handle": "R-return_24h_pct-le--0_91",
+     "id": "rv_R-return_24h_pct-le--0_91_20261215T035248214307",
+     "kind": "rule",
+     "known_at": "2026-12-15T03:52:48.214307Z",
+     "text": "Halve the size when 24-hour return, in percent is -0.91 or lower: 12 of 50 demo cases sit at or below that line."
+    },
+    {
+     "handle": "R-volume_usd-lt-705152",
+     "id": "rv_R-volume_usd-lt-705152_20261215T035248214307",
+     "kind": "rule",
+     "known_at": "2026-12-15T03:52:48.214307Z",
+     "text": "Skip a token whose 24h volume in dollars is under 705,152: 12 of 50 demo cases sit below that line."
+    },
+    {
+     "handle": "R-market_cap_usd-lt-10853000",
+     "id": "rv_R-market_cap_usd-lt-10853000_20261215T035248214307",
+     "kind": "rule",
+     "known_at": "2026-12-15T03:52:48.214307Z",
+     "text": "Skip a token whose market cap in dollars is under 10,853,000: 11 of 50 demo cases sit below that line."
+    },
+    {
+     "handle": "R-return_7d_pct-le--4_09",
+     "id": "rv_R-return_7d_pct-le--4_09_20261215T035248214307",
+     "kind": "rule",
+     "known_at": "2026-12-15T03:52:48.214307Z",
+     "text": "Halve the size when 7-day return, in percent is -4.09 or lower: 11 of 50 demo cases sit at or below that line."
+    },
+    {
+     "handle": "R-market_cap_usd-lt-7289920",
+     "id": "rv_R-market_cap_usd-lt-7289920_20261215T035248214307",
+     "kind": "rule",
+     "known_at": "2026-12-15T03:52:48.214307Z",
+     "text": "Skip a token whose market cap in dollars is under 7,289,920: 5 of 50 demo cases sit below that line."
+    },
+    {
+     "handle": "R-return_24h_pct-le--5",
+     "id": "rv_R-return_24h_pct-le--5_20261215T035248214307",
+     "kind": "rule",
+     "known_at": "2026-12-15T03:52:48.214307Z",
+     "text": "Halve the size when 24-hour return, in percent is -5 or lower: 5 of 50 demo cases sit at or below that line."
+    },
+    {
+     "handle": "R-market_cap_usd-lt-10853000",
+     "id": "rv_R-market_cap_usd-lt-10853000_20261215T035248214307_paused_20261215T035333096497",
+     "kind": "rule",
+     "known_at": "2026-12-15T03:53:33.096497Z",
+     "text": "Skip a token whose market cap in dollars is under 10,853,000: 11 of 50 demo cases sit below that line."
+    }
+   ],
+   "excluded_as_future": {
+    "cases": 0,
+    "outcomes": 0,
+    "rule_versions": 13
+   },
+   "max_known_at": "2026-12-03T22:47:21.722011Z",
+   "notes": [],
+   "objects": [
+    {
+     "id": "case_ba4464b787be490a809ca372722dd5da",
+     "known_at": "2026-12-03T22:47:21.722011Z",
+     "type": "case"
+    },
+    {
+     "id": "case_with_c06fb3dbb8b1",
+     "known_at": "2026-12-03T22:47:21.722011Z",
+     "type": "case"
+    },
+    {
+     "id": "case_without_acd4c4a0832d",
+     "known_at": "2026-12-03T22:47:21.722011Z",
+     "type": "case"
+    }
+   ],
+   "objects_touched": 3,
+   "passed": true,
+   "replay_match": true,
+   "trace_id": "tr_replay_case_ba4464b787be490a809ca372722dd5da",
+   "violations": [],
+   "visible": []
+  },
+  "status": 200
+ },
+ "POST /distill/run": {
+  "body": {
+   "agent_id": "ag_demo",
+   "candidates_tried": 18,
+   "considered": 48,
+   "errors": [],
+   "family": 18,
+   "known_at": "2026-12-15T03:53:46.588389Z",
+   "proposed": [],
+   "violations": [],
+   "written": []
+  },
+  "status": 200
+ },
+ "POST /evals/run": {
+  "body": {
+   "id": "eval_80b4c4af26224c2b88c1e0fb362fd1af",
+   "status": "running"
+  },
+  "status": 202
+ },
+ "POST /keys": {
+  "body": {
+   "agent_id": "ag_demo",
+   "created_at": "2026-12-15T03:53:46.587396Z",
+   "created_by": {
+    "key_id": "key_8ae25ccb62624f3898bd19bf73f058d6",
+    "name": "docs"
+   },
+   "env": "test",
+   "expires_at": null,
+   "id": "key_b8dade32be9042549a464046dac58f34",
+   "kind": "user",
+   "known_at": "2026-12-15T03:53:46.587396Z",
+   "last_used_at": null,
+   "name": "docs-example",
+   "prefix": "pr_test_1BAntjt0",
+   "revoked_at": null,
+   "scopes": [
+    "read"
+   ],
+   "synthetic": true,
+   "token": "pr_test_REDACTED"
+  },
+  "status": 201
+ },
+ "POST /recall": {
+  "body": {
+   "as_of": "2026-12-03T22:47:21.722011Z",
+   "decision_hint": "proceed",
+   "degraded": false,
+   "max_known_at": "2026-12-03T22:47:21.722011Z",
+   "playbooks": [],
+   "retrieved": [
+    {
+     "handle": null,
+     "id": "case_with_c06fb3dbb8b1",
+     "known_at": "2026-12-03T22:47:21.722011Z",
+     "matched": true,
+     "score": 1.0,
+     "type": "case"
+    },
+    {
+     "handle": null,
+     "id": "case_without_acd4c4a0832d",
+     "known_at": "2026-12-03T22:47:21.722011Z",
+     "matched": true,
+     "score": 1.0,
+     "type": "case"
+    }
+   ],
+   "rules": [],
+   "similar_cases": [
+    {
+     "decided_at": "2026-12-03T22:47:21.722011Z",
+     "decision_quality": null,
+     "excess_pct": null,
+     "id": "case_with_c06fb3dbb8b1",
+     "known_at": "2026-12-03T22:47:21.722011Z",
+     "label": null,
+     "pnl_pct": null,
+     "similarity": 1.0,
+     "symbol": "BB84"
+    },
+    {
+     "decided_at": "2026-12-03T22:47:21.722011Z",
+     "decision_quality": null,
+     "excess_pct": null,
+     "id": "case_without_acd4c4a0832d",
+     "known_at": "2026-12-03T22:47:21.722011Z",
+     "label": null,
+     "pnl_pct": null,
+     "similarity": 1.0,
+     "symbol": "BB84"
+    }
+   ],
+   "size_multiplier": null,
+   "trace_id": "tr_a3d7d26dda1141bab2a16336ff3cee01"
+  },
+  "status": 200
+ }
+}
