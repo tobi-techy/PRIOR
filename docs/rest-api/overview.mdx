@@ -42,7 +42,7 @@ python -m prior.cli keys create --db ./prior.db --agent ag_demo --name docs \
 python -m prior.cli serve --db ./prior.db
 ```
 
-A seeded store holds the demo agent's cases with their rules, check backs and eval report, so the list routes return something worth reading instead of an empty page.
+A seeded store holds the demo agent's cases with their rules, check backs and eval report, so the list routes return something worth reading instead of an empty page. Seeding replays the whole demo dataset and measures an eval over it, so it runs for about 25 minutes on a laptop: start it in one terminal and keep working.
 </Note>
 
 ## Try an endpoint
