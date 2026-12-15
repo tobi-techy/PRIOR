@@ -146,6 +146,22 @@
         ]
       },
       {
+        "tab": "REST API",
+        "icon": "square-terminal",
+        "openapi": {
+          "source": "openapi.json",
+          "directory": "rest-api"
+        },
+        "groups": [
+          {
+            "group": "Start here",
+            "pages": [
+              "rest-api/overview"
+            ]
+          }
+        ]
+      },
+      {
         "tab": "Console",
         "icon": "layout-dashboard",
         "groups": [
