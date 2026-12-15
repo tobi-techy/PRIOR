@@ -314,6 +314,7 @@ python -m prior.cli cases show <case_id>
 python -m prior.cli recall --facts facts.json --as-of 2026-11-30
 python -m prior.cli replay <case_id> --audit
 python -m prior.cli leak-test
+python -m prior.cli mint So11111111111111111111111111111111111111112
 ```
 
 - After `pip install prior-sdk`, replay also works as `prior replay <case_id> --audit --db ./prior.db`.
@@ -321,6 +322,7 @@ python -m prior.cli leak-test
 - `python -m prior.api --db ./prior.db` serves the same SQLite file. Reads take `as_of` and go through `visible_at`. Lists return `{items, next_cursor}`. Keys use `pr_live_` and `pr_test_`. Only the hash is stored. Postgres waits. There is no second database.
 - Add `--json` to any command for scripts.
 - `leak-test` runs the time-honesty checks against the Cases in your database and exits non-zero on failure. An empty database doesn't count as a pass.
+- `prior mint <address>` reads one Solana mint account from an RPC node and prints the authorities, decimals, supply and slot. It needs no database and no CoinGecko key, and `SOLANA_RPC_URL` picks the node. It exits `1` when the account could not be read and prints the reason instead of a value.
 
 ---
 
@@ -483,6 +485,7 @@ Spot prices: Data by CoinGecko API.
 - **Swaps.** The Jupiter adapter wraps your swap function: it reads the quote, the fill, the fees and the transaction signature the swap returned, and refuses anything that looks like a secret key. It never signs.
 - **Proof.** A stored signature becomes a Solscan link on the case (`execution.explorer_url`), so a judge can open the transaction behind a claim.
 - **Prediction markets.** The Jupiter Predict adapter carries Solana markets, YES / NO bets, resolution and a Brier score.
+- **The mint account.** `prior/adapters/solana/mint.py` reads a token's mint account over RPC and decodes the 82 byte layout itself: whether a mint authority or freeze authority is still live, the supply, the decimals and the owner program. `GET /v1/mints/{mint}/onchain` serves that read and `GET /v1/cases/{id}/onchain` sets a fresh one beside the two authority facts a case recorded, saying which side is which and that the second read is now. See [the mint account itself](docs/concepts/onchain-mints.mdx).
 - **Benchmark.** Excess return is measured against SOL, priced from CoinGecko, so a token that rose only with SOL scores zero.
 
 ---
@@ -599,6 +602,7 @@ The worker also pings the key's tier and refuses to run on a mismatched `COINGEC
 - **Cases are keyed by Solana mint**, and CoinGecko on-chain calls use `network=solana` with that mint, so no symbol lookup can resolve to the wrong token.
 - **Jupiter swaps are wrapped, never signed.** `prior/adapters/jupiter.py` wraps your swap function and records the quote, fill, slippage, fees and transaction signature; Prior holds no key and never signs.
 - **Signatures are validated as base58** (87–88 chars) before an execution stores one.
+- **The mint account is read over RPC.** `mint_authority_active` and `freeze_authority_active` are decoded from the mint's own 82 bytes, and the same read is available per case at `GET /v1/cases/{id}/onchain` to compare against what the case recorded.
 - **SOL is the benchmark.** `sol_price_usd` and `sol_return_24h_pct` are recorded per case, and outcomes report excess return versus SOL as well as USD.
 - **Prediction markets** come from Jupiter Predict (`prior/adapters/jupiter_predict.py`), scored with a Brier score.
 
@@ -609,6 +613,7 @@ The worker also pings the key's tier and refuses to run on a mismatched `COINGEC
 - **Quote sanity gate** (PRIOR #150): a fill price more than 5% away from the CoinGecko reference appends a warning to the case instead of rewriting the fill.
 - **Hosted and CoinGecko docs** (PRIOR #151): live host URLs on the status page, a CoinGecko page with the endpoint table and failure modes, and stale "not live yet" passages corrected.
 - **Secret hygiene and this submission pack** (Prior-Web #30, this PR): no environment file is committable, `.env.example` documents every variable, and these README sections and screenshots ship with it.
+- **On-chain mint reads** (this change): `prior/adapters/solana/mint.py` decodes a Solana mint account from its own bytes, `GET /v1/mints/{mint}/onchain` and `GET /v1/cases/{id}/onchain` serve it, and `prior mint <address>` reads one from a terminal. A failed read is a `reason_code`, never a value.
 
 Nothing in the window re-ran the evaluation or changed a published number.
 

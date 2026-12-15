@@ -12,6 +12,8 @@ from typing import Any
 
 from pydantic import ValidationError
 
+from prior.adapters.solana.mint import MintState
+from prior.adapters.solana.mint import read_mint
 from prior.core.errors import PriorError as StoreError
 from prior.core.models import Agent, Case, EvalSummary, KeyCreator
 from prior.core.time import as_utc
@@ -28,6 +30,8 @@ def main(argv: list[str] | None = None, *, client: Prior | None = None) -> int:
     args = parser.parse_args(argv)
     if args.command in {"keys", "serve", "worker", "demo"}:
         return _runtime(args)
+    if args.command == "mint":
+        return _mint(args)
     try:
         prior = client if client is not None else _client(args)
     except PriorError as exc:
@@ -118,6 +122,9 @@ def _parser() -> argparse.ArgumentParser:
     replay.add_argument("--audit", action="store_true", required=True, help="required; this slice only runs the audit")
 
     sub.add_parser("leak-test", parents=[common], help="run the store time-honesty suite")
+
+    mint = sub.add_parser("mint", parents=[common], help="read one Solana mint account from an RPC node")
+    mint.add_argument("address", help="base58 mint address")
 
     evalp = sub.add_parser("eval", help="run or read the walk-forward eval")
     eval_sub = evalp.add_subparsers(dest="eval_command", required=True)
@@ -588,6 +595,33 @@ def _audit_lines(audit: ReplayAudit) -> None:
         print(f"visible\t{item.get('kind', '-')}\t{item.get('id', '-')}\t{item.get('handle') or '-'}")
     for item in getattr(audit, "excluded", None) or []:
         print(f"excluded\t{item.get('kind', '-')}\t{item.get('id', '-')}\t{item.get('handle') or '-'}")
+
+
+def _mint(args: argparse.Namespace) -> int:
+    state = read_mint(args.address, rpc_url=os.environ.get("SOLANA_RPC_URL") or None)
+    _emit(state, json_out=args.json, human=_mint_lines)
+    return 0 if state.readable else 1
+
+
+def _mint_lines(state: MintState) -> None:
+    print(f"readable\t{str(state.readable).lower()}")
+    print(f"mint\t{state.mint}")
+    print(f"program\t{state.program or '-'}")
+    print(f"decimals\t{state.decimals if state.decimals is not None else '-'}")
+    print(f"supply\t{state.supply if state.supply is not None else '-'}")
+    print(f"mint_authority\t{_authority(state, state.mint_authority)}")
+    print(f"freeze_authority\t{_authority(state, state.freeze_authority)}")
+    print(f"slot\t{state.slot if state.slot is not None else '-'}")
+    print(f"read_at\t{state.read_at}")
+    print(f"source\t{state.source}")
+    if state.reason:
+        print(f"reason\t{state.reason_code}\t{state.reason}")
+
+
+def _authority(state: MintState, authority: str | None) -> str:
+    if authority:
+        return authority
+    return "revoked" if state.readable else "-"
 
 
 def _leak_lines(report: LeakTestReport) -> None:

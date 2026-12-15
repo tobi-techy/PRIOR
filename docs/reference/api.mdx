@@ -125,6 +125,8 @@ A guest key lasts one hour and only sees its own sandbox. It holds `read`, `reca
 | `GET` | `/cases/{id}/trace` | read |
 | `POST` | `/cases/{id}/replay` | read |
 | `POST` | `/cases/{id}/execution` | record |
+| `GET` | `/cases/{id}/onchain` | read |
+| `GET` | `/mints/{mint}/onchain` | read |
 | `POST` | `/recall` | recall |
 | `GET` | `/rules` | read |
 | `GET` | `/rules/{id}` | read |
@@ -180,6 +182,8 @@ A guest key lasts one hour and only sees its own sandbox. It holds `read`, `reca
 `GET /cases/{id}/trace` returns the recall trace Prior stored when the case was recorded: its `trace_id` and four timed `steps` (`visible_at`, `rules`, `similar`, `decide`), each with `at`, `ms` and `detail`. A case with no stored trace returns `404`.
 
 `POST /cases/{id}/execution` appends one execution to a case: `status` (`filled`, `failed`, `partial` or `not_sent`), optional `fills`, `filled_pct`, `quote_price`, `fill_price`, `slippage_pct`, `fees_usd`, `tx_sig` and `recorded_by`. It returns `201` with the stored version, which carries an `explorer_url` when `tx_sig` is a Solana signature. `tx_sig` must be base58, 87 or 88 characters, or the response is `422 invalid_signature` with `field: "tx_sig"`. Recording the same signature twice returns the row already stored with `200`, so a retried swap does not double-count. `GET /cases/{id}` carries the newest execution as `execution`, and each list row carries a slim one: `status`, `tx_sig`, `explorer_url`, `filled_pct`, `fees_usd` and `slippage_pct`, or `null` before any fill. Fees ride on the row so a page of cases can be netted without a read per case.
+
+`GET /mints/{mint}/onchain` reads one Solana mint account from an RPC node and returns its `program` (`spl_token` or `token_2022`), `decimals`, `supply`, `mint_authority`, `freeze_authority`, `mint_authority_active`, `freeze_authority_active`, `initialized`, `slot`, `read_at` and `source`. A read that cannot be made returns `readable: false` with a `reason_code` (`bad_address`, `missing_account`, `bad_account_data`, `rpc_error`, `rpc_unreachable`) and every value `null`. `GET /cases/{id}/onchain` puts a fresh read beside the `mint_authority_active` and `freeze_authority_active` the case recorded: `recorded` carries one row per fact with `recorded`, `known_at`, `onchain` and `agrees`, and `recorded_agrees` is `null` rather than `false` when either side is missing. The second read happens now, so a disagreement is a reason to look, not proof of a bad record. See [the mint account itself](/concepts/onchain-mints).
 
 `GET /rules/{id}` returns `stats` on the rule, including `fires_7d` (daily fire counts for the last seven days), the gate's confidence interval as `ci`, and `excess_30d_pct` over the last 30 days. `POST /rules/{id}/reject` retires a proposed version and takes an optional `reason`. When the newest version is not `proposed`, it returns `409`.
 

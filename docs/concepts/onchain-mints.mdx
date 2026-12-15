@@ -1,0 +1,114 @@
+---
+title: "The mint account itself"
+description: "The authorities a Solana token carries, read from the account's own bytes over RPC: what `GET /v1/mints/{mint}/onchain` returns, and what it refuses to guess."
+icon: "link"
+tag: "Data source"
+---
+
+A spot case records two facts read from the token's mint account: `mint_authority_active` and `freeze_authority_active`. Those two booleans decide whether supply can still be printed and whether holders can still be frozen out, which is the part of a long-tail token's risk a price cannot show. This page covers the read behind them.
+
+## What Prior reads
+
+One `getAccountInfo` call to a Solana RPC node with `{"encoding": "base64"}`, and the 82 byte SPL mint layout parsed in [prior/adapters/solana/mint.py](https://github.com/tobi-techy/PRIOR/blob/main/prior/adapters/solana/mint.py):
+
+| Bytes | Field |
+|---|---|
+| `0..4` | Mint authority COption tag (`0` none, `1` some) |
+| `4..36` | Mint authority pubkey |
+| `36..44` | Supply (`u64`, little endian) |
+| `44` | Decimals |
+| `45` | Is initialized |
+| `46..50` | Freeze authority COption tag |
+| `50..82` | Freeze authority pubkey |
+
+Token-2022 mints carry extensions after byte 82; the base layout is the same.
+
+The read goes through the base layout rather than the node's `jsonParsed` view on purpose: the values come from the account's own bytes, not from a node's rendering of them, and a node that answers in a different shape cannot quietly change what "revoked" means.
+
+<Info>
+The RPC endpoint is read from `SOLANA_RPC_URL` and defaults to `https://api.mainnet-beta.solana.com`. A private endpoint carries its key in the path, so the URL is never echoed in a response or a log line.
+</Info>
+
+## The two reads
+
+`GET /v1/mints/{mint}/onchain` (scope `read`) returns the account as it is now:
+
+```json
+{
+  "mint": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+  "readable": true,
+  "program": "spl_token",
+  "decimals": 6,
+  "supply": 12345678901,
+  "mint_authority": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM",
+  "freeze_authority": null,
+  "mint_authority_active": true,
+  "freeze_authority_active": false,
+  "initialized": true,
+  "slot": 481657077,
+  "read_at": "2026-12-15T03:20:11.482113Z",
+  "source": "solana_rpc",
+  "reason_code": null,
+  "reason": null
+}
+```
+
+`GET /v1/cases/{id}/onchain` (scope `read`) puts a fresh read beside the two facts the case recorded at decision time:
+
+```json
+{
+  "case_id": "case_01H...",
+  "mint": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+  "symbol": "USDC",
+  "timing": "read now, not at decision time",
+  "recorded_agrees": true,
+  "recorded": [
+    {
+      "key": "mint_authority_active",
+      "label": "Mint authority active",
+      "recorded": true,
+      "known_at": "2026-12-14T09:12:03Z",
+      "onchain": true,
+      "agrees": true
+    }
+  ],
+  "onchain": { "…": "the read above" }
+}
+```
+
+The comparison is honest about its clock. The second read happens now, so a disagreement is a reason to look, not a conviction: an authority handed over or revoked after the decision changes the chain without changing what was true when the agent looked. `recorded_agrees` is `null`, never `false`, when either side is missing or the account could not be read.
+
+## From the command line
+
+```
+python -m prior.cli mint So11111111111111111111111111111111111111112
+```
+
+```
+readable	true
+mint	So11111111111111111111111111111111111111112
+program	spl_token
+decimals	9
+supply	0
+mint_authority	revoked
+freeze_authority	revoked
+slot	481657127
+read_at	2026-12-15T03:24:22.973230Z
+source	solana_rpc
+```
+
+The command exits `0` when the account was read and `1` when it was not, and `--json` prints the same model the API serves.
+
+## When the read fails
+
+Prior would rather say nothing than say a value it did not read. A failed read returns `readable: false`, every value `null`, and one of these `reason_code`s:
+
+| `reason_code` | What happened |
+|---|---|
+| `bad_address` | The address is not a base58, 32 byte pubkey. The node is not called |
+| `missing_account` | No account at that address |
+| `bad_account_data` | The account exists but is not a mint: owned by something else, shorter than 82 bytes, not base64, or carrying an unknown COption tag |
+| `rpc_error` | The node answered with an error, a non-200 status, or a body that is not JSON-RPC |
+| `rpc_unreachable` | The request did not complete |
+
+A rate-limited node (`429`) is a `rpc_error` naming the status. Nothing is retried inside the route: a caller that wants another attempt makes another call.

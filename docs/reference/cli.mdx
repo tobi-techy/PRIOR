@@ -16,6 +16,7 @@ export PRIOR_AGENT_ID=ag_demo
 | `python -m prior.cli recall --facts facts.json` | Recall with facts from a JSON file. `--as-of`, `--seen-at`, `--subject` |
 | `python -m prior.cli replay <case_id> --audit` | Replay audit. Exits `1` on a fail |
 | `python -m prior.cli leak-test` | Time-honesty sweep. Exits `1` on a fail or an empty store |
+| `python -m prior.cli mint <address>` | Read one Solana mint account: authorities, decimals, supply and slot. Needs no store and no key. `SOLANA_RPC_URL` picks the node (default `https://api.mainnet-beta.solana.com`). Exits `1` when the read fails. `--json` prints the model. See [the mint account itself](/concepts/onchain-mints) |
 | `python -m prior.cli checkbacks run` | Read the check-backs due now and settle cases. Needs `COINGECKO_API_KEY`. `checkbacks watch --interval 60` repeats |
 | `python -m prior.cli eval run <dataset.json>` | Walk-forward eval over a case file. Needs `--db` and `--agent`. `--arms`, `--seed`, `--as-of`, `--gate` |
 | `python -m prior.cli eval show` | Print the latest stored eval report. `--as-of`, `--arms` |
