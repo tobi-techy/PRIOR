@@ -13,7 +13,10 @@ from prior.api.routes.common import Context
 from prior.api.routes.recall import recall_endpoint
 from prior.core.models import Attribution, Outcome, Snapshot
 from prior.recall import recall
+from prior.replay import replay
+from prior.services import evals
 from prior.services.checkback import refusal_at
+from prior.services.decisions import record_decision
 from prior.services.policy import decide
 from prior.services.runner import run_due
 from prior.services.similar import Neighbour
@@ -214,6 +217,58 @@ class RugRecallTests(unittest.TestCase):
         store = Store(Path(directory.name) / "prior.db")
         self.addCleanup(store.close)
         return store
+
+
+class InstrumentMintTests(unittest.TestCase):
+    """The mint arrives beside the snapshot; record, refusal and eval must all read it."""
+
+    def _store(self) -> Store:
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        store = Store(Path(directory.name) / "prior.db")
+        self.addCleanup(store.close)
+        return store
+
+    def _lost(self, store: Store, case_id: str) -> None:
+        lost = case(case_id, WHEN, facts={"top10_holders_pct": 80.0})
+        store.record_case(lost)
+        store.record_outcome(_attributed_rug(lost.id, WHEN + timedelta(hours=25)))
+
+    def test_a_facts_only_decision_records_the_mint_it_replayed_on(self) -> None:
+        store = self._store()
+        self._lost(store, "case_mint_recorded")
+        decided = case("case_decides_without_mint", LATER, facts={"price_usd": 1.0, "liquidity_usd": 20_000.0})
+        recorded = record_decision(store, decided)
+        self.assertEqual(recorded.recalled.mint, MINT)
+        cited = [item.id for item in recorded.recalled.retrieved if item.type == "case"]
+        self.assertEqual(cited, ["case_mint_recorded"])
+        audit = replay(store, recorded.id)
+        self.assertTrue(audit.passed)
+        self.assertTrue(audit.replay_match)
+
+    def test_the_refusal_names_a_rug_found_by_the_instrument(self) -> None:
+        store = self._store()
+        self._lost(store, "case_mint_blamed")
+        refused = case(
+            "case_refused_without_mint",
+            WHEN + timedelta(days=2),
+            action="skip",
+            facts={"price_usd": 1, "liquidity_usd": 20_000},
+        )
+        store.record_case(refused)
+        refusal = refusal_at(store, refused)
+        self.assertIsNotNone(refusal)
+        self.assertEqual(refusal.refused_by, "neighbour:loss")
+        self.assertIn("case_mint_blamed", refusal.evidence)
+
+    def test_the_eval_treatment_arm_cites_the_same_mint_precedent(self) -> None:
+        settled = case("case_eval_mint", WHEN, facts={"top10_holders_pct": 80.0}).model_copy(
+            update={"outcome": _rug("case_eval_mint", WHEN + timedelta(hours=25))}
+        )
+        deciding = case("case_eval_decides", LATER, action="skip", facts={"price_usd": 1.0})
+        found = evals._neighbours("prior", deciding, (settled, deciding), LATER, {})
+        self.assertEqual([item.case.id for item in found], ["case_eval_mint"])
+        self.assertTrue(found[0].same_mint)
 
 
 def _recall_body(store: Store, body: dict) -> dict:

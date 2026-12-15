@@ -73,6 +73,9 @@ class Recalled(PriorModel):
     cutoff: UtcDateTime
     retrieved: tuple[RetrievedItem, ...] = ()
     max_known_at: UtcDateTime | None = None
+    # The token the neighbours were retrieved on, so replay rebuilds the same query even
+    # when the snapshot carries no mint fact. Absent on records written before it.
+    mint: str | None = None
 
 
 class OutcomePending(PriorModel):

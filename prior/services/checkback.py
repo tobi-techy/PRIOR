@@ -285,6 +285,7 @@ def _memory_refusal(case: Case, visible: VisibleAt) -> tuple[Refusal | None, boo
             clock,
             agent_id=case.agent_id,
             subject_id=case.subject_id,
+            mint=case.instrument.mint,
         )
     except PriorError:
         return None, False

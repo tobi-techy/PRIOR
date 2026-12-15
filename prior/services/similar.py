@@ -162,7 +162,7 @@ def nearest(
     """
     cutoff = as_utc(as_of)
     excluded = set(exclude_ids)
-    found: list[tuple[datetime, Case]] = []
+    found: list[Neighbour] = []
     for case in cases:
         if case.id in excluded:
             continue

@@ -10,7 +10,7 @@ from uuid import uuid4
 
 from prior.core.conditions import matches
 from prior.core.errors import PriorError
-from prior.core.models import RecallResult, RuleVersion, Snapshot
+from prior.core.models import Case, RecallResult, RuleVersion, Snapshot
 from prior.core.retrieval import retrieval_items
 from prior.core.time import VisibleAt, as_utc
 from prior.services import similar
@@ -105,28 +105,14 @@ def retrieve(
         case for case in visible.cases if case.agent_id == agent_id and case.id not in exclude_case_ids
     )
     weights = similar.fact_weights(own_cases, as_of=cutoff)
-    neighbours = _closest(
-        similar.same_mint_cases(
-            snapshot.facts,
-            own_cases,
-            mint=mint,
-            as_of=cutoff,
-            subject_id=subject_id,
-            exclude_ids=exclude_case_ids,
-            weights=weights or None,
-        ),
-        similar.nearest(
-            snapshot.facts,
-            own_cases,
-            as_of=cutoff,
-            k=similar.RECALL_K,
-            mint=mint,
-            subject_id=subject_id,
-            exclude_ids=exclude_case_ids,
-            weights=weights or None,
-            recency=True,
-        ),
-        k=similar.RECALL_K,
+    neighbours = closest_cases(
+        snapshot.facts,
+        own_cases,
+        as_of=cutoff,
+        mint=mint,
+        subject_id=subject_id,
+        exclude_ids=exclude_case_ids,
+        weights=weights or None,
     )
     similar_done = time.perf_counter()
     hint, multiplier = decide(
@@ -161,6 +147,47 @@ def retrieve(
         rules_ms=max(rules_ms, 0.0),
         similar_ms=max(similar_ms, 0.0),
         decide_ms=max(decide_ms, 0.0),
+    )
+
+
+def closest_cases(
+    facts: dict[str, Any],
+    cases: tuple[Case, ...],
+    *,
+    as_of: datetime,
+    mint: str | None,
+    subject_id: str | None = None,
+    exclude_ids: tuple[str, ...] = (),
+    weights: dict[str, float] | None = None,
+) -> tuple[Neighbour, ...]:
+    """This mint's own precedent first, then the lookalikes: the retrieval every caller shares.
+
+    The eval measures the policy as shipped, so it runs this step rather than its own copy of
+    the parameters; a change here reaches both the decision path and the numbers.
+    """
+
+    return _closest(
+        similar.same_mint_cases(
+            facts,
+            cases,
+            mint=mint,
+            as_of=as_of,
+            subject_id=subject_id,
+            exclude_ids=exclude_ids,
+            weights=weights,
+        ),
+        similar.nearest(
+            facts,
+            cases,
+            as_of=as_of,
+            k=similar.RECALL_K,
+            mint=mint,
+            subject_id=subject_id,
+            exclude_ids=exclude_ids,
+            weights=weights,
+            recency=True,
+        ),
+        k=similar.RECALL_K,
     )
 
 

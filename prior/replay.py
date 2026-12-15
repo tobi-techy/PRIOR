@@ -28,7 +28,9 @@ def replay(store: Store, case_id: str, *, now: datetime | None = None) -> Lookah
         subject_id=record.subject_id,
         trace_id=record.recalled.trace_id if record.recalled else None,
         exclude_case_ids=(record.id,),
-        mint=record.instrument.mint,
+        # The mint the stored recall ran on, never the snapshot's: a facts-only retrieval
+        # would then rebuild a different neighbour set than the one it recorded.
+        mint=record.recalled.mint if record.recalled is not None else None,
     )
     stored, notes = _resolve_legacy(
         visible,

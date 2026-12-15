@@ -193,6 +193,7 @@ class PriorStore:
                         cutoff=visible.as_of,
                         retrieved=result.retrieved,
                         max_known_at=result.max_known_at,
+                        mint=case.instrument.mint,
                     )
                 }
             )
