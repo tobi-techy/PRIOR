@@ -191,6 +191,14 @@ def _one_horizon_each(store: CaseStore, due: tuple[CheckBack, ...]) -> tuple[lis
 
 
 def _read_spot(store: CaseStore, *, case_id: str, checkback: CheckBack, spot: SpotPriceSource, clock) -> Outcome:
+    """Settle a spot horizon, or defer it when a live price is not there yet.
+
+    A source that says the mint is gone (`dead`: it left the payload or its pool
+    drained) on an on-time read settles at zero, which is the rug the decision has to
+    learn from. A late read still needs a candle at due_at: a token that died after the
+    horizon says nothing about the price at the horizon.
+    """
+
     case = store.decision_record(case_id)
     try:
         quote = spot.fetch_spot_price(chain=case.instrument.chain, mint=case.instrument.mint)
@@ -214,6 +222,17 @@ def _read_spot(store: CaseStore, *, case_id: str, checkback: CheckBack, spot: Sp
         if candle is None:
             return _expire(store, checkback, read_at)
         price = candle
+    if price is None and not late and getattr(quote, "dead", False):
+        _succeed(
+            store,
+            checkback,
+            read_at,
+            price_usd=0.0,
+            liquidity_usd=0.0,
+            sol_price_usd=sol.price_usd,
+            source=quote.source,
+        )
+        return "settled"
     if price is None:
         _fail(store, checkback, read_at, "price source returned no price")
         return "failed"

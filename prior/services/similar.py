@@ -6,12 +6,13 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
-from prior.core.models import Case
+from prior.core.models import LOSS_LABELS, Case
 from prior.core.time import as_utc, format_utc
 
 SIMILARITY_FLOOR = 0.5
 DEFAULT_K = 3
 RECALL_K = 12
+SAME_MINT_K = 3
 RECENCY_HALFLIFE_DAYS = 30.0
 
 
@@ -19,6 +20,8 @@ RECENCY_HALFLIFE_DAYS = 30.0
 class Neighbour:
     case: Case
     similarity: float
+    same_mint: bool = False
+    """True when the case traded this exact token: the closest precedent there is."""
 
 
 def is_price(fact: str) -> bool:
@@ -182,6 +185,58 @@ def nearest(
     else:
         found.sort(key=lambda item: (-item.similarity, item.case.id))
     return tuple(found[: max(k, 0)])
+
+
+def same_mint_cases(
+    facts: dict[str, Any],
+    cases: tuple[Case, ...],
+    *,
+    mint: str | None,
+    as_of: datetime,
+    subject_id: str | None = None,
+    exclude_ids: tuple[str, ...] = (),
+    weights: dict[str, float] | None = None,
+    k: int = SAME_MINT_K,
+    window: int = RECALL_K,
+) -> tuple[Neighbour, ...]:
+    """What this exact token did to this agent before, which the lookalike search cannot see.
+
+    `nearest` drops same-mint cases so a case cannot cite itself, and that also hides the
+    store's closest precedent. A settled case on the same mint is that precedent at full
+    similarity — the token rugged us or it did not — while an open one is only cited when
+    the facts themselves match, since it has no outcome to learn from yet. Scoring the
+    whole mint would cost the check-in budget, so only the newest `window` cases knowable
+    at as_of are considered.
+    """
+
+    if mint is None or k <= 0:
+        return ()
+    cutoff = as_utc(as_of)
+    newest: list[tuple[datetime, Case]] = []
+    for case in cases:
+        if case.instrument.mint != mint or case.id in exclude_ids:
+            continue
+        if subject_id is not None and case.subject_id not in (None, subject_id):
+            continue
+        outcome = case.outcome
+        known_at = as_utc(getattr(outcome, "known_at", None) or case.known_at)
+        if known_at > cutoff or as_utc(case.decided_at) > cutoff:
+            continue
+        if len(newest) == window and known_at <= newest[-1][0]:
+            continue
+        newest.append((known_at, case))
+        newest.sort(key=lambda item: item[0], reverse=True)
+        del newest[window:]
+    found: list[Neighbour] = []
+    for _, case in newest:
+        if getattr(case.outcome, "status", None) == "settled":
+            found.append(Neighbour(case=case, similarity=1.0, same_mint=True))
+            continue
+        score = similarity(facts, case.snapshot.facts, weights)
+        if score >= SIMILARITY_FLOOR:
+            found.append(Neighbour(case=case, similarity=score, same_mint=True))
+    found.sort(key=lambda item: (-(item.similarity * _recency(item.case, cutoff)), -item.similarity, item.case.id))
+    return tuple(found[:k])
 
 
 def summaries(neighbours: tuple[Neighbour, ...]) -> tuple[dict[str, Any], ...]:

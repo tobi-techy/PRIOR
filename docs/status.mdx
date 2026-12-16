@@ -33,17 +33,19 @@ Prior is being built in the open. It was submitted to the Solana Perps and Predi
 | Price sanity gate against CoinGecko | Merged · #150 |
 | On-chain Solana mint reads | Merged · #160 |
 | Generated REST API reference with playground | Merged · #161 |
+| Same-mint recall and rugs as losses | Merged · #163 |
 
 **CoinGecko dependency.** The spot arm reads its price, volume and market cap from CoinGecko, and the check-back runner refuses to start without `COINGECKO_API_KEY` plus a `COINGECKO_TIER` its key answers on. A missing key or a rate limit is visible on the console Check-backs screen with the source's own error; the runner retries on its own. Without either variable the arm records no spot price and says `no_price_source` rather than filling in a number.
 
 ## Changelog
 
-<Update label="15 Dec 2026" description="Market at decision, a price sanity gate, on-chain mint reads and a generated API reference">
+<Update label="15 Dec 2026" description="Market at decision, a price sanity gate, same-mint recall, on-chain mint reads and a generated API reference">
 - `GET /cases/{id}` returns `market`: the price, liquidity, volume, pool age, buys and sells the snapshot recorded, each with its `source`, `known_at` and `status`, plus `regime_tags`. A fact the snapshot lacks is `null` with `status: "missing"` (#148).
 - Appending an execution checks its fill price, or its quote, against the snapshot's `price_usd`. More than 5% apart adds one `record`-stage warning to the case; the quote is kept and nothing is blocked (#150).
 - Prior reads the [mint account itself](/concepts/onchain-mints) over Solana RPC: `GET /mints/{mint}/onchain`, `GET /cases/{id}/onchain` and `python -m prior.cli mint <address>` (#160).
 - A [generated REST API reference](/rest-api/overview) lists every endpoint from the server's route table, with a playground per operation (#161).
 - A [demo case walkthrough](/demo-case) follows one case end to end on a real store (#149).
+- Recall cites the agent's own settled cases on the same mint first, at similarity `1.0`. One settled same-mint `loss` or `rug` is enough to `skip`, and a `rug` now counts as a loss. A dead mint on an on-time check-back settles at zero. `recall` takes an optional `mint` in the SDK, `POST /recall` and the MCP `prior_recall` tool (#163).
 </Update>
 
 <Update label="14 Dec 2026" description="Execution quality against CoinGecko's minute candle, a one-command judge demo, and the hosted API and console live">

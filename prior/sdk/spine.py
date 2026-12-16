@@ -69,6 +69,7 @@ class SpinePort:
             cutoff,
             agent_id=agent_id,
             subject_id=_subject_id(self._spine, body, cutoff),
+            mint=_mint(body),
         )
         return _recall_dict(result)
 
@@ -289,6 +290,15 @@ def _recalled(block: dict[str, Any]):
     from prior.core.models import Recalled
 
     return Recalled.model_validate({key: value for key, value in block.items() if key in Recalled.model_fields})
+
+
+def _mint(body: dict[str, Any]) -> str | None:
+    """The recalled token: a top-level `mint`, else the trade instrument's."""
+    mint = body.get("mint")
+    if not isinstance(mint, str):
+        instrument = body.get("instrument")
+        mint = instrument.get("mint") if isinstance(instrument, dict) else None
+    return mint if isinstance(mint, str) and mint else None
 
 
 def _subject_id(spine: Any, body: dict[str, Any], as_of: datetime) -> str | None:

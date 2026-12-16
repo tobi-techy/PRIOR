@@ -43,7 +43,7 @@ with Prior.local("./prior.db", agent_id="ag_demo") as prior:
 
 | Call | Returns | Guarantee |
 |---|---|---|
-| `recall(*, facts, instrument, as_of, seen_at, subject, k, timeout_ms, agent_id)` | `RecallResult` | Returns within `timeout_ms`. On failure, an empty result with `degraded=True` |
+| `recall(*, facts, instrument, as_of, seen_at, subject, mint, k, timeout_ms, agent_id)` | `RecallResult` | Returns within `timeout_ms`. On failure, an empty result with `degraded=True` |
 | `record(action, *, instrument, facts, recall, reasoning, size_usd, kind, subject, seen_at, decided_at, synthetic, agent_id)` | `RecordedCase` | Returns within `record_budget_ms`. Never raises unless `strict` |
 | `replay(case_id)` | `ReplayAudit` | Same inputs, same answer |
 | `leak_test()` | `LeakTestReport` | Fails on an empty store |

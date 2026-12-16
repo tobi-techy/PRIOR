@@ -28,20 +28,37 @@ def recall_endpoint(ctx: Context) -> JSONResponse | Any:
     subject_id = body.get("subject_id") or (
         body.get("subject") if str(body.get("subject", "")).startswith("sub_") else None
     )
+    mint = _mint(body)
     if wants_stream(ctx.query):
-        return _recall_stream(ctx, snapshot_model, cutoff, subject_id)
+        return _recall_stream(ctx, snapshot_model, cutoff, subject_id, mint)
     result = Prior(ctx.store).recall(
         snapshot_model,
         cutoff,
         agent_id=ctx.agent_id,
         subject_id=subject_id,
+        mint=mint,
     )
     dumped = result.model_dump(mode="json")
     dumped["degraded"] = result.degraded
     return JSONResponse(dumped)
 
 
-def _recall_stream(ctx: Context, snapshot: Snapshot, cutoff: datetime, subject_id: str | None) -> Any:
+def _mint(body: dict[str, Any]) -> str | None:
+    """The recalled token: a top-level `mint`, else the trade instrument's."""
+    mint = body.get("mint")
+    if not isinstance(mint, str):
+        instrument = body.get("instrument")
+        mint = instrument.get("mint") if isinstance(instrument, dict) else None
+    return mint if isinstance(mint, str) and mint else None
+
+
+def _recall_stream(
+    ctx: Context,
+    snapshot: Snapshot,
+    cutoff: datetime,
+    subject_id: str | None,
+    mint: str | None,
+) -> Any:
     events: list[dict[str, Any]] = []
     origin = ctx.started
     events.append(step("auth", "ok", (time.perf_counter() - origin) * 1000, "key authenticated"))
@@ -69,6 +86,7 @@ def _recall_stream(ctx: Context, snapshot: Snapshot, cutoff: datetime, subject_i
         cutoff,
         agent_id=ctx.agent_id,
         subject_id=subject_id,
+        mint=mint,
     )
     events.append(
         step(

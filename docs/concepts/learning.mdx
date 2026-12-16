@@ -59,7 +59,7 @@ A rule also carries the [regime tags](/reference/conditions#regime-tags) every o
 Rules, playbooks and similar cases set `decision_hint`. Skip beats size down, and size down beats proceed:
 
 - A matching validated `skip` rule returns `skip`. A provisional or regime-mismatched one returns `size_down`.
-- Similar cases return `skip` when at least two of them are settled and priced, and at least 80% of those settled as a loss below the benchmark. A matching `prefer` playbook overrides that skip. It never overrides a `skip` rule.
+- Similar cases return `skip` when the same token already lost: one settled `loss` or `rug` on the same mint, known by the cutoff, is enough. Recall cites this agent's newest settled cases on the same mint first, at similarity `1.0`, ahead of the lookalikes. Lookalikes return `skip` when at least two of them are settled and priced, and at least 80% of those settled as a loss below the benchmark. A `rug` counts as settled and as a loss even without a measured excess return. A matching `prefer` playbook overrides that skip. It never overrides a `skip` rule.
 - A matching `size_multiplier` below `1` returns `size_down`, with the smallest value in `size_multiplier`.
 
 `max_leverage` and `exit_at` come back in `rules` and `playbooks` for your agent to use.

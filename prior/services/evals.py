@@ -13,7 +13,7 @@ from prior.sdk.models import new_id
 from prior.services.consolidate import MIN_EVIDENCE, consolidate
 from prior.services.gate_stats import TAKEN
 from prior.services.policy import PROCEED, SKIP, DecisionHint, decide, excess
-from prior.services.similar import RECALL_K, Neighbour, fact_weights, nearest, similarity
+from prior.services.similar import Neighbour, fact_weights, similarity
 from prior.store.ports import CaseStore
 
 ARMS = ("no_memory", "raw_notes", "rules_no_checkback", "prior", "shuffled")
@@ -164,18 +164,19 @@ def _neighbours(
         return ()
     pool = tuple(other for other in cases if other.id != case.id and as_utc(other.decided_at) <= cutoff)
     if name == TREATMENT:
-        # Live retrieval config: RECALL_K, learned fact weights, recency — the eval
-        # measures the policy as shipped, not a historical k=3 neighbour search.
+        # The shipped retrieval step, same-mint precedent included: the eval measures
+        # the policy as shipped, not a historical k=3 neighbour search. Imported here
+        # because recall imports this package.
+        from prior.recall import closest_cases
+
         weights = fact_weights(pool, as_of=cutoff)
-        return nearest(
+        return closest_cases(
             case.snapshot.facts,
             pool,
             as_of=cutoff,
-            k=RECALL_K,
             mint=case.instrument.mint,
             subject_id=case.subject_id,
             weights=weights or None,
-            recency=True,
         )
     other = next((item for item in pool if item.id == pairing.get(case.id)), None)
     if other is None:

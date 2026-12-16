@@ -63,6 +63,7 @@ class _Borrowed:
         *,
         agent_id: str,
         subject_id: str | None = None,
+        mint: str | None = None,
     ) -> RecallResult:
         return recall_at(
             self._store.visible_at(cutoff, agent_id=agent_id),
@@ -70,6 +71,7 @@ class _Borrowed:
             cutoff,
             agent_id=agent_id,
             subject_id=subject_id,
+            mint=mint,
         )
 
     def cases(self, cutoff: datetime) -> tuple[Case, ...]:
@@ -182,6 +184,7 @@ class PriorStore:
                 visible.as_of,
                 agent_id=case.agent_id,
                 subject_id=case.subject_id,
+                mint=case.instrument.mint,
             )
             case = case.model_copy(
                 update={
@@ -190,6 +193,7 @@ class PriorStore:
                         cutoff=visible.as_of,
                         retrieved=result.retrieved,
                         max_known_at=result.max_known_at,
+                        mint=case.instrument.mint,
                     )
                 }
             )
@@ -211,6 +215,7 @@ class PriorStore:
         *,
         agent_id: str | None = None,
         subject_id: str | None = None,
+        mint: str | None = None,
         **fields: Any,
     ) -> RecallResult | Any:
         if isinstance(snapshot, Snapshot):
@@ -220,9 +225,18 @@ class PriorStore:
             if not agent:
                 raise PriorValidationError("agent_id is required")
             visible = self._store.visible_at(cutoff, agent_id=agent)
-            return recall_at(visible, snapshot, visible.as_of, agent_id=agent, subject_id=subject_id)
+            return recall_at(
+                visible,
+                snapshot,
+                visible.as_of,
+                agent_id=agent,
+                subject_id=subject_id,
+                mint=mint,
+            )
         if snapshot is not None or cutoff is not None:
             raise PriorValidationError("recall takes a Snapshot and a cutoff, or the spec keyword arguments")
+        if mint is not None:
+            fields["mint"] = mint
         return self._client().recall(agent_id=agent_id or self._agent_id, **fields)
 
     def replay(self, case_id: str) -> LookaheadAudit:
