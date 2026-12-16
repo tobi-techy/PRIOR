@@ -57,6 +57,8 @@ skipped	0
 
 The settlement states mean different things. `deferred` is a check-back that is due but cannot settle yet, like a prediction market that has not resolved. It records a reading whose error is `market is not resolved` and comes due again on a widening backoff: 1h, 2h, 4h, 8h, then once a day. `failed` is a read that broke, retried at 60s, 5m and 15m, and left alone once the third attempt fails. `expired` is a horizon whose window closed before the runner read it, because a live price is not a historical candle. It is final, but it is not a failure: the case keeps a gap at that horizon instead of a made-up loss. One pass closes at most 200 check-backs as expired, and the next pass takes the rest. `skipped` is a check-back the run has no source for.
 
+When the spot source reports the mint is dead (gone from its payload or its pool drained) on an on-time read, the horizon settles at price `0` and liquidity `0` instead of failing. That labels a trade `rug` and a skip `dump_avoided`. A late read of a dead mint still needs a candle at the horizon, or it expires.
+
 ## Record one by hand
 
 You can also settle a case yourself through the store:
