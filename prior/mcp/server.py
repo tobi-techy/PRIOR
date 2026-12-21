@@ -31,8 +31,8 @@ TOOL_SCOPES: dict[str, tuple[str, ...]] = {
     "prior_check": ("recall", "record"),
     "prior_log": ("record",),
     "prior_rules": ("read",),
-    "prior_approve_rule": ("record",),
-    "prior_reject_rule": ("record",),
+    "prior_approve_rule": ("admin",),
+    "prior_reject_rule": ("admin",),
 }
 
 

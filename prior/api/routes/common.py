@@ -242,9 +242,14 @@ def _endpoint(
     return get
 
 
+MAX_BODY_BYTES = 1_000_000
+
+
 def _parse_body(raw: bytes) -> dict[str, Any]:
     if not raw:
         return {}
+    if len(raw) > MAX_BODY_BYTES:
+        raise PriorError("invalid_request", "body is too large", field="body")
     try:
         loaded = json.loads(raw)
     except json.JSONDecodeError as exc:

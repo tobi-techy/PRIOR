@@ -252,6 +252,8 @@ def record_case(ctx: Context) -> JSONResponse:
         raise PriorError("forbidden_scope", "agent_id does not match the key", "agent_id")
     if "synthetic" not in body:
         raise PriorError("invalid_request", "synthetic is required", "synthetic")
+    if not isinstance(body["synthetic"], bool):
+        raise PriorError("invalid_request", "synthetic must be a boolean", "synthetic")
     instrument = body.get("instrument")
     if not isinstance(instrument, dict) or not instrument.get("mint") or not instrument.get("symbol"):
         raise PriorError("invalid_request", "instrument.mint and instrument.symbol are required", "instrument")
@@ -275,7 +277,7 @@ def record_case(ctx: Context) -> JSONResponse:
             reasoning=body.get("reasoning"),
             recorded_at=parse_cutoff(body["recorded_at"]),
             known_at=parse_cutoff(body["known_at"]) if body.get("known_at") else decided_at,
-            synthetic=bool(body["synthetic"]),
+            synthetic=body["synthetic"],
             size=Size.model_validate(body["size"]) if isinstance(body.get("size"), dict) else None,
         )
         stored = record_decision(ctx.store, case, horizons=_horizons(body))

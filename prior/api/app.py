@@ -13,6 +13,7 @@ from fastapi.responses import JSONResponse
 from prior.api.ratelimit import Clock, KeyRateLimiter
 from prior.api.routes.common import error, handler_executor, include_routes
 from prior.core.errors import PriorError
+from prior.sdk.errors import PriorValidationError
 from prior.mcp.http import mount
 from prior.services.bootstrap import bootstrap_admin_key, bootstrap_service_key
 from prior.store.sqlite import Store
@@ -38,6 +39,10 @@ def create_app(store: Store, *, clock: Clock | None = None, prices: Any = None) 
     async def errors(request: Request, call_next):
         try:
             return await call_next(request)
+        except PriorValidationError as exc:
+            # The SDK's timestamp parser raises this, not a core PriorError; without this
+            # branch a malformed as_of or decided_at surfaced as a bare 500.
+            return error(400, "invalid_request", str(exc))
         except PriorError as exc:
             status = {
                 "not_found": 404,

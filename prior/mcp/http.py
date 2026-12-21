@@ -57,8 +57,11 @@ async def _serve(store: Store, request: Request) -> Response:
         return _unauthorized("a pr_ key is required")
     if key.revoked_at is not None:
         return _unauthorized("this key is revoked")
+    payload = await request.body()
+    if len(payload) > 1_000_000:
+        return _error(400, "invalid_request", "the body is too large", "body")
     try:
-        raw = (await request.body()).decode("utf-8")
+        raw = payload.decode("utf-8")
     except UnicodeDecodeError:
         return _error(400, "invalid_request", "the body must be UTF-8 JSON", "body")
     try:

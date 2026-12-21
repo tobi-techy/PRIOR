@@ -2039,6 +2039,29 @@ class Store:
             found = [call for call in found if call.agent_id == agent_id]
         return tuple(found)
 
+    def count_api_calls(
+        self,
+        *,
+        key_id: str,
+        path: str,
+        status_below: int,
+        start: datetime,
+        end: datetime,
+    ) -> int:
+        """One COUNT over the (key_id, known_at) index; the quota check runs this per call."""
+        row = self._conn.execute(
+            "SELECT COUNT(*) AS n FROM api_calls"
+            " WHERE key_id = ? AND path = ? AND status < ? AND known_at >= ? AND known_at <= ?",
+            (
+                key_id,
+                path,
+                int(status_below),
+                as_utc(start).isoformat(),
+                as_utc(end).isoformat(),
+            ),
+        ).fetchone()
+        return int(row["n"])
+
     def save_eval(self, report: EvalSummary) -> EvalSummary:
         with self._lock:
             return self._save_eval_locked(report)

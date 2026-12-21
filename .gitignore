@@ -15,3 +15,4 @@ sdk/.tmp-spill.jsonl
 .env.local
 .env.*
 !.env.example
+.DS_Store
