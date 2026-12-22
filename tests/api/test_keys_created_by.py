@@ -10,7 +10,7 @@ import threading
 import time
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 from urllib import error, request
@@ -94,13 +94,14 @@ class KeysCreatedByTests(unittest.TestCase):
         )
         self.base = _serve(self.store)
 
-    def rows(self, query: str = "") -> dict[str, Any]:
-        status, body = _call(self.base, f"/keys?as_of={format_utc(NOW)}{query}", token=self.secret)
+    def rows(self, query: str = "", *, as_of: datetime | None = None) -> dict[str, Any]:
+        cutoff = format_utc(as_of or NOW)
+        status, body = _call(self.base, f"/keys?as_of={cutoff}{query}", token=self.secret)
         self.assertEqual(status, 200, body)
         return body
 
-    def row(self, key_id: str) -> dict[str, Any]:
-        for item in self.rows()["items"]:
+    def row(self, key_id: str, *, as_of: datetime | None = None) -> dict[str, Any]:
+        for item in self.rows(as_of=as_of)["items"]:
             if item["id"] == key_id:
                 return item
         raise AssertionError(f"no key {key_id} in the list")
@@ -115,7 +116,9 @@ class KeysCreatedByTests(unittest.TestCase):
         self.assertEqual(status, 201, created)
         self.assertEqual(created["created_by"], {"key_id": self.key.id, "name": "console e2e admin"})
 
-        listed = self.row(created["id"])
+        # The API stamps known_at with wall-clock now, which is already past the
+        # fixed NOW fixture cutoff, so list at the real current time instead.
+        listed = self.row(created["id"], as_of=datetime.now(timezone.utc))
         self.assertEqual(listed["created_by"], {"key_id": self.key.id, "name": "console e2e admin"})
 
     def test_cli_created_key_has_cli_true(self) -> None:
@@ -140,7 +143,7 @@ class KeysCreatedByTests(unittest.TestCase):
 
         cli_store = Store(db)
         self.addCleanup(cli_store.close)
-        rows = cli_store.list_keys(NOW)
+        rows = cli_store.list_keys(datetime.now(timezone.utc))
         self.assertEqual(len(rows), 1)
         self.assertIsNotNone(rows[0].created_by)
         self.assertEqual(rows[0].created_by.model_dump(mode="json", exclude_none=True), {"cli": True})

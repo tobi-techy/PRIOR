@@ -10,6 +10,7 @@ from typing import Any, TextIO
 from prior.core.errors import PriorError
 from prior.core.models import ApiKey
 from prior.mcp.tools import TOOLS, call_tool
+from prior.sdk.errors import PriorValidationError
 from prior.store import Store
 
 LEGACY_VERSIONS = ("2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25")
@@ -31,8 +32,8 @@ TOOL_SCOPES: dict[str, tuple[str, ...]] = {
     "prior_check": ("recall", "record"),
     "prior_log": ("record",),
     "prior_rules": ("read",),
-    "prior_approve_rule": ("admin",),
-    "prior_reject_rule": ("admin",),
+    "prior_approve_rule": ("decide",),
+    "prior_reject_rule": ("decide",),
 }
 
 
@@ -132,6 +133,8 @@ def _call(
         payload = call_tool(store, name, arguments, key=key)
     except PriorError as exc:
         return _tool_error(str(exc), exc.type, exc.field, modern=modern)
+    except PriorValidationError as exc:
+        return _tool_error(str(exc), "invalid_request", None, modern=modern)
     except (KeyError, TypeError, ValueError) as exc:
         return _tool_error(str(exc), "invalid_request", None, modern=modern)
     text = json.dumps(payload, separators=(",", ":"), ensure_ascii=True)
@@ -154,9 +157,14 @@ def denial(key: ApiKey, name: str, arguments: dict[str, Any]) -> tuple[str, str,
         return "forbidden_scope", "this key belongs to another agent", "agent_id"
     if "admin" in key.scopes:
         return None
-    missing = [scope for scope in TOOL_SCOPES.get(name, ()) if scope not in key.scopes]
-    if missing:
-        return "forbidden_scope", f"this key lacks the {missing[0]} scope", None
+    for scope in TOOL_SCOPES.get(name, ()):
+        if scope == "decide":
+            # Same rule as REST's _allows: a guest decides rules on its own
+            # sandbox, any other key needs admin (already returned above).
+            if key.key_kind != "guest":
+                return "forbidden_scope", "this key lacks the admin scope", None
+        elif scope not in key.scopes:
+            return "forbidden_scope", f"this key lacks the {scope} scope", None
     return None
 
 

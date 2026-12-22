@@ -70,8 +70,9 @@ def create_key(ctx: Context) -> JSONResponse:
         if scope not in KNOWN_SCOPES:
             raise PriorError("invalid_request", "scopes must be record, recall, read, or admin", field="scopes")
     env = str(body.get("env") or ctx.key.env)
-    if env != ctx.key.env:
-        raise PriorError("forbidden_scope", "env must match the calling key", field="env")
+    if env != ctx.key.env and env != "test":
+        # Downgrading to test is safe; a test key must never mint a live one.
+        raise PriorError("forbidden_scope", "only a live key can mint a live key", field="env")
     synthetic = body.get("synthetic", True)
     if not isinstance(synthetic, bool):
         raise PriorError("invalid_request", "synthetic must be a boolean", field="synthetic")
