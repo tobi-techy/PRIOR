@@ -13,6 +13,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, Response
 from starlette.routing import Route
 
+from prior.body import read_limited_body
 from prior.core.errors import PriorError
 from prior.core.models import ApiKey
 from prior.mcp.server import denial, handle
@@ -57,8 +58,9 @@ async def _serve(store: Store, request: Request) -> Response:
         return _unauthorized("a pr_ key is required")
     if key.revoked_at is not None:
         return _unauthorized("this key is revoked")
+    payload = await read_limited_body(request)
     try:
-        raw = (await request.body()).decode("utf-8")
+        raw = payload.decode("utf-8")
     except UnicodeDecodeError:
         return _error(400, "invalid_request", "the body must be UTF-8 JSON", "body")
     try:

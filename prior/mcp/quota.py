@@ -19,13 +19,8 @@ def spent(store: Store, *, key_id: str, now: datetime) -> int:
     """Successful checks this key made since 00:00 UTC. A failed call is not a check."""
     clock = as_utc(now)
     day_start = datetime.combine(clock.date(), time.min, tzinfo=timezone.utc)
-    return sum(
-        1
-        for call in store.api_calls(clock)
-        if call.key_id == key_id
-        and call.path == CHECK_PATH
-        and call.status < 400
-        and call.known_at >= day_start
+    return store.count_api_calls(
+        key_id=key_id, path=CHECK_PATH, status_below=400, start=day_start, end=clock
     )
 
 

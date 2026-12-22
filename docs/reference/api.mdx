@@ -84,6 +84,8 @@ After that, an `admin` key can issue and revoke keys with `POST /keys` and `POST
 
 - `scopes` defaults to `read`, `recall` and `record`.
 - A key can only issue scopes it holds itself. Asking for any other scope returns `403 forbidden_scope`. The bootstrap key holds only `admin`, so it can only issue `admin` keys.
+- `env` defaults to the calling key's env. A `live` key can mint `test` or `live` keys; a `test` key can only mint `test` keys — asking for `live` returns `403 forbidden_scope`.
+- `synthetic` must be a JSON boolean; any other value returns `400 invalid_request`.
 - An agent can issue at most 20 keys per hour. The 21st call in that hour returns `429 rate_limited`.
 
 Each row from `GET /keys` carries `kind` (`user`, `session`, `service`, `bootstrap` or `guest`), `created_by` and `last_used_at`. `GET /keys` leaves out `session`, `service` and `guest` keys.

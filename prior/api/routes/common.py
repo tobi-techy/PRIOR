@@ -18,6 +18,7 @@ from fastapi import Request
 from fastapi.responses import JSONResponse, StreamingResponse
 
 from prior.api.ratelimit import RECALL_ROUTE, KeyRateLimiter
+from prior.body import MAX_BODY_BYTES, read_limited_body
 from prior.core.errors import PriorError
 from prior.core.models import (
     ApiKey,
@@ -223,7 +224,7 @@ def _endpoint(
             return response
 
         async def post(request: Request):
-            body = _parse_body(await request.body())
+            body = _parse_body(await read_limited_body(request))
             return await run(lambda: post_work(request, body))
 
         return post
@@ -245,6 +246,8 @@ def _endpoint(
 def _parse_body(raw: bytes) -> dict[str, Any]:
     if not raw:
         return {}
+    if len(raw) > MAX_BODY_BYTES:
+        raise PriorError("invalid_request", "body is too large", field="body")
     try:
         loaded = json.loads(raw)
     except json.JSONDecodeError as exc:

@@ -313,6 +313,44 @@ class HostedHttpTests(unittest.TestCase):
         self.assertEqual(body["error"]["type"], "forbidden_scope")
         self.assertIn("recall", body["error"]["message"])
 
+    def test_rule_decisions_need_admin_unless_the_key_is_a_guest(self) -> None:
+        for tool in ("prior_approve_rule", "prior_reject_rule"):
+            status, body, _, _ = _post(
+                self.base,
+                token=self.secret,
+                body=_rpc("tools/call", {"name": tool, "arguments": {"rule_id": "R-none"}}),
+            )
+            self.assertEqual(status, 403, tool)
+            self.assertEqual(body["error"]["type"], "forbidden_scope")
+        _, guest_secret = self.store.issue_key(
+            name="guest",
+            env="test",
+            scopes=("read", "recall", "record"),
+            agent_id=AGENT,
+            synthetic=True,
+            now=NOW,
+            kind="guest",
+        )
+        status, body, _, _ = _post(
+            self.base,
+            token=guest_secret,
+            body=_rpc("tools/call", {"name": "prior_approve_rule", "arguments": {"rule_id": "R-none"}}),
+        )
+        # Past the gate: the missing rule is a tool error, not a 403.
+        self.assertEqual(status, 200)
+        self.assertTrue(body["result"]["isError"])
+        self.assertEqual(body["result"]["structuredContent"]["error"]["type"], "not_found")
+
+    def test_a_bad_timestamp_is_a_tool_error_not_a_transport_failure(self) -> None:
+        status, body, _, _ = _post(
+            self.base,
+            token=self.secret,
+            body=_rpc("tools/call", {"name": "prior_list_cases", "arguments": {"as_of": "garbage"}}),
+        )
+        self.assertEqual(status, 200)
+        self.assertTrue(body["result"]["isError"])
+        self.assertEqual(body["result"]["structuredContent"]["error"]["type"], "invalid_request")
+
     def test_every_non_post_is_405_with_allow(self) -> None:
         for method in ("GET", "PUT", "PATCH", "DELETE"):
             status, body, headers, _ = _post(self.base, token=self.secret, body={}, method=method)

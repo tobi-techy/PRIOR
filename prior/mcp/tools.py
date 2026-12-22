@@ -123,7 +123,7 @@ def prior_recall(
     )
 
 
-def prior_record_case(store: Store, body: dict[str, Any]) -> Case:
+def prior_record_case(store: Store, body: dict[str, Any], *, key: ApiKey | None = None) -> Case:
     refused = next((name for name in ("recalled", "outcome", "execution", "check_backs") if name in body), None)
     if refused is not None:
         raise PriorError(
@@ -139,7 +139,7 @@ def prior_record_case(store: Store, body: dict[str, Any]) -> Case:
         id=args.id or f"case_{uuid4().hex}",
         agent_id=args.agent_id,
         subject_id=args.subject_id,
-        env=args.env,
+        env=key.env if key is not None else args.env,
         kind=args.kind,
         action=args.action,
         instrument=args.instrument,
@@ -298,7 +298,7 @@ def prior_check(
             id=f"case_{uuid4().hex}",
             agent_id=agent_id,
             subject_id=args.subject_id or subject_id,
-            env=args.env or (key.env if key is not None else "test"),
+            env=key.env if key is not None else (args.env or "test"),
             kind=args.kind,
             action=args.action,
             instrument=args.instrument,
@@ -620,7 +620,7 @@ def call_tool(
             mint=arguments.get("mint"),
         )
     elif name == "prior_record_case":
-        result = prior_record_case(store, arguments)
+        result = prior_record_case(store, arguments, key=key)
     elif name == "prior_list_cases":
         result = prior_list_cases(
             store,

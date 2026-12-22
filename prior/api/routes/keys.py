@@ -69,12 +69,19 @@ def create_key(ctx: Context) -> JSONResponse:
             )
         if scope not in KNOWN_SCOPES:
             raise PriorError("invalid_request", "scopes must be record, recall, read, or admin", field="scopes")
+    env = str(body.get("env") or ctx.key.env)
+    if env != ctx.key.env and env != "test":
+        # Downgrading to test is safe; a test key must never mint a live one.
+        raise PriorError("forbidden_scope", "only a live key can mint a live key", field="env")
+    synthetic = body.get("synthetic", True)
+    if not isinstance(synthetic, bool):
+        raise PriorError("invalid_request", "synthetic must be a boolean", field="synthetic")
     created, secret = ctx.store.issue_key(
         name=str(body.get("name") or "key"),
-        env=str(body.get("env") or ctx.key.env),
+        env=env,
         scopes=tuple(scopes),
         agent_id=ctx.agent_id,
-        synthetic=bool(body.get("synthetic", True)),
+        synthetic=synthetic,
         now=now,
         created_by=KeyCreator(key_id=ctx.key.id, name=ctx.key.name),
     )
