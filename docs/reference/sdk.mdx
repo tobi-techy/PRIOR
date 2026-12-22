@@ -52,6 +52,7 @@ with Prior.local("./prior.db", agent_id="ag_demo") as prior:
 | `leak_test()` | `LeakTestReport` | Fails on an empty store |
 | `cases.list(*, outcome, subject, as_of, since, kind, action, mint, symbol, label, cursor, limit)` | `CasePage` | Only what was known at `as_of` |
 | `cases.show(case_id, *, as_of)` | `CaseView` | Same |
+| `cases.record_execution(case_id, **fields)` | `dict` | Appends one execution version. `status` is required; `tx_sig`, `fill_price`, `fees_usd`, `filled_pct`, `quote_price`, `slippage_pct`, `fills`, `recorded_by` are optional. A repeated `tx_sig` returns the row already stored |
 | `flush()` | `int` | Retries spilled writes now, returns how many |
 | `close()` | | Stops the retry thread and closes the store |
 

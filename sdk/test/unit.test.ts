@@ -93,6 +93,31 @@ test("recall timeout returns an empty degraded result and does not invent cases"
   prior.close();
 });
 
+test("recall keeps a size_down decision hint instead of dropping it", async () => {
+  const prior = new Prior({
+    apiKey: "pr_test_unused",
+    retryIntervalMs: null,
+    fetch: async () =>
+      new Response(
+        JSON.stringify({
+          trace_id: "tr_fixture",
+          as_of: AS_OF,
+          decision_hint: "size_down",
+          rules: [],
+          playbooks: [],
+          similar_cases: [],
+          retrieved: [],
+          max_known_at: AS_OF,
+          degraded: false,
+        }),
+        { status: 200 },
+      ),
+  });
+  const result = await prior.recall({ asOf: AS_OF, facts: {}, seenAt: AS_OF });
+  assert.equal(result.decision_hint, "size_down");
+  prior.close();
+});
+
 test("a hanging socket aborts recall instead of blocking the caller", async () => {
   const sockets = new Set<Socket>();
   const server = createServer((socket) => {

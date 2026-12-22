@@ -95,15 +95,13 @@ The agent below trades two venues: a Jupiter spot buy on a memecoin candidate, a
     """
 
     from prior.sdk import Prior
-    from prior.services.executions import append_execution
-    from prior.store import Store
 
     AGENT = "sol-momo"
     PRIOR_DB = "prior.db"
 
     prior = Prior.local(PRIOR_DB, agent_id=AGENT, strict=True)
-    store = Store(PRIOR_DB)  # execution attach; on a server, POST /cases/{id}/execution does the same
 
+    USDC_MINT = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"
     SOL_MINT = "So11111111111111111111111111111111111111112"
 
 
@@ -121,13 +119,29 @@ The agent below trades two venues: a Jupiter spot buy on a memecoin candidate, a
 
 
     def jupiter_buy(token: dict, usdc_amount: int):
-        """Your Jupiter leg: quote, sign, send. Returns (tx_sig, fill_price), or (None, None) until it is wired."""
-        return None, None  # GET https://api.jup.ag/swap/v1/quote, build the swap tx, sign, send
+        """Your Jupiter leg: quote, build, sign, send. Returns (tx_sig, fill_price)."""
+        import json
+        from urllib.request import urlopen
+
+        # 1. Quote: a plain GET, no key needed.
+        quote = json.load(urlopen(
+            "https://api.jup.ag/swap/v1/quote?"
+            f"inputMint={USDC_MINT}&outputMint={token['mint']}"
+            f"&amount={usdc_amount}&slippageBps=50", timeout=10
+        ))
+        # 2. Build + sign + send with your Solana wallet stack, e.g.:
+        #    swap_tx = jupiter.build_swap_transaction(quote, user)
+        #    sig = wallet.sign_and_send(swap_tx)
+        # 3. fill_price is USD per token from the confirmed fill, not the quote.
+        return None, None  # (tx_sig, fill_price) once the swap is wired
 
 
     def phoenix_open_long(size_usd: float, leverage: int):
-        """Your Phoenix leg: place the perp order. Returns (tx_sig, fill_price, fees_usd), or (None, None, None)."""
-        return None, None, None  # your Phoenix client: place order, return the fill
+        """Your Phoenix leg: place the perp order through your Phoenix client."""
+        # order = phoenix.place_order(market_id=PERP_MARKET, side="bid",
+        #                             size_usd=size_usd, leverage=leverage)
+        # fill = phoenix.confirm(order.id)
+        return None, None, None  # (tx_sig, fill_price, fees_usd) once wired
 
 
     def decide(facts: dict, mem) -> tuple[str, float]:
@@ -152,19 +166,14 @@ The agent below trades two venues: a Jupiter spot buy on a memecoin candidate, a
             synthetic=False,  # True while paper trading
         )
         if action != "skip" and tx_sig:
-            append_execution(
-                store,
-                case_id=case.id,
-                agent_id=AGENT,
-                body={
-                    "status": "filled",
-                    "tx_sig": tx_sig,
-                    "fill_price": fill_price,
-                    "filled_pct": 1.0,
-                    "fees_usd": 0.02,
-                    "recorded_by": "jupiter",
-                },
-                synthetic=False,
+            prior.cases.record_execution(
+                case.id,
+                status="filled",
+                tx_sig=tx_sig,
+                fill_price=fill_price,
+                filled_pct=1.0,
+                fees_usd=0.02,
+                recorded_by="jupiter",
             )
         return case
 
@@ -195,21 +204,23 @@ The agent below trades two venues: a Jupiter spot buy on a memecoin candidate, a
     }
 
     mem = prior.recall(instrument=perp, facts=perp_facts)
+    size = 0.5 if mem.decision_hint == "size_down" else 1.0
     if mem.decision_hint == "skip":
-        prior.record("skip", instrument=perp, facts=perp_facts, recall=mem,
-                     kind="perp", size_usd=100, reasoning="hint=skip", synthetic=False)
+        case = prior.record("skip", instrument=perp, facts=perp_facts, recall=mem,
+                            kind="perp", size_usd=100 * size, reasoning="hint=skip", synthetic=False)
     else:
-        tx_sig, fill_price, fees = phoenix_open_long(100, 3)
+        tx_sig, fill_price, fees = phoenix_open_long(100 * size, 3)
         case = prior.record("open_long", instrument=perp, facts=perp_facts, recall=mem,
-                            kind="perp", size_usd=100, reasoning=f"hint={mem.decision_hint}", synthetic=False)
+                            kind="perp", size_usd=100 * size, reasoning=f"hint={mem.decision_hint}", synthetic=False)
         if tx_sig:
-            append_execution(
-                store,
-                case_id=case.id,
-                agent_id=AGENT,
-                body={"status": "filled", "tx_sig": tx_sig, "fill_price": fill_price,
-                      "filled_pct": 1.0, "fees_usd": fees, "recorded_by": "phoenix"},
-                synthetic=False,
+            prior.cases.record_execution(
+                case.id,
+                status="filled",
+                tx_sig=tx_sig,
+                fill_price=fill_price,
+                filled_pct=1.0,
+                fees_usd=fees,
+                recorded_by="phoenix",
             )
         print("opened SOL-PERP long, case", case.id)
 
@@ -222,6 +233,7 @@ The agent below trades two venues: a Jupiter spot buy on a memecoin candidate, a
     - **Skips are recorded too.** A skip you don't record is a lesson Prior cannot learn from.
     - **`synthetic=False` for real trades, `True` for tests and paper runs.** The two never mix.
     - **`price_usd` and `sol_price_usd` in facts** let Prior settle the trade and measure it against just holding SOL.
+    - **The fill attaches with `prior.cases.record_execution`** — the same call the TypeScript SDK's `cases.recordExecution` makes against `POST /cases/{id}/execution`. Only a real `tx_sig` produces a `filled` row; a repeated signature returns the row already stored.
   </Tab>
 
   <Tab title="TypeScript">
@@ -252,19 +264,18 @@ The agent below trades two venues: a Jupiter spot buy on a memecoin candidate, a
 
     // Your swap: quote, build the transaction, sign with your wallet, send.
     // Only the execution fields come back — the signer never leaves this function.
+    // Until the swap is wired, report not_sent: a quote is not a fill.
     async function myJupiterSwap(input: { inputMint?: string; outputMint?: string; amount?: number | string }) {
       const quote = await fetch(
         `https://api.jup.ag/swap/v1/quote?inputMint=${input.inputMint}&outputMint=${input.outputMint}&amount=${input.amount}&slippageBps=50`,
       ).then((r) => r.json());
-      // const tx = await jupiter.buildSwapTransaction({ quote, userPublicKey });
-      // const signed = await wallet.signTransaction(tx);
-      // const sig = await connection.sendTransaction(signed);
+      // const swapTx = await jupiter.buildSwapTransaction({ quote, userPublicKey });
+      // const sig = await connection.sendTransaction(await wallet.signTransaction(swapTx));
+      // const fill = await confirmedFill(sig); // fillPrice is USD per token from the fill
       return {
-        status: "filled" as const,
-        txSig: null, // the real signature once the swap is wired
-        fillPrice: Number(quote.outAmount) / Number(quote.inAmount),
-        feesUsd: 0.02,
-        filledPct: 1,
+        status: "not_sent" as const,
+        // Once wired: status: "filled", txSig: sig, fillPrice: fill.priceUsd,
+        // feesUsd: fill.feesUsd, filledPct: 1, slippagePct: fill.slippagePct,
       };
     }
 
@@ -273,8 +284,9 @@ The agent below trades two venues: a Jupiter spot buy on a memecoin candidate, a
     const jupiterSwap = prior.adapters.jupiter.wrap(myJupiterSwap);
 
     async function phoenixOpenLong(sizeUsd: number, leverage: number) {
-      // Your Phoenix client: place the perp order, return the fill.
-      return { txSig: null as string | null, fillPrice: 238.1, feesUsd: 0.05 };
+      // Your Phoenix client: place the perp order, return the confirmed fill.
+      // return { txSig: order.signature, fillPrice: fill.priceUsd, feesUsd: fill.fees };
+      return { txSig: null as string | null, fillPrice: null as number | null, feesUsd: null as number | null };
     }
 
     function decide(facts: Record<string, unknown>, mem: RecallResult) {
@@ -293,9 +305,10 @@ The agent below trades two venues: a Jupiter spot buy on a memecoin candidate, a
 
     const mem = await prior.recall({ asOf: new Date(), instrument: token, facts });
     const { action, size } = decide(facts, mem);
+    let lastCaseId: string | undefined;
 
     if (action === "skip") {
-      await prior.record({
+      const skipped = await prior.record({
         action: "skip",
         instrument: token,
         facts,
@@ -305,6 +318,7 @@ The agent below trades two venues: a Jupiter spot buy on a memecoin candidate, a
         reasoning: `hint=${mem.decision_hint} rules=${mem.rules.map((r) => r.handle).join(",")}`,
         synthetic: false, // true while paper trading
       });
+      lastCaseId = skipped.id;
     } else {
       const receipt = await prior.record({
         action: "buy",
@@ -316,8 +330,9 @@ The agent below trades two venues: a Jupiter spot buy on a memecoin candidate, a
         reasoning: `hint=${mem.decision_hint}`,
         synthetic: false,
       });
-      // The wrapped swap records its own fill on the case.
-      await jupiterSwap({ caseId: receipt.id, inputMint: USDC_MINT, outputMint: token.mint, amount: 50_000_000 });
+      lastCaseId = receipt.id;
+      // The wrapped swap attaches its own execution to the case.
+      await jupiterSwap({ caseId: receipt.id, inputMint: USDC_MINT, outputMint: token.mint, amount: 50_000_000 * size });
       console.log("bought", token.symbol, "case", receipt.id, "hint", mem.decision_hint, jupiterSwap.lastRecording);
     }
 
@@ -332,23 +347,25 @@ The agent below trades two venues: a Jupiter spot buy on a memecoin candidate, a
     };
 
     const perpMem = await prior.recall({ asOf: new Date(), instrument: perp, facts: perpFacts });
+    const perpSize = perpMem.decision_hint === "size_down" ? 0.5 : 1;
     if (perpMem.decision_hint === "skip") {
-      await prior.record({
+      const skipped = await prior.record({
         action: "skip", instrument: perp, facts: perpFacts, recall: perpMem,
-        kind: "perp", sizeUsd: 100, reasoning: "hint=skip", synthetic: false,
+        kind: "perp", sizeUsd: 100 * perpSize, reasoning: "hint=skip", synthetic: false,
       });
+      lastCaseId = skipped.id;
     } else {
-      const fill = await phoenixOpenLong(100, 3);
+      const fill = await phoenixOpenLong(100 * perpSize, 3);
       const receipt = await prior.record({
         action: "open_long", instrument: perp, facts: perpFacts, recall: perpMem,
-        kind: "perp", sizeUsd: 100, reasoning: `hint=${perpMem.decision_hint}`, synthetic: false,
+        kind: "perp", sizeUsd: 100 * perpSize, reasoning: `hint=${perpMem.decision_hint}`, synthetic: false,
       });
+      lastCaseId = receipt.id;
       await prior.cases.recordExecution(receipt.id, {
-        status: "filled",
-        ...(fill.txSig ? { txSig: fill.txSig } : {}),
-        fillPrice: fill.fillPrice,
-        feesUsd: fill.feesUsd,
-        filledPct: 1,
+        status: fill.txSig ? "filled" : "not_sent",
+        ...(fill.txSig
+          ? { txSig: fill.txSig, fillPrice: fill.fillPrice ?? undefined, feesUsd: fill.feesUsd ?? undefined, filledPct: 1 }
+          : {}),
         recordedBy: "phoenix",
       });
       console.log("opened SOL-PERP long, case", receipt.id);
@@ -368,15 +385,21 @@ Every case carries a replay audit: rebuild the decision's cutoff, run recall aga
 
 <Tabs>
   <Tab title="Python">
+    `agent.py` closed its client, so reopen the same file for the audit:
+
     ```python
-    audit = prior.replay(case.id)
+    prior = Prior.local("prior.db", agent_id="sol-momo")
+    audit = prior.replay(case.id)  # `case` is the last decision agent.py recorded
     print("replay passed:", audit.passed, "| max_known_at:", audit.max_known_at)
+    prior.close()
     ```
   </Tab>
   <Tab title="TypeScript">
     ```ts
-    const audit = await prior.replay(receipt.id, new Date());
-    console.log("replay passed:", audit.passed, "| violations:", audit.violations);
+    if (lastCaseId) {
+      const audit = await prior.replay(lastCaseId, new Date());
+      console.log("replay passed:", audit.passed, "| violations:", audit.violations);
+    }
     ```
   </Tab>
 </Tabs>
@@ -435,6 +458,9 @@ replay passed: True | max_known_at: 2026-12-03 22:36:38+00:00
   </Accordion>
   <Accordion title="Secrets in facts">
     Never pass keys, seeds, mnemonics or keypairs. Both SDKs and the server refuse them before anything is written.
+  </Accordion>
+  <Accordion title="A record that comes back accepted: false">
+    With `strict` off, `record` never raises: a failed or still-queued write returns a receipt with `accepted: false` — read `receipt.error` (Python) or `receipt.error` on the `RecordedCase` (TypeScript) instead of assuming the case landed. With `strict=True` the same failure raises, which is why the snippets keep it on while you develop. Skips and fills attach the same way: a missing `tx_sig` means no execution row, not a placeholder fill.
   </Accordion>
 </AccordionGroup>
 

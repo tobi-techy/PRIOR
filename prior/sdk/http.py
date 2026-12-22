@@ -68,6 +68,17 @@ class HttpPort:
             timeout=self.recall_timeout_s,
         )
 
+    def record_execution(self, case_id: str, body: dict[str, Any]) -> dict[str, Any]:
+        payload = {
+            key: value for key, value in body.items() if key not in {"agent_id", "synthetic"}
+        }
+        return self._request(
+            "POST",
+            f"/cases/{quote(case_id, safe='')}/execution",
+            body=payload,
+            timeout=self._record_timeout_s,
+        )
+
     def replay(self, case_id: str) -> dict[str, Any]:
         return self._request(
             "POST",

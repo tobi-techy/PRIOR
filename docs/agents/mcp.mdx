@@ -46,7 +46,7 @@ Every executed tool call leaves one audit row under `/mcp/{tool}`. A refused or 
 
 `prior_recall`, `prior_list_cases` and `prior_get_rule` require `as_of`: a missing one is an error, so the agent cannot read past its own decision time. `prior_rules` defaults its cutoff to now. `prior_check` defaults its cutoff to `trade.snapshot.seen_at` and refuses a snapshot seen after `as_of`.
 
-Approving or rejecting a rule takes `admin`, the same gate the REST routes enforce: a `record`-only key can propose a rule but cannot promote it, so no agent can approve its own proposal.
+Approving or rejecting a rule takes `admin`, the same gate the REST routes enforce through their `decide` scope: a `record`-only key can propose a rule but cannot promote it, so no agent can approve its own proposal. A `guest` sandbox key may approve and reject rules in its own sandbox without holding `admin`, exactly as on REST.
 
 `prior_check` returns the decision, the size multiplier, the rules that fired, up to three similar cases, any warnings and the `case_id` it wrote. A warning names each fact whose `known_at` falls after the cutoff, because the check treated it as missing.
 
