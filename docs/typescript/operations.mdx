@@ -113,7 +113,7 @@ const days = await prior.usage.get({ asOf: new Date(), limit: 30 });
 const month = await prior.usage.summary(new Date());
 ```
 
-`get` returns `UsageRow` per day and key: `calls`, `errors`, `key_id`, `key_name`, `prefix`. `summary` returns the current period, the plan and `{ cases, calls_today, errors_today }`.
+`get` returns `UsageRow` per day and key: `calls`, `errors`, `key_id`, `key_name`, `prefix`. `summary` returns the current period, the plan with its `cases_per_month` and `calls_per_day` limits (`null` means unlimited), `used` (`cases`, `recalls`, `active_rules`, `calls_today`, `errors_today`) and `resets_at`.
 
 ## Adapters
 

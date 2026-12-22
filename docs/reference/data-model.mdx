@@ -64,6 +64,10 @@ The check-back runner fills `outcome.attribution` when a case settles and leaves
 | `execution_cost_pct` | Slippage between quote and fill, plus fees as a share of notional |
 | `intent_met` | Whether the priced path touched `intent.target_pct` before `intent.stop_pct`, inside the horizon the case meant. `null` when the case carried no intent or that window was never read |
 | `decision_quality` | `excess_return_pct / 100`, clamped to `-1` and `1`. Halved toward `0` when `intent_met` disagrees with the sign of the excess |
+| `refused_by` | For a skip, the layer that refused it, as `<kind>:<name>`: `rule:<handle>` for a memory rule or playbook, `screen:<name>` for a checklist threshold (`screen:thin_liquidity`, `screen:too_new`, `screen:missing_price`, `screen:prediction_price_band`), or `neighbour:loss` for the similar-case layer. `null` when no layer refused it |
+| `refusal_evidence` | What the refusing layer cited: for a rule, its version id and evidence case ids; for `neighbour:loss`, the losing similar-case ids; empty for a screen refusal |
+| `counterfactual_pct` | For a skip, `-benchmark_return_pct`: the return the skip avoided, the same number `excess_return_pct` reports. `null` for any other action or when the benchmark could not be priced |
+| `screen_margins` | For a screen refusal, one `"<threshold>"` → `[threshold, margin]` entry per threshold applied, in the fact's own units; the margin is negative when the case failed that threshold. Empty otherwise |
 | `luck_flag` | `good_decision_bad_outcome` when the intent was met but excess is negative, `bad_decision_good_outcome` when the intent was missed but excess is positive, `consistent` when they agree. `unclear` for a skip, when `intent_met` is `null`, or when excess is `null` or `0` |
 
 ### A skip's decision return is a counterfactual

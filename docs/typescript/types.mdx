@@ -352,7 +352,7 @@ interface Fill { qty: number; price: number; at: string }
 | Type | Fields |
 |---|---|
 | `UsageRow` | `id`, `day`, `key_id`, `key_name`, `prefix`, `calls`, `errors` |
-| `UsageSummary` | `period: { start, end }`, `plan: { id, name } \| null`, `used: { cases, calls_today, errors_today }` |
+| `UsageSummary` | `period: { start, end }`, `plan: { id, name, cases_per_month, calls_per_day } \| null` (`null` limits mean unlimited), `used: { cases, recalls, active_rules, calls_today, errors_today }`, `resets_at` |
 | `AdapterRow` | `id`, `name`, `status`, `last_status`, `last_sync`, `readings`, `failed` |
 | `MetricJson` | `{ value, previous, delta }`, all `number` |
 | `OverviewJson` | `as_of`, `window`, `metrics` (`trades_taken`, `trades_skipped`, `win_rate`, `losses_avoided_usd`), `daily_saved`, `memory_health`, `needs_input`, `changes`, `recent_decisions` |

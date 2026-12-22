@@ -2,7 +2,7 @@
 title: "REST API"
 description: "Run the Prior API on your own SQLite store, or call the hosted one at https://prior-api.fly.dev/v1, for record, recall, cases, rules, memory and keys with scoped test and live keys."
 icon: "globe"
-tag: "Self-hosted"
+tag: "Hosted"
 ---
 
 <Info>
@@ -27,7 +27,7 @@ To settle check-backs and distill rules while the server runs, start `python -m 
 
 Browsers can call the API only from the origins in `PRIOR_CONSOLE_ORIGIN`, a comma-separated list that defaults to `http://localhost:3000`.
 
-Point a client at it. Every route is mounted both with and without a `/v1` prefix; keep the prefix to match the hosted API:
+Point a client at it. Every route except `/livez` and `/mcp` is mounted both with and without a `/v1` prefix; keep the prefix to match the hosted API:
 
 <CodeGroup>
 ```python Python
@@ -106,7 +106,7 @@ A guest key lasts one hour and only sees its own sandbox. It holds `read`, `reca
 
 ## Basics
 
-- Every route works with and without the `/v1` prefix. `/cases` and `/v1/cases` are the same handler.
+- Every route except `/livez` and `/mcp` works with and without the `/v1` prefix. `/cases` and `/v1/cases` are the same handler.
 - Reads take `as_of`, an ISO-8601 time or a UTC date. When you leave it out, the server uses the current time.
 - A key sees one agent and one environment. `GET /cases` lists the cases recorded in the key's own `env`
   (`test` or `live`), so a test key never returns a live case of the same agent, and `total` counts what it shows.

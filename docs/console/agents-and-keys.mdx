@@ -21,7 +21,10 @@ icon: "key-round"
 import os
 from prior.sdk import Prior
 
-prior = Prior(api_key=os.environ["PRIOR_API_KEY"])
+prior = Prior(
+    api_key=os.environ["PRIOR_API_KEY"],
+    base_url="https://prior-api.fly.dev/v1",
+)
 ```
 
 <Info>

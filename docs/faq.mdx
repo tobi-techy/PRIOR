@@ -12,5 +12,5 @@ icon: "circle-help"
   <Accordion title="What does time-honest mean?">For any past decision you can prove which memory it used, and that all of it existed before the decision. Run `prior replay <case> --audit`.</Accordion>
   <Accordion title="Can a rule go live by itself?">No. Consolidation proposes. A person promotes, and any rule can be paused or revoked.</Accordion>
   <Accordion title="What if Prior is down?">Your agent keeps trading. `record` spills to disk and retries. `recall` returns an empty degraded result.</Accordion>
-  <Accordion title="Is there a hosted API?">Not yet. You can run the same API yourself with `python -m prior.api --db ./prior.db` and point `Prior(api_key=..., base_url=...)` at it. See the [REST API](/reference/api). Local mode needs no server.</Accordion>
+  <Accordion title="Is there a hosted API?">Yes, at `https://prior-api.fly.dev/v1`, with the console at `https://prior-console.omotadetobiloba.workers.dev`. You can also run the same API yourself with `python -m prior.api --db ./prior.db` and point `Prior(api_key=..., base_url=...)` at it. See the [REST API](/reference/api). Local mode needs no server.</Accordion>
 </AccordionGroup>

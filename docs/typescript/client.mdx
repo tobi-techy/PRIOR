@@ -41,7 +41,7 @@ const prior = new Prior({
 ```
 
 <Note>
-`baseUrl` is used verbatim: the client appends `/cases`, `/recall` and the rest. The server mounts every route both with and without `/v1`, so `http://127.0.0.1:8000` reaches the same handlers. Keep the prefix to match the hosted API and the other examples.
+`baseUrl` is used verbatim: the client appends `/cases`, `/recall` and the rest. The server mounts every route except `/livez` and `/mcp` both with and without `/v1`, so `http://127.0.0.1:8000` reaches the same handlers. Keep the prefix to match the hosted API and the other examples.
 </Note>
 
 ## Lifecycle
