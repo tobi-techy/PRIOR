@@ -80,6 +80,20 @@ class _Borrowed:
     def replay(self, case_id: str) -> LookaheadAudit:
         return replay_case(self._store, case_id)
 
+    def record_execution(self, case_id: str, *, agent_id: str, body: dict[str, Any]) -> dict[str, Any]:
+        from prior.api.routes.common import execution_out
+        from prior.services.executions import append_execution
+
+        record = self._store.decision_record(case_id)
+        execution, _ = append_execution(
+            self._store,
+            case_id=case_id,
+            agent_id=agent_id,
+            body=body,
+            synthetic=record.synthetic,
+        )
+        return execution_out(execution)
+
     def __getattr__(self, name: str) -> Any:
         return getattr(self._store, name)
 
@@ -101,6 +115,9 @@ class _Cases:
 
     def show(self, case_id: str, *, as_of: datetime | str | None = None) -> CaseView:
         return self._owner._client().cases.show(case_id, as_of=as_of)
+
+    def record_execution(self, case_id: str, **fields: Any) -> dict[str, Any]:
+        return self._owner._client().cases.record_execution(case_id, **fields)
 
 
 class PriorStore:
@@ -241,6 +258,20 @@ class PriorStore:
 
     def replay(self, case_id: str) -> LookaheadAudit:
         return audit_case(self._store, case_id)
+
+    def record_execution(self, case_id: str, *, agent_id: str, body: dict[str, Any]) -> dict[str, Any]:
+        from prior.api.routes.common import execution_out
+        from prior.services.executions import append_execution
+
+        record = self._store.decision_record(case_id)
+        execution, _ = append_execution(
+            self._store,
+            case_id=case_id,
+            agent_id=agent_id,
+            body=body,
+            synthetic=record.synthetic,
+        )
+        return execution_out(execution)
 
     def leak_test(self) -> LeakTestReport:
         return honesty_report(self._store)

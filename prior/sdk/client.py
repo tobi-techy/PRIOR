@@ -98,6 +98,19 @@ class Cases:
         payload = as_dict(self._client._port.get_case(case_id, query), what="get_case")
         return CaseView.model_validate(_case_fields(payload))
 
+    def record_execution(self, case_id: str, **fields: Any) -> dict[str, Any]:
+        """Append one execution version: status is required, the rest are optional fill fields."""
+        if not case_id:
+            raise PriorValidationError("case_id is required")
+        if not fields.get("status"):
+            raise PriorValidationError("status is required")
+        body = {key: value for key, value in fields.items() if value is not None}
+        if self._client.agent_id:
+            body["agent_id"] = self._client.agent_id
+        return as_dict(
+            self._client._port.record_execution(case_id, body), what="record_execution"
+        )
+
 
 class Prior:
     """Remote client, or a local client over the store port.

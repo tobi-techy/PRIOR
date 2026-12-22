@@ -814,7 +814,10 @@ function parseRecall(payload: Record<string, unknown>): RecallResult {
   return {
     trace_id: payload.trace_id,
     as_of: payload.as_of,
-    decision_hint: payload.decision_hint === "skip" || payload.decision_hint === "proceed" ? payload.decision_hint : null,
+    decision_hint:
+      payload.decision_hint === "skip" || payload.decision_hint === "size_down" || payload.decision_hint === "proceed"
+        ? payload.decision_hint
+        : null,
     rules: Array.isArray(payload.rules) ? (payload.rules as RuleView[]) : [],
     playbooks: Array.isArray(payload.playbooks) ? (payload.playbooks as RuleView[]) : [],
     similar_cases: Array.isArray(payload.similar_cases) ? payload.similar_cases : [],

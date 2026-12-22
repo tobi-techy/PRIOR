@@ -78,7 +78,7 @@ const receipt = await prior.record({
   instrument,
   facts,
   seenAt,
-  decidedAt: new Date().toISOString(),
+  decidedAt: asOf, // must equal the recall cutoff when recall is attached
   recordedAt: new Date().toISOString(),
   reasoning: `hint=${mem.decision_hint}`,
   recall: mem,

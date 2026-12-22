@@ -24,6 +24,9 @@ class MemoryPort(Protocol):
     def get_case(self, case_id: str, query: dict[str, Any]) -> dict[str, Any]:
         """Return one case. Include trace_id."""
 
+    def record_execution(self, case_id: str, body: dict[str, Any]) -> dict[str, Any]:
+        """Append one execution version. body is the REST execution payload plus agent_id."""
+
     def replay(self, case_id: str) -> dict[str, Any]:
         """Return the lookahead audit. replay_match and violations are required."""
 

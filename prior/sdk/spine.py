@@ -7,6 +7,7 @@ from typing import Any
 
 from prior.sdk.errors import PriorValidationError, SpineUnavailable
 from prior.sdk.models import new_id
+from prior.sdk.ports import as_dict
 from prior.sdk.time import format_utc, parse_cutoff, utc_now
 
 
@@ -107,6 +108,20 @@ class SpinePort:
                 _stamp_trace(dumped)
                 return dumped
         raise PriorValidationError("case not found")
+
+    def record_execution(self, case_id: str, body: dict[str, Any]) -> dict[str, Any]:
+        agent_id = body.get("agent_id")
+        if not agent_id:
+            raise PriorValidationError("agent_id is required")
+        payload = {
+            key: value
+            for key, value in body.items()
+            if key not in {"agent_id", "synthetic"} and value is not None
+        }
+        return as_dict(
+            self._spine.record_execution(case_id, agent_id=agent_id, body=payload),
+            what="record_execution",
+        )
 
     def replay(self, case_id: str) -> dict[str, Any]:
         from prior.api.routes.common import replay_payload

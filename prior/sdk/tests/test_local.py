@@ -89,6 +89,32 @@ class LocalStoreTests(unittest.TestCase):
             self.client.cases.list(as_of="not-a-time")
         self.assertIn("as_of", str(caught.exception))
 
+    def test_record_execution_attaches_a_fill_to_the_case(self) -> None:
+        receipt = self.client.record(
+            action="buy",
+            synthetic=True,
+            instrument=INSTRUMENT,
+            facts={"price_usd": 1.0, "sol_price_usd": 200.0},
+            seen_at=WHEN - timedelta(seconds=1),
+            decided_at=WHEN,
+            recorded_at=WHEN + timedelta(seconds=1),
+        )
+        self.assertTrue(receipt.accepted, receipt.error)
+        sig = "1" * 88
+        execution = self.client.cases.record_execution(
+            receipt.id, status="filled", tx_sig=sig, fill_price=1.5, fees_usd=0.01
+        )
+        self.assertEqual(execution["status"], "filled")
+        self.assertEqual(execution["version"], 1)
+        self.assertEqual(execution["case_id"], receipt.id)
+        again = self.client.cases.record_execution(receipt.id, status="filled", tx_sig=sig)
+        self.assertEqual(again["version"], 1)
+        pending = self.client.cases.record_execution(receipt.id, status="not_sent")
+        self.assertEqual(pending["status"], "not_sent")
+        self.assertEqual(pending["version"], 2)
+        with self.assertRaises(Exception):
+            self.client.cases.record_execution(receipt.id)
+
     def test_empty_leak_test_does_not_pass(self) -> None:
         report = self.client.leak_test()
         self.assertFalse(report.passed)

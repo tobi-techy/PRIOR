@@ -18,7 +18,7 @@ It advises. It never signs, never sends a trade and never invents a price or an 
 Both answer the same messages against the same store. Use the HTTP transport when several agents share one store. Use stdio when the store is a file on the same machine, where there is no key and no quota.
 
 <Warning>
-There is no hosted Prior URL to point at yet. The HTTP transport is mounted by the API you start yourself, at `http://127.0.0.1:8000/mcp` with the default flags, and it speaks plain HTTP with no TLS of its own.
+The hosted API mounts the same transport at `https://prior-api.fly.dev/mcp`. It speaks plain request/response JSON-RPC; put your `pr_` key in the `Authorization` header and never in the arguments.
 </Warning>
 
 ## The HTTP transport
@@ -41,10 +41,12 @@ Every executed tool call leaves one audit row under `/mcp/{tool}`. A refused or 
 | `prior_rules` | `read` | Rule versions one agent can see, paged | `agent_id` |
 | `prior_get_rule` | `read` | One rule's versions at `as_of`, and which one is current. `rule_id` takes a version ID, the logical rule ID or the handle | `agent_id`, `rule_id`, `as_of` |
 | `prior_propose_rule` | `record` | Append a proposed rule version. Never promotes it | `agent_id`, `handle`, `condition`, `effect`, `text`, `evidence`, `known_at`, `valid_from`, `synthetic` |
-| `prior_approve_rule` | `record` | Promote the newest proposed version to current, replacing the one it replaces | `agent_id`, `rule_id` |
-| `prior_reject_rule` | `record` | Revoke a proposed version so recall never uses it | `agent_id`, `rule_id` |
+| `prior_approve_rule` | `admin` | Promote the newest proposed version to current, replacing the one it replaces | `agent_id`, `rule_id` |
+| `prior_reject_rule` | `admin` | Revoke a proposed version so recall never uses it | `agent_id`, `rule_id` |
 
 `prior_recall`, `prior_list_cases` and `prior_get_rule` require `as_of`: a missing one is an error, so the agent cannot read past its own decision time. `prior_rules` defaults its cutoff to now. `prior_check` defaults its cutoff to `trade.snapshot.seen_at` and refuses a snapshot seen after `as_of`.
+
+Approving or rejecting a rule takes `admin`, the same gate the REST routes enforce through their `decide` scope: a `record`-only key can propose a rule but cannot promote it, so no agent can approve its own proposal. A `guest` sandbox key may approve and reject rules in its own sandbox without holding `admin`, exactly as on REST.
 
 `prior_check` returns the decision, the size multiplier, the rules that fired, up to three similar cases, any warnings and the `case_id` it wrote. A warning names each fact whose `known_at` falls after the cutoff, because the check treated it as missing.
 

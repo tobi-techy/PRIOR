@@ -51,7 +51,7 @@ export interface RuleView {
 export interface RecallResult {
   trace_id: string;
   as_of: string;
-  decision_hint: "skip" | "proceed" | null;
+  decision_hint: "skip" | "size_down" | "proceed" | null;
   rules: RuleView[];
   playbooks: RuleView[];
   similar_cases: unknown[];
@@ -325,8 +325,15 @@ export interface UsageRow {
 
 export interface UsageSummary {
   period: { start: string; end: string };
-  plan: { id: string; name: string } | null;
-  used: { cases: number; calls_today: number; errors_today: number };
+  plan: { id: string; name: string; cases_per_month: number | null; calls_per_day: number | null } | null;
+  used: {
+    cases: number;
+    recalls: number;
+    active_rules: number;
+    calls_today: number;
+    errors_today: number;
+  };
+  resets_at: string;
   [key: string]: unknown;
 }
 

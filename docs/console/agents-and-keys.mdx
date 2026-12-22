@@ -3,10 +3,6 @@ title: "Create an agent and get keys"
 description: "Agents work like workspaces. Each one has its own memory and its own test and live API keys with record, recall and read scopes."
 icon: "key-round"
 ---
-<Info>
-The console is designed and being wired to the store. These pages describe the screens as designed, so the steps may shift slightly before launch.
-</Info>
-
 <Frame caption="API keys per agent, with scopes, environment and last use.">
   <img src="/images/console-api-keys.jpg" alt="API keys per agent, with scopes, environment and last use." />
 </Frame>
@@ -25,7 +21,10 @@ The console is designed and being wired to the store. These pages describe the s
 import os
 from prior.sdk import Prior
 
-prior = Prior(api_key=os.environ["PRIOR_API_KEY"])
+prior = Prior(
+    api_key=os.environ["PRIOR_API_KEY"],
+    base_url="https://prior-api.fly.dev/v1",
+)
 ```
 
 <Info>

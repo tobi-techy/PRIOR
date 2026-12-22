@@ -37,7 +37,7 @@ The base URL follows the tier: `https://api.coingecko.com/api/v3` for `demo`, `h
 |---|---|
 | `GET /v1/cases/{id}` | The `market` block (price, liquidity, volume, pool age, and buys and sells where the read carried them) with per-value source and read time; `regime_tags`; the quote-gate warning when a quote drifted |
 | `GET /v1/checkbacks` | One reading per horizon, priced from the onchain price or a closed hourly bar, with `source` and the next retry |
-| `GET /v1/cases/{id}/replay` | The cutoff's view: visible objects, and CoinGecko-backed objects excluded as future |
+| `POST /v1/cases/{id}/replay` | The cutoff's view: visible objects, and CoinGecko-backed objects excluded as future |
 | `GET /v1/evals/published` | The five arms on held-out weeks, settled from CoinGecko history |
 | `GET /v1/usage/summary` | Recalls and active rules, including the regime ones |
 

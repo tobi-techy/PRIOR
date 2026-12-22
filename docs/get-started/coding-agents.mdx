@@ -29,7 +29,7 @@ Do not change trading logic beyond honouring decision_hint where I tell you to.
 ```
 
 <Note>
-When the hosted API ships, step 2 becomes `Prior(api_key=os.environ["PRIOR_API_KEY"])`. Nothing else changes.
+For the hosted API, step 2 becomes `Prior(api_key=os.environ["PRIOR_API_KEY"], base_url="https://prior-api.fly.dev/v1")`. Nothing else changes. Issue a key on the console's API keys screen, or with `python -m prior.cli keys create` on a store you run yourself.
 </Note>
 
 ## Give your agent the docs
