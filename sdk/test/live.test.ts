@@ -65,7 +65,12 @@ test("client against the FastAPI app", { skip: LIVE_SKIP }, async () => {
     });
     assert.equal(typeof recalled.trace_id, "string");
     assert.equal(recalled.degraded, false);
-    assert.equal(recalled.decision_hint === "skip" || recalled.decision_hint === "proceed", true);
+    assert.equal(
+      recalled.decision_hint === "skip" ||
+        recalled.decision_hint === "size_down" ||
+        recalled.decision_hint === "proceed",
+      true,
+    );
     assert.equal(Array.isArray(recalled.similar_cases), true);
     assert.equal(recalled.similar_cases.length, 0);
     const fixture = JSON.parse(await readFile(FIXTURE, "utf8")) as { response: Record<string, unknown> };

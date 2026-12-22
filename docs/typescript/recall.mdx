@@ -38,7 +38,7 @@ There is no `k`. The server route does not rank and truncate, so the client rais
 |---|---|---|
 | `trace_id` | `string` | The server trace for this recall, or `tr_client_...` when the client degraded |
 | `as_of` | `string` | The cutoff you asked for |
-| `decision_hint` | `"skip" \| "proceed" \| null` | The learned suggestion. `null` when memory has no opinion |
+| `decision_hint` | `"skip" \| "size_down" \| "proceed" \| null` | The learned suggestion. `null` when memory has no opinion |
 | `rules` | `RuleView[]` | Rules that matched these facts |
 | `playbooks` | `RuleView[]` | Playbooks that matched |
 | `similar_cases` | `unknown[]` | Earlier cases near the decision |
@@ -61,9 +61,12 @@ if (mem.degraded) {
 }
 
 let action = myStrategy(facts);
+let sizeUsd = 50;
 if (mem.decision_hint === "skip") {
   action = "skip";
   console.log("skipped on", mem.rules.map((rule) => rule.handle));
+} else if (mem.decision_hint === "size_down") {
+  sizeUsd = 25; // halve the size; the hint is advice, your strategy decides
 }
 ```
 

@@ -51,7 +51,7 @@ export interface RuleView {
 export interface RecallResult {
   trace_id: string;
   as_of: string;
-  decision_hint: "skip" | "proceed" | null;
+  decision_hint: "skip" | "size_down" | "proceed" | null;
   rules: RuleView[];
   playbooks: RuleView[];
   similar_cases: unknown[];

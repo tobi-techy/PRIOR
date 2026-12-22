@@ -1,315 +1,409 @@
 ---
 title: "Quickstart"
-description: "Install the Prior SDK, recall before a decision, record it, teach Prior one rule, and prove with a replay audit that it only used what was known at the time."
+description: "Build a trading agent that remembers: recall before every Jupiter swap and Phoenix perp, record after, attach the fill, and prove the decision only used the past. Python or TypeScript."
 icon: "circle-play"
 ---
 
-By the end of this page you will:
+By the end of this page you will have `agent.py` or `agent.ts`: a trading agent that
 
-1. **Install the SDK** and open a client
-2. **Recall** what your agent knows before a decision
-3. **Record** the decision, skips included
-4. **Teach Prior one rule** and watch the same decision flip to `skip`
-5. **Rewind** memory to a past moment and **prove** nothing leaked
-6. **Drop it into your agent loop**
-
-One agent ID for everything. One file on disk. About five minutes.
+1. **Recalls** Prior memory before every decision
+2. **Trades** spot through Jupiter and perps through Phoenix
+3. **Records** every decision, skips included, with the fill attached
+4. **Proves** the decision only used what was known at the time
 
 <Note>
-Local mode works today and needs no server or key. The `Prior(api_key=...)` client talks to an API server you run yourself. Every snippet on this page uses local mode and was run against `main`.
+The Python tab runs in local mode: one SQLite file, no server, no key. The TypeScript tab talks to the hosted API or your own `python -m prior.api` server. The agent code is the same loop in both.
 </Note>
 
-## Install the SDK
-
-Prior needs Python 3.11 or newer. Install `prior-sdk` from PyPI:
-
-```bash
-python -m venv .venv && source .venv/bin/activate
-pip install prior-sdk
-```
-
-That puts `prior` and the `prior-mcp` server on your path. The import package is still `prior`. The TypeScript client is `prior-sdk` on npm (`npm install prior-sdk`). It talks to an API server and does not open a store of its own. See the [TypeScript SDK](/typescript/index).
-
-To work on Prior itself, clone `https://github.com/tobi-techy/prior` and run `pip install -e .` instead.
-
-## Open a client
+## 1. Install
 
 <Tabs>
-  <Tab title="Local (works today)">
+  <Tab title="Python">
+    Prior needs Python 3.11 or newer:
+
+    ```bash
+    python -m venv .venv && source .venv/bin/activate
+    pip install prior-sdk
+    ```
+
+    That puts `prior` and the `prior-mcp` server on your path. The import package is `prior`.
+  </Tab>
+  <Tab title="TypeScript">
+    Node 18 or newer, in an ESM project:
+
+    ```bash
+    npm install prior-sdk
+    ```
+
+    The package is ESM only and ships its own types. There is no local mode: the client talks to a Prior API server.
+  </Tab>
+</Tabs>
+
+## 2. Open a client
+
+<Tabs>
+  <Tab title="Python — local mode">
+    Everything lives in one SQLite file. `strict=True` raises errors while you develop; leave it off so Prior never blocks your trading loop.
+
     ```python
     from prior.sdk import Prior
 
-    prior = Prior.local("prior.db", agent_id="launch-scout", strict=True)
+    prior = Prior.local("prior.db", agent_id="sol-momo", strict=True)
     ```
-    Everything lives in one SQLite file. `strict=True` raises errors while you develop. Leave it off in production so Prior never blocks your trading loop.
   </Tab>
-  <Tab title="API key (your own server)">
-    Start the API from the same package and point the client at it:
+  <Tab title="TypeScript — API server">
+    Start the API from the same package, or use the hosted one at `https://prior-api.fly.dev/v1`:
+
     ```bash
     python -m prior.api --db ./prior.db --host 127.0.0.1 --port 8000
     ```
-    ```python
-    import os
-    from datetime import datetime, timezone
-    from prior.store.sqlite import Store
 
-    store = Store("./prior.db")
-    key, token = store.issue_key(
-        name="admin",
-        env="test",
-        scopes=("admin",),
-        agent_id="launch-scout",
-        synthetic=True,
-        now=datetime.now(timezone.utc),
-    )
-    print(token)
-    ```
-    ```python
-    import os
-    from prior.sdk import Prior
+    Issue a key on the store the server reads (the token prints once):
 
-    prior = Prior(
-        api_key=os.environ["PRIOR_API_KEY"],
-        base_url="http://127.0.0.1:8000/v1",
-        agent_id="launch-scout",
-    )
+    ```bash
+    python -m prior.cli keys create --db ./prior.db --agent sol-momo --name agent --scopes record,recall,read
     ```
-    Keys look like `pr_test_...` or `pr_live_...` and carry `read`, `recall`, `record` or `admin` scopes. The store returns a token once, at issue time: keep it. `base_url` defaults to `https://api.prior.dev/v1`, a host that does not resolve, so pass the hosted API (`https://prior-api.fly.dev/v1`) or your own. Keys are issued and revoked on the console's API keys screen against the hosted API; `POST /keys` with an admin key issues them on a store you run yourself, with any of the scopes that key holds.
+
+    ```ts
+    import { Prior } from "prior-sdk";
+
+    const prior = new Prior({
+      apiKey: process.env.PRIOR_API_KEY ?? "",
+      baseUrl: "http://127.0.0.1:8000/v1",
+    });
+    ```
   </Tab>
 </Tabs>
 
 <Warning>
-Import from `prior.sdk`. `from prior import Prior` gives you the low-level store, not the client.
+Import from `prior.sdk`. `from prior import Prior` gives you the low-level store facade, not the spec client. In TypeScript there is only `import { Prior } from "prior-sdk"`.
 </Warning>
 
-## 1. Recall before you decide
+## 3. The agent
 
-Describe the token and the facts your agent is deciding on. Then ask Prior what it knows, as of right now.
+The loop is four calls wrapped around your own trading code: **recall** before the decision, your strategy and venue calls in the middle, **record** after — with the fill attached when there is one. Prior never signs, never trades and never blocks: a degraded recall is an empty result you carry on from, and a failed record is a receipt, not an exception.
 
-```python quickstart.py
-from prior.sdk import Prior
+The agent below trades two venues: a Jupiter spot buy on a memecoin candidate, and a Phoenix SOL perp. `decide` is where your strategy lives; the `hint` from memory is one input to it.
 
-prior = Prior.local("prior.db", agent_id="launch-scout", strict=True)
+<Tabs>
+  <Tab title="Python">
+    ```python agent.py
+    """A small Solana trading agent with Prior memory.
 
-token = {
-    "mint": "MoodEng1111111111111111111111111111111111111",
-    "symbol": "MOODENG",
-    "venue": "jupiter",
-}
-facts = {
-    "price_usd": 0.0412,
-    "sol_price_usd": 238.10,
-    "top10_holders_pct": 41.2,
-    "liquidity_usd": 412_000,
-    "pool_age_min": 38,
-}
+    Spot legs go through Jupiter, perp legs through Phoenix.
+    Prior wraps both: recall before, record after, fill attached.
+    """
 
-mem = prior.recall(instrument=token, facts=facts)
-print("hint:", mem.decision_hint, "| rules:", [r.handle for r in mem.rules])
-```
+    from prior.sdk import Prior
+    from prior.services.executions import append_execution
+    from prior.store import Store
 
-Memory is empty, so the hint is `proceed`.
+    AGENT = "sol-momo"
+    PRIOR_DB = "prior.db"
 
-<Tip>
-Put `price_usd` and `sol_price_usd` in facts. Prior uses them later to settle the trade and to measure it against just holding SOL.
-</Tip>
+    prior = Prior.local(PRIOR_DB, agent_id=AGENT, strict=True)
+    store = Store(PRIOR_DB)  # execution attach; on a server, POST /cases/{id}/execution does the same
 
-## 2. Record the decision
+    SOL_MINT = "So11111111111111111111111111111111111111112"
 
-Your own logic decides. Prior only advises. Record what the agent did, even when it did nothing.
 
-```python quickstart.py
-action = "skip" if mem.decision_hint == "skip" else "buy"
+    def market_facts(mint: str) -> dict:
+        """Your market read: plain numbers and strings, never keys or keypairs."""
+        return {
+            "price_usd": 0.0412,
+            "sol_price_usd": 238.10,
+            "liquidity_usd": 412_000,
+            "volume_usd": 1_900_000,
+            "market_cap_usd": 41_000_000,
+            "top10_holders_pct": 24.2,
+            "pool_age_min": 38,
+        }
 
-case = prior.record(
-    action,
-    instrument=token,
-    facts=facts,
-    recall=mem,
-    kind="spot",
-    size_usd=50,
-    reasoning="Fresh pool, deep liquidity, small size.",
-    synthetic=True,
-)
-print("case:", case.id, "| accepted:", case.accepted)
-```
 
-`synthetic=True` marks test data so it never mixes with real results. Use `False` for real decisions.
+    def jupiter_buy(token: dict, usdc_amount: int):
+        """Your Jupiter leg: quote, sign, send. Returns (tx_sig, fill_price), or (None, None) until it is wired."""
+        return None, None  # GET https://api.jup.ag/swap/v1/quote, build the swap tx, sign, send
 
-No timestamps needed: because you passed `recall=mem`, `seen_at` and `decided_at` default to that recall's cutoff, so the case is dated to the moment memory was read. If you do pass `decided_at`, it must equal the cutoff; a case whose decision time disagrees with the recall it carries is refused with `400 invalid_request` on `decided_at`.
 
-## 3. Prove it only used the past
+    def phoenix_open_long(size_usd: float, leverage: int):
+        """Your Phoenix leg: place the perp order. Returns (tx_sig, fill_price, fees_usd), or (None, None, None)."""
+        return None, None, None  # your Phoenix client: place order, return the fill
 
-```python quickstart.py
-audit = prior.replay(case.id)
-print("replay passed:", audit.passed, "| max_known_at:", audit.max_known_at)
-prior.close()
-```
 
-Run it:
+    def decide(facts: dict, mem) -> tuple[str, float]:
+        """Your strategy. The hint is advice, not an order."""
+        size = 0.5 if mem.decision_hint == "size_down" else 1.0
+        if mem.decision_hint == "skip":
+            return "skip", size
+        if facts["liquidity_usd"] < 100_000 or facts["top10_holders_pct"] > 30:
+            return "skip", size
+        return "buy", size
 
-```bash
-python quickstart.py
-```
+
+    def record_spot(token: dict, facts: dict, mem, action: str, size_usd: float, tx_sig=None, fill_price=None):
+        case = prior.record(
+            action,
+            instrument=token,
+            facts=facts,
+            recall=mem,
+            kind="spot",
+            size_usd=size_usd,
+            reasoning=f"hint={mem.decision_hint} rules={[r.handle for r in mem.rules]}",
+            synthetic=False,  # True while paper trading
+        )
+        if action != "skip" and tx_sig:
+            append_execution(
+                store,
+                case_id=case.id,
+                agent_id=AGENT,
+                body={
+                    "status": "filled",
+                    "tx_sig": tx_sig,
+                    "fill_price": fill_price,
+                    "filled_pct": 1.0,
+                    "fees_usd": 0.02,
+                    "recorded_by": "jupiter",
+                },
+                synthetic=False,
+            )
+        return case
+
+
+    # --- one spot decision on Jupiter ---
+    token = {"mint": "MoodEng1111111111111111111111111111111111111", "symbol": "MOODENG", "venue": "jupiter"}
+    facts = market_facts(token["mint"])
+
+    mem = prior.recall(instrument=token, facts=facts)   # what do I know, as of now?
+    action, size = decide(facts, mem)
+
+    if action == "skip":
+        case = record_spot(token, facts, mem, "skip", 50 * size)
+    else:
+        tx_sig, fill_price = jupiter_buy(token, int(50 * size * 1_000_000))  # USDC has 6 decimals
+        case = record_spot(token, facts, mem, "buy", 50 * size, tx_sig, fill_price)
+        print("bought", token["symbol"], "case", case.id, "hint", mem.decision_hint)
+
+
+    # --- one perp decision on Phoenix ---
+    perp = {"mint": SOL_MINT, "symbol": "SOL-PERP", "venue": "phoenix", "market_id": "<phoenix market index>"}
+    perp_facts = {
+        "price_usd": 238.10,
+        "mark_price": 238.10,
+        "funding_rate": 0.0001,
+        "open_interest": 1_200_000,
+        "sol_price_usd": 238.10,
+    }
+
+    mem = prior.recall(instrument=perp, facts=perp_facts)
+    if mem.decision_hint == "skip":
+        prior.record("skip", instrument=perp, facts=perp_facts, recall=mem,
+                     kind="perp", size_usd=100, reasoning="hint=skip", synthetic=False)
+    else:
+        tx_sig, fill_price, fees = phoenix_open_long(100, 3)
+        case = prior.record("open_long", instrument=perp, facts=perp_facts, recall=mem,
+                            kind="perp", size_usd=100, reasoning=f"hint={mem.decision_hint}", synthetic=False)
+        if tx_sig:
+            append_execution(
+                store,
+                case_id=case.id,
+                agent_id=AGENT,
+                body={"status": "filled", "tx_sig": tx_sig, "fill_price": fill_price,
+                      "filled_pct": 1.0, "fees_usd": fees, "recorded_by": "phoenix"},
+                synthetic=False,
+            )
+        print("opened SOL-PERP long, case", case.id)
+
+    prior.close()
+    ```
+
+    A few things to notice:
+
+    - **No timestamps.** Because `recall=mem` is attached, `seen_at` and `decided_at` default to the recall cutoff, so the case is dated to the moment memory was read.
+    - **Skips are recorded too.** A skip you don't record is a lesson Prior cannot learn from.
+    - **`synthetic=False` for real trades, `True` for tests and paper runs.** The two never mix.
+    - **`price_usd` and `sol_price_usd` in facts** let Prior settle the trade and measure it against just holding SOL.
+  </Tab>
+
+  <Tab title="TypeScript">
+    ```ts agent.ts
+    import { Prior, type RecallResult } from "prior-sdk";
+
+    const USDC_MINT = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
+
+    const prior = new Prior({
+      apiKey: process.env.PRIOR_API_KEY ?? "",
+      baseUrl: "http://127.0.0.1:8000/v1", // or https://prior-api.fly.dev/v1
+    });
+
+    const SOL_MINT = "So11111111111111111111111111111111111111112";
+
+    function marketFacts(mint: string) {
+      // Your market read: plain numbers and strings, never keys or keypairs.
+      return {
+        price_usd: 0.0412,
+        sol_price_usd: 238.1,
+        liquidity_usd: 412_000,
+        volume_usd: 1_900_000,
+        market_cap_usd: 41_000_000,
+        top10_holders_pct: 24.2,
+        pool_age_min: 38,
+      };
+    }
+
+    // Your swap: quote, build the transaction, sign with your wallet, send.
+    // Only the execution fields come back — the signer never leaves this function.
+    async function myJupiterSwap(input: { inputMint?: string; outputMint?: string; amount?: number | string }) {
+      const quote = await fetch(
+        `https://api.jup.ag/swap/v1/quote?inputMint=${input.inputMint}&outputMint=${input.outputMint}&amount=${input.amount}&slippageBps=50`,
+      ).then((r) => r.json());
+      // const tx = await jupiter.buildSwapTransaction({ quote, userPublicKey });
+      // const signed = await wallet.signTransaction(tx);
+      // const sig = await connection.sendTransaction(signed);
+      return {
+        status: "filled" as const,
+        txSig: null, // the real signature once the swap is wired
+        fillPrice: Number(quote.outAmount) / Number(quote.inAmount),
+        feesUsd: 0.02,
+        filledPct: 1,
+      };
+    }
+
+    // The adapter wraps your function: it calls it, reads the fill fields it
+    // returned, and attaches them to the case named by input.caseId.
+    const jupiterSwap = prior.adapters.jupiter.wrap(myJupiterSwap);
+
+    async function phoenixOpenLong(sizeUsd: number, leverage: number) {
+      // Your Phoenix client: place the perp order, return the fill.
+      return { txSig: null as string | null, fillPrice: 238.1, feesUsd: 0.05 };
+    }
+
+    function decide(facts: Record<string, unknown>, mem: RecallResult) {
+      // Your strategy. The hint is advice, not an order.
+      const size = mem.decision_hint === "size_down" ? 0.5 : 1;
+      if (mem.decision_hint === "skip") return { action: "skip" as const, size };
+      if ((facts.liquidity_usd as number) < 100_000 || (facts.top10_holders_pct as number) > 30) {
+        return { action: "skip" as const, size };
+      }
+      return { action: "buy" as const, size };
+    }
+
+    // --- one spot decision on Jupiter ---
+    const token = { mint: "MoodEng1111111111111111111111111111111111111", symbol: "MOODENG", venue: "jupiter" };
+    const facts = marketFacts(token.mint);
+
+    const mem = await prior.recall({ asOf: new Date(), instrument: token, facts });
+    const { action, size } = decide(facts, mem);
+
+    if (action === "skip") {
+      await prior.record({
+        action: "skip",
+        instrument: token,
+        facts,
+        recall: mem,
+        kind: "spot",
+        sizeUsd: 50 * size,
+        reasoning: `hint=${mem.decision_hint} rules=${mem.rules.map((r) => r.handle).join(",")}`,
+        synthetic: false, // true while paper trading
+      });
+    } else {
+      const receipt = await prior.record({
+        action: "buy",
+        instrument: token,
+        facts,
+        recall: mem,
+        kind: "spot",
+        sizeUsd: 50 * size,
+        reasoning: `hint=${mem.decision_hint}`,
+        synthetic: false,
+      });
+      // The wrapped swap records its own fill on the case.
+      await jupiterSwap({ caseId: receipt.id, inputMint: USDC_MINT, outputMint: token.mint, amount: 50_000_000 });
+      console.log("bought", token.symbol, "case", receipt.id, "hint", mem.decision_hint, jupiterSwap.lastRecording);
+    }
+
+    // --- one perp decision on Phoenix ---
+    const perp = { mint: SOL_MINT, symbol: "SOL-PERP", venue: "phoenix", market_id: "<phoenix market index>" };
+    const perpFacts = {
+      price_usd: 238.1,
+      mark_price: 238.1,
+      funding_rate: 0.0001,
+      open_interest: 1_200_000,
+      sol_price_usd: 238.1,
+    };
+
+    const perpMem = await prior.recall({ asOf: new Date(), instrument: perp, facts: perpFacts });
+    if (perpMem.decision_hint === "skip") {
+      await prior.record({
+        action: "skip", instrument: perp, facts: perpFacts, recall: perpMem,
+        kind: "perp", sizeUsd: 100, reasoning: "hint=skip", synthetic: false,
+      });
+    } else {
+      const fill = await phoenixOpenLong(100, 3);
+      const receipt = await prior.record({
+        action: "open_long", instrument: perp, facts: perpFacts, recall: perpMem,
+        kind: "perp", sizeUsd: 100, reasoning: `hint=${perpMem.decision_hint}`, synthetic: false,
+      });
+      await prior.cases.recordExecution(receipt.id, {
+        status: "filled",
+        ...(fill.txSig ? { txSig: fill.txSig } : {}),
+        fillPrice: fill.fillPrice,
+        feesUsd: fill.feesUsd,
+        filledPct: 1,
+        recordedBy: "phoenix",
+      });
+      console.log("opened SOL-PERP long, case", receipt.id);
+    }
+
+    await prior.flush();
+    prior.close();
+    ```
+
+    The same rules apply: pass the same `facts` to `recall` and `record`, record skips, and `synthetic: false` only for real decisions. With `recall` attached, `seenAt` and `decidedAt` default to the recall cutoff and `recordedAt` defaults to now — the case cannot claim it knew more than it did.
+  </Tab>
+</Tabs>
+
+## 4. Prove it only used the past
+
+Every case carries a replay audit: rebuild the decision's cutoff, run recall again, and check that nothing it touched was known later.
+
+<Tabs>
+  <Tab title="Python">
+    ```python
+    audit = prior.replay(case.id)
+    print("replay passed:", audit.passed, "| max_known_at:", audit.max_known_at)
+    ```
+  </Tab>
+  <Tab title="TypeScript">
+    ```ts
+    const audit = await prior.replay(receipt.id, new Date());
+    console.log("replay passed:", audit.passed, "| violations:", audit.violations);
+    ```
+  </Tab>
+</Tabs>
 
 ```text Output
-hint: proceed | rules: []
-case: case_69bffc85... | accepted: True
 replay passed: True | max_known_at: 2026-12-03 22:36:38+00:00
 ```
 
-The replay rebuilt memory at the decision's cutoff and checked that nothing it touched was known later. That's the proof your backtests and live results are honest.
+`replay` always audits at the case's own `decided_at`, whatever cutoff you pass. Run it in CI: `python -m prior.cli replay <case_id> --audit` exits `1` on a fail.
 
-## 4. Teach Prior one rule
+## 5. Look at it from the shell
 
-In production, rules come from check-backs and consolidation, and you approve them in the console. Here you'll write one by hand so you can see the loop close.
-
-The story: two days ago the agent bought a token with concentrated holders. It lost 48%. Yesterday that loss became rule R-14.
-
-```python teach.py
-from datetime import datetime, timedelta, timezone
-
-import prior as store
-from prior import Outcome, RuleVersion
-from prior.core.models import RuleEffect
-from prior.sdk import Prior
-
-now = datetime.now(timezone.utc)
-two_days_ago, yesterday = now - timedelta(days=2), now - timedelta(days=1)
-
-# A buy from two days ago
-sdk = Prior.local("prior.db", agent_id="launch-scout", strict=True)
-old = sdk.record(
-    "buy",
-    instrument={"mint": "Old1111111111111111111111111111111111111111", "symbol": "OLDCOIN", "venue": "jupiter"},
-    facts={"price_usd": 0.02, "top10_holders_pct": 55},
-    kind="spot",
-    size_usd=50,
-    seen_at=two_days_ago,
-    decided_at=two_days_ago,
-    synthetic=True,
-)
-sdk.close()
-
-# It settled as a loss, and the loss became a rule
-mem = store.Prior.local("prior.db")
-mem.record_outcome(Outcome(
-    case_id=old.id, version=1, label="loss", pnl_pct=-48.0,
-    settled_at=yesterday, known_at=yesterday, synthetic=True,
-))
-mem.record_rule(RuleVersion(
-    id="rv_r14_v1", rule_id="R-14", handle="R-14", agent_id="launch-scout",
-    text="Skip when top-10 holders own more than 30%.",
-    condition={"all": [{"fact": "top10_holders_pct", "op": ">", "value": 30}]},
-    effect=RuleEffect(type="skip"),
-    evidence=(old.id,),
-    valid_from=yesterday, known_at=yesterday, synthetic=True,
-))
-mem.close()
-print("taught R-14 from", old.id)
-```
-
-Run it, then run the quickstart again:
-
-```bash
-python teach.py && python quickstart.py
-```
-
-```text Output
-taught R-14 from case_fe0dc768...
-hint: skip | rules: ['R-14']
-case: case_ad4d8db2... | accepted: True
-replay passed: True | max_known_at: 2026-12-03 22:36:49+00:00
-```
-
-Same token, same facts. This time R-14 matches and the agent skips. The replay still passes, because R-14 was known a day before this decision.
-
-## 5. Rewind memory
-
-Ask the same question as it would have been answered three days ago, before R-14 existed.
-
-```python rewind.py
-from datetime import datetime, timedelta, timezone
-from prior.sdk import Prior
-
-prior = Prior.local("prior.db", agent_id="launch-scout")
-three_days_ago = datetime.now(timezone.utc) - timedelta(days=3)
-
-mem = prior.recall(
-    instrument={"mint": "MoodEng1111111111111111111111111111111111111", "symbol": "MOODENG", "venue": "jupiter"},
-    facts={"top10_holders_pct": 41.2},
-    as_of=three_days_ago,
-)
-print("hint as of 3 days ago:", mem.decision_hint)
-prior.close()
-```
-
-```text Output
-hint as of 3 days ago: proceed
-```
-
-Every read takes `as_of`. That's how backtests stay honest: a decision on 1 December only ever sees what Prior knew on 1 December.
-
-## 6. Put it in your agent loop
-
-The pattern is the same wherever your agent runs: **recall** before, decide with your own logic, **record** after.
-
-```python agent.py
-from prior.sdk import Prior
-
-prior = Prior.local("prior.db", agent_id="launch-scout")
-
-
-def scan():
-    """Your scanner. Returns tokens with the facts you decide on."""
-    return [
-        ({"mint": "MoodEng1111111111111111111111111111111111111", "symbol": "MOODENG", "venue": "jupiter"},
-         {"price_usd": 0.0412, "sol_price_usd": 238.10, "top10_holders_pct": 41.2, "liquidity_usd": 412_000}),
-        ({"mint": "Wif11111111111111111111111111111111111111111", "symbol": "WIF", "venue": "jupiter"},
-         {"price_usd": 1.92, "sol_price_usd": 238.10, "top10_holders_pct": 18.0, "liquidity_usd": 2_300_000}),
-    ]
-
-
-def my_strategy(facts):
-    """Your own logic. Prior never replaces it."""
-    return "buy" if facts["liquidity_usd"] > 250_000 else "skip"
-
-
-for token, facts in scan():
-    mem = prior.recall(instrument=token, facts=facts)          # what do I know, as of now?
-    action = my_strategy(facts)
-    if mem.decision_hint == "skip":                            # honour what memory learned
-        action = "skip"
-    # place the trade with your own keys here
-    prior.record(action, instrument=token, facts=facts, recall=mem,
-                 kind="spot", size_usd=50,
-                 reasoning=f"hint={mem.decision_hint} rules={[r.handle for r in mem.rules]}",
-                 synthetic=True)
-    print(token["symbol"], action, [r.handle for r in mem.rules])
-
-prior.close()
-```
-
-```text Output
-MOODENG skip ['R-14']
-WIF buy []
-```
-
-### Look at it from the shell
-
-```bash
-export PRIOR_DB=./prior.db PRIOR_AGENT_ID=launch-scout
-python -m prior.cli cases list
-python -m prior.cli leak-test
-```
-
-```text Output
-case_fe0dc768...   buy    OLDCOIN   2026-12-01T22:36   loss
-case_ad4d8db2...   skip   MOODENG   2026-12-03T22:36   -
-case_7689e6db...   buy    WIF       2026-12-03T22:38   -
-passed            true
-violations        0
-```
+<Tabs>
+  <Tab title="Python (local)">
+    ```bash
+    export PRIOR_DB=./prior.db PRIOR_AGENT_ID=sol-momo
+    python -m prior.cli cases list
+    python -m prior.cli leak-test
+    ```
+  </Tab>
+  <Tab title="TypeScript (API)">
+    ```bash
+    curl -s http://127.0.0.1:8000/v1/cases \
+      -H "Authorization: Bearer $PRIOR_API_KEY" | jq .items
+    ```
+  </Tab>
+</Tabs>
 
 ## Mental model
 
@@ -317,8 +411,8 @@ violations        0
   BEFORE                        AFTER                         LATER
   ──────                        ─────                         ─────
   recall(facts, as_of)    →     record(action, facts)   →     check back at 1h, 6h, 24h, 7d
-     │                             │                              │
-     ▼                             ▼                              ▼
+     │                        + attach the fill                 │
+     ▼                             │                            ▼
   hint + rules              a Case (skips too)              outcome vs SOL
      ▲                                                            │
      └──────────── rules you approve  ◄──── consolidation ◄───────┘
@@ -328,26 +422,29 @@ violations        0
 
 <AccordionGroup>
   <Accordion title="Leaving out synthetic">
-    Local mode requires it. Use `True` for test data and `False` for real trades, so the two never mix.
+    Local mode requires it. Use `True` for test data and paper trading, `False` for real trades, so the two never mix.
   </Accordion>
-  <Accordion title="Backdating decided_at but not seen_at">
-    `seen_at` defaults to now and must be at or before `decided_at`. When you record a past decision, pass both.
-  </Accordion>
-  <Accordion title="Not checking accepted">
-    `record` never raises by default, so it can't crash your loop. If `case.accepted` is `False`, read `case.error`, or pass `strict=True` while you develop.
+  <Accordion title="Blocking the trade on Prior">
+    `recall` already degrades to an empty result on timeout and `record` never raises unless `strict=True`. Don't add retries or sleeps around them.
   </Accordion>
   <Accordion title="Different facts in recall and record">
-    Pass the same `facts` dict to both. Replay compares them, and rules match on them.
+    Pass the same `facts` dict to both. Rules match on them and replay compares them.
+  </Accordion>
+  <Accordion title="Not recording skips">
+    A skip is a decision with an outcome. Skips that went on to 5x become `runner_missed` lessons; skips you never wrote down teach nothing.
+  </Accordion>
+  <Accordion title="Secrets in facts">
+    Never pass keys, seeds, mnemonics or keypairs. Both SDKs and the server refuse them before anything is written.
   </Accordion>
 </AccordionGroup>
 
 ## Where next
 
 <CardGroup cols={3}>
-  <Card title="SDK reference" icon="pen-line" href="/reference/sdk">Every call, option and return type.</Card>
-  <Card title="The API" icon="search" href="/reference/api">The same store over HTTP, with keys and scopes.</Card>
+  <Card title="SDK reference" icon="pen-line" href="/reference/sdk">Every Python call, option and return type.</Card>
+  <Card title="TypeScript SDK" icon="braces" href="/typescript/index">The same loop in Node, plus the Jupiter adapter.</Card>
+  <Card title="The API" icon="globe" href="/reference/api">Every route, key scope and filter.</Card>
   <Card title="Two clocks and as-of" icon="clock" href="/concepts/as-of">Why the replay passed.</Card>
   <Card title="Check-backs" icon="timer" href="/concepts/check-backs">How trades settle on their own.</Card>
   <Card title="How rules are learned" icon="git-branch" href="/concepts/learning">From losses to approved rules.</Card>
-  <Card title="Set up with a coding agent" icon="sparkles" href="/get-started/coding-agents">One prompt, wired in.</Card>
 </CardGroup>

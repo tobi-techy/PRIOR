@@ -138,9 +138,10 @@ assert prior.replay(case.id).passed
 
 ```bash CLI
 export PRIOR_DB=./prior.db PRIOR_AGENT_ID=launch-scout
+echo '{"top10_holders_pct": 41}' > facts.json
 
 python -m prior.cli cases list --outcome loss
-python -m prior.cli recall --facts '{"top10_holders_pct": 41}'
+python -m prior.cli recall --facts facts.json
 python -m prior.cli replay case_8f3a21 --audit
 python -m prior.cli leak-test
 ```
@@ -218,7 +219,7 @@ python -m prior.cli leak-test
   </div>
 
   <div className="mt-24 rounded-2xl border border-zinc-950/10 p-6 text-sm text-zinc-600 dark:border-white/10 dark:text-zinc-400">
-    <span className="font-medium text-zinc-950 dark:text-white">Prior advises, it never trades.</span> It never signs a transaction, holds a key or places an order. Your agent stays in control. Local mode works today; the hosted API and the console UI are not built yet. See <a href="/status">what's built</a>.
+    <span className="font-medium text-zinc-950 dark:text-white">Prior advises, it never trades.</span> It never signs a transaction, holds a key or places an order. Your agent stays in control. Local mode works today, and the hosted API and console are live at <a href="https://prior-api.fly.dev/v1">prior-api.fly.dev</a> and <a href="https://prior-console.omotadetobiloba.workers.dev">prior-console.omotadetobiloba.workers.dev</a>. See <a href="/status">what's built</a>.
   </div>
 
 </div>

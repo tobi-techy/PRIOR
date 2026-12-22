@@ -81,7 +81,7 @@ Every read takes a cutoff. The client refuses to guess one, because a cutoff fil
 | ISO string with a time | Sent as given once it parses. It must be timezone-aware, ending in `Z`, `+02:00` or `-05:00` |
 | Date-only string | Treated as midnight UTC: `2026-12-01` becomes `2026-12-01T00:00:00Z` |
 | `seenAt` in `recall` | Defaults to `asOf`. It may not be later than `asOf` |
-| `seenAt`, `decidedAt`, `recordedAt` in `record` | All required. They must be in that order |
+| `seenAt`, `decidedAt`, `recordedAt` in `record` | `seenAt` defaults to `decidedAt`, `decidedAt` defaults to the recall cutoff (required without `recall`), `recordedAt` defaults to now. They must be in that order |
 
 ```ts
 await prior.cases.list({ asOf: new Date() });
@@ -121,7 +121,7 @@ The client sends one key. What that key can do is decided by the server:
 | `record` | `POST /cases` |
 | `recall` | `POST /recall` |
 | `read` | Cases, memory, check-backs, eval reads and key reads |
-| `admin` | Key creation and revocation, memory promote and revoke, and every other read |
+| `admin` | Rule approve, pause and reject, memory promote and revoke, key creation and revocation, `POST /evals/run`, `POST /distill/run`, and every other read |
 
 A key only sees its own agent's data. `prior.keys.create` needs an `admin` key, and can only issue scopes that key already holds. Issue the first key with `python -m prior.cli keys create`, or set `PRIOR_BOOTSTRAP_ADMIN_KEY`. See [Keys](/reference/api#keys).
 

@@ -19,8 +19,11 @@ This page covers the Python client, which can open a local store. For Node and T
 prior = Prior.local("./prior.db", agent_id="ag_demo")
 ```
 
-```python Hosted (coming)
-prior = Prior(api_key=os.environ["PRIOR_API_KEY"])
+```python Hosted
+import os
+from prior.sdk import Prior
+
+prior = Prior(api_key=os.environ["PRIOR_API_KEY"], base_url="https://prior-api.fly.dev/v1")
 ```
 
 ```python Context manager
